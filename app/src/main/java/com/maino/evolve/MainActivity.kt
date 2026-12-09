@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                     events = events,
                     workflows = workflows,
                     observationEnabled = observationEnabled,
-                    onObservationToggle = { enabled -> setObservationEnabled(enabled) },
+                    onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setObservationEnabled(enabled: Boolean) {
+    private fun updateObservationEnabled(enabled: Boolean) {
         observationEnabled = enabled
         getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
             .putBoolean("observation_enabled", enabled).apply()
