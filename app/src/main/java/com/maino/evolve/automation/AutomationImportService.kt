@@ -1,6 +1,6 @@
 package com.maino.evolve.automation
 
-import android.util.Base64
+import java.util.Base64
 import org.json.JSONObject
 
 sealed class AutomationImportResult {
@@ -23,7 +23,7 @@ object AutomationImportService {
                 val header = AutomateFloHeaderReader.read(bytes)
                 AutomationImportResult.AutomateFloRecognized(
                     header = header,
-                    originalBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    originalBase64 = Base64.getEncoder().encodeToString(bytes)
                 )
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")

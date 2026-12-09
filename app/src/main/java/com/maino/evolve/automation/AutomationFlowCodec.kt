@@ -52,10 +52,14 @@ object AutomationFlowCodec {
         val nodesJson = root.optJSONArray("nodes") ?: JSONArray()
         val nodes = (0 until nodesJson.length()).map { index ->
             val item = nodesJson.getJSONObject(index)
-            val type = runCatching { AutomationBlockType.valueOf(item.getString("type")) }
+            val rawType = item.optString("type", "UNKNOWN")
+            val type = runCatching { AutomationBlockType.valueOf(rawType) }
                 .getOrElse { AutomationBlockType.OPAQUE_IMPORTED }
             val configJson = item.optJSONObject("config") ?: JSONObject()
-            val config = configJson.keys().asSequence().associateWith { configJson.optString(it) }
+            val config = configJson.keys().asSequence().associateWith { configJson.optString(it) } +
+                if (type == AutomationBlockType.OPAQUE_IMPORTED && rawType != AutomationBlockType.OPAQUE_IMPORTED.name) {
+                    mapOf("unmappedType" to rawType)
+                } else emptyMap()
             AutomationNode(
                 id = item.optString("id"),
                 type = type,
