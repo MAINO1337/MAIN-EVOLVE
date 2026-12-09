@@ -33,11 +33,13 @@ class EvolutionEngine(
 
         val first = ranked[0].genome
         val second = ranked.getOrNull(1)?.genome ?: first
-        val nextGeneration = first.copy(
-            id = java.util.UUID.randomUUID().toString(),
-            parentIds = listOf(first.id),
-            generation = first.generation + 1
-        ).let(::mutableListOf)
+        val nextGeneration = mutableListOf(
+            first.copy(
+                id = java.util.UUID.randomUUID().toString(),
+                parentIds = listOf(first.id),
+                generation = first.generation + 1
+            )
+        )
 
         while (nextGeneration.size < targetSize) {
             val proposed = if (nextGeneration.size % 2 == 0) {
