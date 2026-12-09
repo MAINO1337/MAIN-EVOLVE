@@ -1,0 +1,82 @@
+package com.maino.evolve.automation
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Native MacroDroid-inspired macro interchange. This is not MacroDroid's
+ * encrypted full-backup format; it maps trigger/action/constraint concepts
+ * into EVOLVE's editable graph model.
+ */
+object MacroDroidStyleAdapter {
+    fun importMacroJson(raw: String): AutomationFlow {
+        val root = JSONObject(raw)
+        val name = root.optString("name", "Imported macro")
+        val nodes = mutableListOf<AutomationNode>()
+        val trigger = root.optString("trigger", "MANUAL")
+        nodes += AutomationNode(
+            type = mapTrigger(trigger),
+            title = trigger,
+            config = mapOf("sourceTrigger" to trigger)
+        )
+        appendItems(root.optJSONArray("actions"), nodes, false)
+        appendItems(root.optJSONArray("constraints"), nodes, true)
+        if (nodes.none { it.type == AutomationBlockType.END }) {
+            nodes += AutomationNode(type = AutomationBlockType.END)
+        }
+        val edges = nodes.zipWithNext().map { (a, b) -> AutomationConnection(a.id, "NEXT", b.id) }
+        return AutomationFlow(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            nodes = nodes,
+            connections = edges,
+            sourceFormat = "MACRODROID_STYLE_JSON"
+        )
+    }
+
+    fun exportMacroJson(flow: AutomationFlow): String {
+        val trigger = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
+        val actions = JSONArray()
+        val constraints = JSONArray()
+        flow.nodes.filter { it.type.family != "TRIGGER" && it.type != AutomationBlockType.END }.forEach { node ->
+            val item = JSONObject().put("type", node.type.name).put("name", node.title)
+            node.config.forEach { (key, value) -> item.put(key, value) }
+            if (node.type.family == "CONDITION") constraints.put(item) else actions.put(item)
+        }
+        return JSONObject()
+            .put("format", "MAINO_MACRO_INTERCHANGE")
+            .put("version", 1)
+            .put("name", flow.name)
+            .put("trigger", trigger?.config?.get("sourceTrigger") ?: trigger?.type?.name ?: "MANUAL")
+            .put("actions", actions)
+            .put("constraints", constraints)
+            .toString(2)
+    }
+
+    private fun appendItems(items: JSONArray?, nodes: MutableList<AutomationNode>, constraints: Boolean) {
+        if (items == null) return
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val typeName = item.optString("type", item.optString("name", "ACTION"))
+            val type = runCatching { AutomationBlockType.valueOf(typeName) }
+                .getOrElse { if (constraints) AutomationBlockType.CONDITION else AutomationBlockType.ACTION }
+            val config = item.keys().asSequence()
+                .filter { it !in setOf("type", "name") }
+                .associateWith { item.optString(it) }
+            nodes += AutomationNode(type = type, title = item.optString("name", type.displayName), config = config)
+        }
+    }
+
+    private fun mapTrigger(value: String): AutomationBlockType = when (value.uppercase()) {
+        "WIFI_CONNECTED", "WIFI CONNECTED" -> AutomationBlockType.WIFI_CONNECTED
+        "WIFI_DISCONNECTED", "WIFI DISCONNECTED" -> AutomationBlockType.WIFI_DISCONNECTED
+        "BATTERY_CHANGED", "BATTERY" -> AutomationBlockType.BATTERY_CHANGED
+        "POWER_CONNECTED", "POWER CONNECTED" -> AutomationBlockType.POWER_CONNECTED
+        "SCREEN_STATE" -> AutomationBlockType.SCREEN_STATE
+        "TIME_OF_DAY", "TIME" -> AutomationBlockType.TIME_OF_DAY
+        "APP_FOREGROUND" -> AutomationBlockType.APP_FOREGROUND
+        "NOTIFICATION_RECEIVED" -> AutomationBlockType.NOTIFICATION_RECEIVED
+        else -> AutomationBlockType.TRIGGER
+    }
+}

@@ -1,0 +1,104 @@
+package com.maino.evolve.automation
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+object AutomationFlowCodec {
+    const val FORMAT = "MAINO_FLOW"
+    const val VERSION = 1
+
+    fun encode(flow: AutomationFlow): String {
+        val root = JSONObject()
+            .put("format", FORMAT)
+            .put("version", VERSION)
+            .put("id", flow.id)
+            .put("name", flow.name)
+            .put("sourceFormat", flow.sourceFormat)
+            .put("sourceVersion", flow.sourceVersion)
+        val nodes = JSONArray()
+        flow.nodes.forEach { node ->
+            val config = JSONObject()
+            node.config.forEach { (key, value) -> config.put(key, value) }
+            nodes.put(JSONObject()
+                .put("id", node.id)
+                .put("type", node.type.name)
+                .put("title", node.title)
+                .put("config", config))
+        }
+        val connections = JSONArray()
+        flow.connections.forEach { edge ->
+            connections.put(JSONObject()
+                .put("from", edge.fromNodeId)
+                .put("port", edge.fromPort)
+                .put("to", edge.toNodeId))
+        }
+        val variables = JSONObject()
+        flow.variables.forEach { (key, value) -> variables.put(key, value) }
+        val constraints = JSONArray()
+        flow.constraints.forEach { constraints.put(it) }
+        root.put("nodes", nodes)
+            .put("connections", connections)
+            .put("variables", variables)
+            .put("constraints", constraints)
+        return root.toString()
+    }
+
+    fun decode(raw: String): AutomationFlow {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("{")) return fromLegacySteps(trimmed)
+        val root = JSONObject(trimmed)
+        require(root.optString("format") == FORMAT) { "Unsupported native flow format." }
+        require(root.optInt("version", -1) in 1..VERSION) { "Unsupported MAINO flow version." }
+        val nodesJson = root.optJSONArray("nodes") ?: JSONArray()
+        val nodes = (0 until nodesJson.length()).map { index ->
+            val item = nodesJson.getJSONObject(index)
+            val type = runCatching { AutomationBlockType.valueOf(item.getString("type")) }
+                .getOrElse { AutomationBlockType.OPAQUE_IMPORTED }
+            val configJson = item.optJSONObject("config") ?: JSONObject()
+            val config = configJson.keys().asSequence().associateWith { configJson.optString(it) }
+            AutomationNode(
+                id = item.optString("id"),
+                type = type,
+                title = item.optString("title", type.displayName),
+                config = config
+            )
+        }
+        val edgesJson = root.optJSONArray("connections") ?: JSONArray()
+        val edges = (0 until edgesJson.length()).map { index ->
+            val item = edgesJson.getJSONObject(index)
+            AutomationConnection(item.getString("from"), item.optString("port", "NEXT"), item.getString("to"))
+        }
+        val variablesJson = root.optJSONObject("variables") ?: JSONObject()
+        val variables = variablesJson.keys().asSequence().associateWith { variablesJson.optString(it) }
+        val constraintsJson = root.optJSONArray("constraints") ?: JSONArray()
+        val constraints = (0 until constraintsJson.length()).map { constraintsJson.getString(it) }
+        return AutomationFlow(
+            id = root.optString("id"),
+            name = root.optString("name", "Imported flow"),
+            nodes = nodes,
+            connections = edges,
+            variables = variables,
+            constraints = constraints,
+            sourceFormat = root.optString("sourceFormat", FORMAT),
+            sourceVersion = root.optString("sourceVersion", VERSION.toString())
+        )
+    }
+
+    fun fromLegacySteps(raw: String): AutomationFlow {
+        val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        val nodes = lines.map { line ->
+            val type = when {
+                line.startsWith("TRIGGER:") -> AutomationBlockType.TRIGGER
+                line == "CHECK_NETWORK" -> AutomationBlockType.CHECK_NETWORK
+                line == "CHECK_BATTERY" -> AutomationBlockType.CHECK_BATTERY
+                line == "WAIT" -> AutomationBlockType.WAIT
+                line == "RECORD_EVENT" -> AutomationBlockType.LOG_EVENT
+                line == "END" -> AutomationBlockType.END
+                else -> AutomationBlockType.OPAQUE_IMPORTED
+            }
+            AutomationNode(type = type, title = line, config = mapOf("legacyStep" to line))
+        }
+        val edges = nodes.zipWithNext().map { (from, to) -> AutomationConnection(from.id, "NEXT", to.id) }
+        return AutomationFlow(name = "Migrated legacy workflow", nodes = nodes, connections = edges)
+    }
+}

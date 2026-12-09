@@ -1,0 +1,39 @@
+package com.maino.evolve.automation
+
+class AutomationFlowValidator {
+    fun validate(flow: AutomationFlow): FlowValidationResult {
+        val issues = mutableListOf<FlowValidationIssue>()
+        if (flow.name.isBlank()) issues += FlowValidationIssue("NAME_EMPTY", "Flow name cannot be empty.")
+        if (flow.nodes.isEmpty()) issues += FlowValidationIssue("NO_BLOCKS", "Add at least one block.")
+        if (flow.nodes.size > 250) issues += FlowValidationIssue("TOO_MANY_BLOCKS", "A flow is limited to 250 blocks.")
+        val ids = flow.nodes.map { it.id }
+        if (ids.size != ids.distinct().size) issues += FlowValidationIssue("DUPLICATE_IDS", "Block IDs must be unique.")
+        val idSet = ids.toSet()
+        flow.connections.forEach { edge ->
+            if (edge.fromNodeId !in idSet || edge.toNodeId !in idSet) {
+                issues += FlowValidationIssue("DANGLING_EDGE", "A connection references a missing block.")
+            }
+            if (edge.fromPort !in setOf("NEXT", "YES", "NO", "ERROR")) {
+                issues += FlowValidationIssue("INVALID_PORT", "Unsupported connector port: ${edge.fromPort}", edge.fromNodeId)
+            }
+        }
+        if (flow.connections.groupBy { it.fromNodeId to it.fromPort }.any { it.value.size > 1 }) {
+            issues += FlowValidationIssue("PORT_FANOUT", "Each output port may connect to only one block.")
+        }
+        if (flow.nodes.count { it.type.family == "TRIGGER" } == 0) {
+            issues += FlowValidationIssue("NO_TRIGGER", "Add at least one trigger block.")
+        }
+        flow.nodes.filter { it.type == AutomationBlockType.LOOP }.forEach { node ->
+            val limit = node.config["maxIterations"]?.toIntOrNull() ?: 0
+            if (limit !in 1..100) issues += FlowValidationIssue(
+                "UNBOUNDED_LOOP", "Loops must declare a maximum of 1–100 iterations.", node.id
+            )
+        }
+        flow.nodes.filter { it.type == AutomationBlockType.SHELL_COMMAND }.forEach { node ->
+            if (node.config["command"].isNullOrBlank()) issues += FlowValidationIssue(
+                "EMPTY_SHELL_COMMAND", "Shell command block needs a command.", node.id
+            )
+        }
+        return FlowValidationResult(issues.isEmpty(), issues)
+    }
+}
