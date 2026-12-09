@@ -12,7 +12,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.engine.OpportunityEngine
 import com.maino.evolve.engine.PatternDetector
+import com.maino.evolve.engine.SequencePatternDetector
 import com.maino.evolve.engine.WorkflowSafetyGate
 
 @Composable
@@ -20,10 +22,14 @@ fun EvolveDashboard(
     events: List<DeviceEvent>,
     workflows: List<WorkflowRecord>,
     onCreateWorkflow: () -> Unit,
+    onSaveOpportunity: (String, List<String>) -> Unit,
     onDeleteWorkflow: (String) -> Unit
 ) {
     val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
+    val sequences = remember(events) { SequencePatternDetector().detect(events, minimumOccurrences = 2) }
+    val opportunities = remember(sequences) { OpportunityEngine().suggest(sequences) }
     val safetyGate = remember { WorkflowSafetyGate() }
+
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
@@ -38,7 +44,7 @@ fun EvolveDashboard(
                 Spacer(Modifier.height(6.dp))
                 Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Network + power/display observers: app-active", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Pattern engine: live event analysis", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Sequence learning: local event history", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Workflow storage: local Room database", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
             }
@@ -48,8 +54,28 @@ fun EvolveDashboard(
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
             MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
         }
+
+        Text("AUTO-DISCOVERED OPPORTUNITIES", style = MaterialTheme.typography.titleMedium)
+        if (opportunities.isEmpty()) {
+            Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        } else {
+            opportunities.take(3).forEach { opportunity ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
+                        Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        Text("Trigger: ${opportunity.trigger} | Confidence: ${(opportunity.confidence * 100).toInt()}%",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        OutlinedButton(onClick = {
+                            onSaveOpportunity(opportunity.name, opportunity.steps)
+                        }) { Text("SAVE AS DRAFT") }
+                    }
+                }
+            }
+        }
+
         Text("WORKFLOW LAB", style = MaterialTheme.typography.titleMedium)
-        Text("Create and store a safe starter workflow. It is not executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        Text("Drafts are stored locally and never executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         Button(onClick = onCreateWorkflow, modifier = Modifier.fillMaxWidth()) {
             Text("GENERATE STARTER WORKFLOW")
         }
@@ -81,9 +107,10 @@ fun EvolveDashboard(
                 }
             }
         }
-        Text("DISCOVERED PATTERNS", style = MaterialTheme.typography.titleMedium)
+
+        Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
         if (patterns.isEmpty()) {
-            Text("No recurring patterns yet. At least three matching events are required.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+            Text("No event type has repeated three times yet.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
             patterns.take(3).forEach { pattern ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
@@ -95,6 +122,7 @@ fun EvolveDashboard(
                 }
             }
         }
+
         Text("RECENT OBSERVATIONS", style = MaterialTheme.typography.titleMedium)
         if (events.isEmpty()) {
             Text("No device events recorded yet. Keep the app open to observe network and system signals.", color = Color(0xFF91A3AE))

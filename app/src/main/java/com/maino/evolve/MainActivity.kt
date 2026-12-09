@@ -43,6 +43,9 @@ class MainActivity : ComponentActivity() {
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
+                    onSaveOpportunity = { name, steps ->
+                        lifecycleScope.launch { workflowRepository.saveDraft(name, steps) }
+                    },
                     onDeleteWorkflow = { id ->
                         lifecycleScope.launch { workflowRepository.delete(id) }
                     }
