@@ -20,11 +20,19 @@ data class SimulationResult(
  * It has no Context, OS service, network, file, or device-action dependency.
  */
 class SandboxSimulator(private val safetyGate: WorkflowSafetyGate = WorkflowSafetyGate()) {
+    private val validator = ExperimentEngine(safetyGate)
+
     fun run(
         candidate: WorkflowCandidate,
         simulatedTrigger: String,
         initialState: SimulationState = SimulationState()
     ): SimulationResult {
+        val validation = validator.evaluate(listOf(candidate)).single()
+        if (!validation.valid) {
+            return SimulationResult(false, listOf("BLOCKED: ${validation.explanation}"),
+                initialState, validation.explanation)
+        }
+
         var state = initialState
         val trace = mutableListOf<String>()
         var triggerMatched = false

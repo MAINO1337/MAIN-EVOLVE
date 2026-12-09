@@ -27,9 +27,17 @@ class SandboxSimulatorTest {
     }
 
     @Test fun blocksExternalSideEffects() {
-        val candidate = WorkflowCandidate("draft", "Unsafe", listOf("TRIGGER:NETWORK_LOST", "SEND_MESSAGE", "END"), 0)
+        val candidate = WorkflowCandidate("draft", "Unsafe",
+            listOf("TRIGGER:NETWORK_LOST", "SEND_MESSAGE", "END"), 0)
         val result = simulator.run(candidate, "NETWORK_LOST")
         assertFalse(result.completed)
         assertTrue(result.trace.any { it.startsWith("BLOCKED:") })
+    }
+
+    @Test fun rejectsInvalidStructureBeforeSimulation() {
+        val candidate = WorkflowCandidate("draft", "No trigger", listOf("CHECK_NETWORK", "END"), 0)
+        val result = simulator.run(candidate, "NETWORK_LOST")
+        assertFalse(result.completed)
+        assertTrue(result.trace.single().startsWith("BLOCKED:"))
     }
 }

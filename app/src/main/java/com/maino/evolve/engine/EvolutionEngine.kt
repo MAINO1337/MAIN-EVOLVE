@@ -14,24 +14,16 @@ class EvolutionEngine(
     private val safetyGate: WorkflowSafetyGate = WorkflowSafetyGate(),
     private val genomeEngine: GenomeEngine = GenomeEngine()
 ) {
+    private val workflowValidator = ExperimentEngine(safetyGate)
+
     fun evaluate(genome: Genome): GenomeEvaluation {
         val operations = genome.genes.map { it.operation.trim() }
-        val hasTrigger = operations.any { it.startsWith("TRIGGER:") }
-        val hasEnd = "END" in operations
-        val bounded = operations.size in 2..12
-        val unsafe = operations.firstOrNull { !safetyGate.evaluate(it).allowedInSandbox }
-        val valid = hasTrigger && hasEnd && bounded && unsafe == null
-        val reason = when {
-            !hasTrigger -> "Missing supported trigger."
-            !hasEnd -> "Missing END terminator."
-            !bounded -> "Genome length must be between 2 and 12 genes."
-            unsafe != null -> "Blocked operation: $unsafe"
-            else -> "Valid sandbox genome."
-        }
+        val candidate = WorkflowCandidate(genome.id, "Genome ${genome.id}", operations, 0)
+        val validation = workflowValidator.evaluate(listOf(candidate)).single()
         val redundancyPenalty = (operations.size - operations.distinct().size) * 0.05
         val complexityPenalty = (operations.size - 4).coerceAtLeast(0) * 0.03
-        val fitness = if (valid) (1.0 - redundancyPenalty - complexityPenalty).coerceIn(0.0, 1.0) else 0.0
-        return GenomeEvaluation(genome, valid, fitness, reason)
+        val fitness = if (validation.valid) (1.0 - redundancyPenalty - complexityPenalty).coerceIn(0.0, 1.0) else 0.0
+        return GenomeEvaluation(genome, validation.valid, fitness, validation.explanation)
     }
 
     fun evolve(population: List<Genome>, targetSize: Int = 6, random: Random = Random.Default): List<Genome> {
