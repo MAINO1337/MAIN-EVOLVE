@@ -32,15 +32,7 @@ class AutomateFloHeaderReaderTest {
                 out.writeInt(0x4C41466C)
                 out.writeShort(114)
                 out.writeByte(2)
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
-                out.writeByte(0xFF.toByte())
+                repeat(9) { out.writeByte(0xFF) }
                 out.writeByte(0x7F)
             }
         }.toByteArray()
