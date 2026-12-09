@@ -31,6 +31,7 @@ class EvolveDashboardInstrumentedTest {
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
+                    onExportMacroFlow = {},
                     onClearHistory = {},
                     onDeleteWorkflow = {},
                     shizukuTerminalState = "NOT_RUNNING",

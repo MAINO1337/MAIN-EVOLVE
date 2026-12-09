@@ -23,6 +23,7 @@ import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.automation.AutomationImportResult
 import com.maino.evolve.automation.AutomationImportService
 import com.maino.evolve.automation.AutomationNode
+import com.maino.evolve.automation.MacroDroidStyleAdapter
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
@@ -57,7 +58,8 @@ class MainActivity : ComponentActivity() {
         networkObserver = NetworkObserver(applicationContext, eventRepository)
         systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
-        var pendingExport by mutableStateOf<AutomationFlow?>(null)
+        var pendingExportText by mutableStateOf<String?>(null)
+        var pendingExportFilename by mutableStateOf("automation.maino.json")
 
         setContent {
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -102,11 +104,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-                val flow = pendingExport
-                if (uri != null && flow != null) lifecycleScope.launch(Dispatchers.IO) {
+                val content = pendingExportText
+                if (uri != null && content != null) lifecycleScope.launch(Dispatchers.IO) {
                     runCatching {
                         contentResolver.openOutputStream(uri)?.use { stream ->
-                            stream.write(AutomationFlowCodec.encode(flow).toByteArray(Charsets.UTF_8))
+                            stream.write(content.toByteArray(Charsets.UTF_8))
                         } ?: error("Unable to open export destination.")
                     }.onSuccess {
                         withContext(Dispatchers.Main) {
@@ -118,7 +120,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                pendingExport = null
+                pendingExportText = null
             }
 
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
@@ -150,8 +152,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
                     onExportAutomationFlow = { flow ->
-                        pendingExport = flow
-                        exportLauncher.launch(flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".maino.json")
+                        pendingExportText = AutomationFlowCodec.encode(flow)
+                        pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".maino.json"
+                        exportLauncher.launch(pendingExportFilename)
+                    },
+                    onExportMacroFlow = { flow ->
+                        pendingExportText = MacroDroidStyleAdapter.exportMacroJson(flow)
+                        pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".macro.json"
+                        exportLauncher.launch(pendingExportFilename)
                     },
                     onClearHistory = {
                         updateObservationEnabled(false)

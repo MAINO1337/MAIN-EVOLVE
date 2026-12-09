@@ -30,8 +30,11 @@ import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationConnection
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationFlowCodec
+import com.maino.evolve.automation.AutomationFlowSimulator
 import com.maino.evolve.automation.AutomationFlowValidator
 import com.maino.evolve.automation.AutomationNode
+import com.maino.evolve.automation.AutomationSimulationResult
+import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
 
 @Composable
@@ -40,27 +43,36 @@ fun AutomationStudio(
     onSave: (AutomationFlow) -> Unit,
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
+    onExportMacro: (AutomationFlow) -> Unit,
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
     val selectedRecord = workflows.firstOrNull { it.id == selectedId }
+    val loadedFlow = remember(selectedRecord?.id, selectedRecord?.steps) {
+        selectedRecord?.let { runCatching { AutomationFlowCodec.decode(it.steps) }.getOrNull() }
+    }
     var name by remember(selectedRecord?.id) { mutableStateOf(selectedRecord?.name ?: "New automation") }
     var nodes by remember(selectedRecord?.id, selectedRecord?.steps) {
-        mutableStateOf(
-            selectedRecord?.let { runCatching { AutomationFlowCodec.decode(it.steps) }.getOrNull()?.nodes }
-                ?: listOf(AutomationNode(type = AutomationBlockType.TRIGGER))
-        )
+        mutableStateOf(loadedFlow?.nodes ?: listOf(AutomationNode(type = AutomationBlockType.TRIGGER)))
+    }
+    var edges by remember(selectedRecord?.id, selectedRecord?.steps) {
+        mutableStateOf(loadedFlow?.connections ?: emptyList())
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
+    var simulationTrigger by remember { mutableStateOf("MANUAL") }
+    var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
     val validator = remember { AutomationFlowValidator() }
+    val simulator = remember { AutomationFlowSimulator() }
     val currentFlow = AutomationFlow(
-        id = selectedRecord?.id ?: "draft-${name.hashCode()}",
+        id = selectedRecord?.id ?: "draft-" + name.hashCode(),
         name = name,
         nodes = nodes,
-        connections = nodes.zipWithNext().map { (a, b) -> AutomationConnection(a.id, "NEXT", b.id) },
+        connections = edges,
         sourceFormat = "MAINO_FLOW_V1"
     )
+    val validation = validator.validate(currentFlow)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -78,13 +90,16 @@ fun AutomationStudio(
                 Text("ENGINE STATUS", color = Color(0xFF39D5C8), fontSize = 11.sp)
                 Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Automate .flo: signature/header recognition; block decoding is incremental", color = Color(0xFFE6C27A), fontSize = 11.sp)
-                Text("Real device actions: approval-gated and not yet enabled by this editor", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Automate .flo: header recognition + opaque preservation; block decoder in progress", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onImport, modifier = Modifier.weight(1f)) { Text("IMPORT FILE") }
-            OutlinedButton(onClick = { onExport(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT JSON") }
+            OutlinedButton(onClick = { onExport(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT EVOLVE JSON") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onExportMacro(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT MACRO JSON") }
         }
         if (workflows.isNotEmpty()) {
             Text("SAVED AUTOMATIONS", style = MaterialTheme.typography.titleMedium)
@@ -112,12 +127,18 @@ fun AutomationStudio(
                     .filter { it != AutomationBlockType.OPAQUE_IMPORTED }
                     .forEach { type ->
                         DropdownMenuItem(
-                            text = { Text("${type.family}: ${type.displayName}") },
+                            text = { Text(type.family + ": " + type.displayName) },
                             onClick = {
                                 val config = if (type == AutomationBlockType.LOOP) mapOf("maxIterations" to "3") else emptyMap()
-                                nodes = nodes + AutomationNode(type = type, config = config)
+                                val added = AutomationNode(type = type, config = config)
+                                val previous = nodes.lastOrNull()
+                                nodes = nodes + added
+                                if (previous != null && edges.none { it.fromNodeId == previous.id && it.fromPort == "NEXT" }) {
+                                    edges = edges + AutomationConnection(previous.id, "NEXT", added.id)
+                                }
                                 menuExpanded = false
-                                status = "ADDED ${type.name}"
+                                simulationResult = null
+                                status = "ADDED " + type.name
                             }
                         )
                     }
@@ -126,9 +147,9 @@ fun AutomationStudio(
         if (nodes.isEmpty()) Text("No blocks yet. Add a trigger to begin.", color = Color(0xFF91A3AE))
         nodes.forEachIndexed { index, node ->
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
-                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${index + 1}. ${node.type.family}", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                        Text((index + 1).toString() + ". " + node.type.family, color = Color(0xFF39D5C8), fontSize = 10.sp)
                         Text(node.type.name, color = Color(0xFF91A3AE), fontSize = 9.sp)
                     }
                     Text(node.title, color = Color(0xFFD7E2E8))
@@ -139,7 +160,7 @@ fun AutomationStudio(
                         AutomationBlockType.TIME_OF_DAY, AutomationBlockType.CHECK_TIME_RANGE -> "time"
                         AutomationBlockType.APP_FOREGROUND, AutomationBlockType.OPEN_APP,
                         AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
-                        AutomationBlockType.WAIT -> "durationMs"
+                        AutomationBlockType.WAIT, AutomationBlockType.DELAY_UNTIL -> "durationMs"
                         AutomationBlockType.SET_VARIABLE -> "value"
                         AutomationBlockType.SHOW_NOTIFICATION, AutomationBlockType.LOG_EVENT -> "message"
                         AutomationBlockType.HTTP_REQUEST -> "url"
@@ -147,6 +168,15 @@ fun AutomationStudio(
                         AutomationBlockType.LOOP -> "maxIterations"
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
                         else -> "filter"
+                    }
+                    if (node.type == AutomationBlockType.SET_VARIABLE) {
+                        OutlinedTextField(
+                            value = node.config["name"] ?: "",
+                            onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("name" to value)) else it } },
+                            label = { Text("variable name") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
                     }
                     OutlinedTextField(
                         value = node.config[parameterKey] ?: "",
@@ -160,27 +190,64 @@ fun AutomationStudio(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    if (node.type == AutomationBlockType.LOOP) {
-                        Text("Maximum iterations: ${node.config["maxIterations"] ?: "3"}", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    val ports = when (node.type) {
+                        AutomationBlockType.BRANCH, AutomationBlockType.CONDITION,
+                        AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
+                        AutomationBlockType.CHECK_CHARGING, AutomationBlockType.CHECK_WIFI_SSID,
+                        AutomationBlockType.CHECK_TIME_RANGE -> listOf("NEXT", "YES", "NO")
+                        AutomationBlockType.LOOP -> listOf("NEXT", "ERROR")
+                        else -> listOf("NEXT")
+                    }
+                    ports.forEach { port ->
+                        val connected = edges.firstOrNull { it.fromNodeId == node.id && it.fromPort == port }
+                        val targetName = nodes.firstOrNull { it.id == connected?.toNodeId }?.title ?: "Not connected"
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(port + " → " + targetName, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            OutlinedButton(onClick = { activeConnection = node.id to port }) { Text("SET") }
+                        }
+                        DropdownMenu(
+                            expanded = activeConnection == (node.id to port),
+                            onDismissRequest = { activeConnection = null }
+                        ) {
+                            nodes.filterNot { it.id == node.id }.forEach { target ->
+                                DropdownMenuItem(
+                                    text = { Text(target.title) },
+                                    onClick = {
+                                        edges = edges.filterNot { it.fromNodeId == node.id && it.fromPort == port } +
+                                            AutomationConnection(node.id, port, target.id)
+                                        activeConnection = null
+                                        simulationResult = null
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Disconnect") },
+                                onClick = {
+                                    edges = edges.filterNot { it.fromNodeId == node.id && it.fromPort == port }
+                                    activeConnection = null
+                                    simulationResult = null
+                                }
+                            )
+                        }
                     }
                     if (node.type == AutomationBlockType.OPAQUE_IMPORTED) {
                         Text("Imported block retained as opaque data. It cannot run or be edited until its source block type is supported.",
                             color = Color(0xFFE6C27A), fontSize = 10.sp)
                     }
-                    if (index < nodes.lastIndex) {
-                        Text("↓ NEXT → ${nodes[index + 1].title}", color = Color(0xFF82949F), fontSize = 10.sp)
-                    }
-                    OutlinedButton(onClick = { nodes = nodes.filterNot { it.id == node.id } }) { Text("REMOVE BLOCK") }
+                    OutlinedButton(onClick = {
+                        nodes = nodes.filterNot { it.id == node.id }
+                        edges = edges.filterNot { it.fromNodeId == node.id || it.toNodeId == node.id }
+                        simulationResult = null
+                    }) { Text("REMOVE BLOCK") }
                 }
             }
         }
         Text("VALIDATION", style = MaterialTheme.typography.titleMedium)
-        val validation = validator.validate(currentFlow)
         if (validation.valid) {
             Text("FLOW STRUCTURE VALID", color = Color(0xFF8DE6C5), fontSize = 11.sp)
         } else {
             validation.issues.forEach { issue ->
-                Text("${issue.code}: ${issue.message}", color = Color(0xFFE6C27A), fontSize = 10.sp)
+                Text(issue.code + ": " + issue.message, color = Color(0xFFE6C27A), fontSize = 10.sp)
             }
         }
         Button(
@@ -191,9 +258,29 @@ fun AutomationStudio(
             enabled = validation.valid,
             modifier = Modifier.fillMaxWidth()
         ) { Text("SAVE AUTOMATION") }
+
+        Text("SANDBOX TEST", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = simulationTrigger,
+            onValueChange = { simulationTrigger = it.take(80) },
+            label = { Text("Simulated trigger name") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Button(
+            onClick = { simulationResult = simulator.run(currentFlow, simulationTrigger, VirtualDeviceState()) },
+            enabled = validation.valid,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("RUN VIRTUAL FLOW") }
+        simulationResult?.let { result ->
+            Text(if (result.completed) "SIMULATION PASSED" else "SIMULATION STOPPED",
+                color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+            result.trace.forEach { line -> Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp) }
+            result.blockedReason?.let { Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp) }
+        }
         Text(status, color = Color(0xFF39D5C8), fontSize = 10.sp)
         Text(
-            "The current canvas builds a connected sequential flow. Branch connectors, nested loops, runtime scheduling, full Automate block decoding and MacroDroid backup compatibility are separate development milestones.",
+            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
             color = Color(0xFF91A3AE), fontSize = 10.sp
         )
     }
