@@ -61,4 +61,10 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals(1, database.eventDao().deleteOlderThan(2L))
         assertEquals("new", database.eventDao().observeRecent().first().single().id)
     }
+
+    @Test fun genomeRecordsCanBePersisted() = runBlocking {
+        val record = GenomeRecord("genome-1", "TRIGGER:NETWORK_LOST\nEND", "parent-1", 2, 0.9, 100L)
+        database.genomeDao().upsert(record)
+        assertEquals(record, database.genomeDao().observeRecent().first().single())
+    }
 }

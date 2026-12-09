@@ -7,10 +7,15 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [DeviceEvent::class, WorkflowRecord::class], version = 2, exportSchema = true)
+@Database(
+    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class],
+    version = 3,
+    exportSchema = true
+)
 abstract class EvolveDatabase : RoomDatabase() {
     abstract fun eventDao(): EventDao
     abstract fun workflowDao(): WorkflowDao
+    abstract fun genomeDao(): GenomeDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -24,13 +29,24 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS genome_records (" +
+                        "id TEXT NOT NULL, genes TEXT NOT NULL, parentIds TEXT NOT NULL, " +
+                        "generation INTEGER NOT NULL, fitness REAL NOT NULL, createdAt INTEGER NOT NULL, " +
+                        "PRIMARY KEY(id))"
+                )
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }
