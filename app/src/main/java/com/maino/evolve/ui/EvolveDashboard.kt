@@ -27,6 +27,8 @@ import com.maino.evolve.engine.WorkflowSafetyGate
 fun EvolveDashboard(
     events: List<DeviceEvent>,
     workflows: List<WorkflowRecord>,
+    observationEnabled: Boolean,
+    onObservationToggle: (Boolean) -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
     onDeleteWorkflow: (String) -> Unit
@@ -56,6 +58,13 @@ fun EvolveDashboard(
                 Text("> Workflow storage: local Room database", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("DEVICE OBSERVATION", color = Color(0xFF39D5C8), fontSize = 12.sp)
+                Text(if (observationEnabled) "Collecting while app is active" else "Observation paused", color = Color(0xFF91A3AE), fontSize = 11.sp)
+            }
+            Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", events.size.toString(), Modifier.weight(1f))

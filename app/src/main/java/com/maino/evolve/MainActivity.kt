@@ -6,8 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
@@ -20,9 +24,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
+    private var observationEnabled by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", true)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -41,6 +47,8 @@ class MainActivity : ComponentActivity() {
                 EvolveDashboard(
                     events = events,
                     workflows = workflows,
+                    observationEnabled = observationEnabled,
+                    onObservationToggle = { enabled -> setObservationEnabled(enabled) },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -57,8 +65,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        networkObserver.start()
-        systemSignalObserver.start()
+        if (observationEnabled) {
+            networkObserver.start()
+            systemSignalObserver.start()
+        }
+    }
+
+    private fun setObservationEnabled(enabled: Boolean) {
+        observationEnabled = enabled
+        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
+            .putBoolean("observation_enabled", enabled).apply()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && enabled) {
+            networkObserver.start()
+            systemSignalObserver.start()
+        } else {
+            systemSignalObserver.stop()
+            networkObserver.stop()
+        }
     }
 
     override fun onStop() {
