@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
+import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.NetworkObserver
 import com.maino.evolve.observer.SystemSignalObserver
@@ -31,12 +32,14 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
+        val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         networkObserver = NetworkObserver(applicationContext, eventRepository)
         systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
         setContent {
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
+            val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
                 secondary = Color(0xFF64B5F6),
@@ -46,6 +49,8 @@ class MainActivity : ComponentActivity() {
                 EvolveDashboard(
                     events = events,
                     workflows = workflows,
+                    genomes = genomes,
+                    onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
                     onCreateWorkflow = {

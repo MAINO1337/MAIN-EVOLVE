@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.engine.OpportunityEngine
 import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SandboxSimulator
@@ -27,6 +28,8 @@ import com.maino.evolve.engine.WorkflowSafetyGate
 fun EvolveDashboard(
     events: List<DeviceEvent>,
     workflows: List<WorkflowRecord>,
+    genomes: List<GenomeRecord>,
+    onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
     onCreateWorkflow: () -> Unit,
@@ -90,6 +93,22 @@ fun EvolveDashboard(
                         }) { Text("SAVE AS DRAFT") }
                     }
                 }
+            }
+        }
+
+        Text("GENOME EVOLUTION", style = MaterialTheme.typography.titleMedium)
+        Text("Breed only complete, sandbox-safe candidates. The population is stored locally.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        Button(onClick = onEvolve, enabled = workflows.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+            Text("EVOLVE SAFE POPULATION")
+        }
+        if (genomes.isEmpty()) {
+            Text("No evolved genomes stored yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        } else {
+            Text("Latest generation: ${genomes.maxOf { it.generation }} | Population records: ${genomes.size}",
+                color = Color(0xFF8DE6C5), fontSize = 11.sp)
+            genomes.take(3).forEach { genome ->
+                Text("GEN ${genome.generation}  FITNESS ${(genome.fitness * 100).toInt()}%  PARENTS ${genome.parentIds}",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
             }
         }
 
