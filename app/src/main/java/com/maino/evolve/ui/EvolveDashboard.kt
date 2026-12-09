@@ -6,6 +6,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -14,6 +17,9 @@ import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.engine.OpportunityEngine
 import com.maino.evolve.engine.PatternDetector
+import com.maino.evolve.engine.SandboxSimulator
+import com.maino.evolve.engine.SimulationResult
+import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.SequencePatternDetector
 import com.maino.evolve.engine.WorkflowSafetyGate
 
@@ -29,6 +35,8 @@ fun EvolveDashboard(
     val sequences = remember(events) { SequencePatternDetector().detect(events, minimumOccurrences = 2) }
     val opportunities = remember(sequences) { OpportunityEngine().suggest(sequences) }
     val safetyGate = remember { WorkflowSafetyGate() }
+    val simulator = remember { SandboxSimulator(safetyGate) }
+    var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -101,6 +109,20 @@ fun EvolveDashboard(
                                 )
                             }
                             if (rejected != null) Text(rejected.reason, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            OutlinedButton(onClick = {
+                                val trigger = steps.firstOrNull()?.removePrefix("TRIGGER:") ?: ""
+                                simulationResults = simulationResults + (workflow.id to simulator.run(
+                                    WorkflowCandidate(workflow.id, workflow.name, steps, 0),
+                                    trigger
+                                ))
+                            }) { Text("RUN VIRTUAL SIMULATION") }
+                            simulationResults[workflow.id]?.let { result ->
+                                Text(if (result.completed) "SIMULATION PASSED" else "SIMULATION BLOCKED",
+                                    color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+                                result.trace.forEach { line ->
+                                    Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                                }
+                            }
                             OutlinedButton(onClick = { onDeleteWorkflow(workflow.id) }) { Text("DELETE DRAFT") }
                         }
                     }
