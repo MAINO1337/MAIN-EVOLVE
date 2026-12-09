@@ -11,9 +11,9 @@ class AutomationFlowSimulatorTest {
         val log = AutomationNode(type = AutomationBlockType.LOG_EVENT)
         val end = AutomationNode(type = AutomationBlockType.END)
         val flow = AutomationFlow(
-            "Offline record",
-            listOf(trigger, log, end),
-            listOf(
+            name = "Offline record",
+            nodes = listOf(trigger, log, end),
+            connections = listOf(
                 AutomationConnection(trigger.id, "NEXT", log.id),
                 AutomationConnection(log.id, "NEXT", end.id)
             )
@@ -31,9 +31,9 @@ class AutomationFlowSimulatorTest {
         val yes = AutomationNode(type = AutomationBlockType.LOG_EVENT)
         val no = AutomationNode(type = AutomationBlockType.END)
         val flow = AutomationFlow(
-            "Branch test",
-            listOf(trigger, check, yes, no),
-            listOf(
+            name = "Branch test",
+            nodes = listOf(trigger, check, yes, no),
+            connections = listOf(
                 AutomationConnection(trigger.id, "NEXT", check.id),
                 AutomationConnection(check.id, "YES", yes.id),
                 AutomationConnection(check.id, "NO", no.id),
@@ -51,9 +51,9 @@ class AutomationFlowSimulatorTest {
         val shell = AutomationNode(type = AutomationBlockType.SHELL_COMMAND, config = mapOf("command" to "id"))
         val end = AutomationNode(type = AutomationBlockType.END)
         val flow = AutomationFlow(
-            "No side effects",
-            listOf(trigger, shell, end),
-            listOf(AutomationConnection(trigger.id, "NEXT", shell.id), AutomationConnection(shell.id, "NEXT", end.id))
+            name = "No side effects",
+            nodes = listOf(trigger, shell, end),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", shell.id), AutomationConnection(shell.id, "NEXT", end.id))
         )
         val result = simulator.run(flow, "MANUAL")
         assertFalse(result.completed)
@@ -63,7 +63,11 @@ class AutomationFlowSimulatorTest {
     @Test fun rejectsTriggerMismatch() {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)
-        val flow = AutomationFlow("Mismatch", listOf(trigger, end), listOf(AutomationConnection(trigger.id, "NEXT", end.id)))
+        val flow = AutomationFlow(
+            name = "Mismatch",
+            nodes = listOf(trigger, end),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
         assertFalse(simulator.run(flow, "WIFI_DISCONNECTED").completed)
     }
 }
