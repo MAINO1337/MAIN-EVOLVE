@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.lifecycleScope
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
+import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.NetworkObserver
 import com.maino.evolve.observer.SystemSignalObserver
 import com.maino.evolve.ui.EvolveDashboard
@@ -22,17 +23,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao())
-        networkObserver = NetworkObserver(applicationContext, repository)
-        systemSignalObserver = SystemSignalObserver(applicationContext, repository)
+        val database = EvolveDatabase.getInstance(applicationContext)
+        val eventRepository = EventRepository(database.eventDao())
+        val workflowRepository = WorkflowRepository(database.workflowDao())
+        networkObserver = NetworkObserver(applicationContext, eventRepository)
+        systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
         setContent {
-            val events by repository.observeRecentEvents().collectAsState(initial = emptyList())
+            val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
+            val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
                 secondary = Color(0xFF64B5F6),
                 background = Color(0xFF080D12),
                 surface = Color(0xFF101820)
-            )) { EvolveDashboard(events) }
+            )) {
+                EvolveDashboard(
+                    events = events,
+                    workflows = workflows,
+                    onCreateWorkflow = {
+                        lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
+                    },
+                    onDeleteWorkflow = { id ->
+                        lifecycleScope.launch { workflowRepository.delete(id) }
+                    }
+                )
+            }
         }
     }
 

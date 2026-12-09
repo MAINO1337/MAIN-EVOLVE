@@ -4,14 +4,33 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [DeviceEvent::class], version = 1, exportSchema = true)
+@Database(entities = [DeviceEvent::class, WorkflowRecord::class], version = 2, exportSchema = true)
 abstract class EvolveDatabase : RoomDatabase() {
- abstract fun eventDao(): EventDao
- companion object {
-  @Volatile private var instance: EvolveDatabase? = null
-  fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
-   instance ?: Room.databaseBuilder(context.applicationContext, EvolveDatabase::class.java, "maino_evolve.db").build().also { instance = it }
-  }
- }
+    abstract fun eventDao(): EventDao
+    abstract fun workflowDao(): WorkflowDao
+
+    companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS workflow_records (" +
+                        "id TEXT NOT NULL, name TEXT NOT NULL, steps TEXT NOT NULL, " +
+                        "createdAt INTEGER NOT NULL, status TEXT NOT NULL, generation INTEGER NOT NULL, " +
+                        "parentIds TEXT NOT NULL, PRIMARY KEY(id))"
+                )
+            }
+        }
+
+        @Volatile private var instance: EvolveDatabase? = null
+        fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(
+                context.applicationContext,
+                EvolveDatabase::class.java,
+                "maino_evolve.db"
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+        }
+    }
 }

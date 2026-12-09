@@ -11,12 +11,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.engine.PatternDetector
+import com.maino.evolve.engine.WorkflowSafetyGate
 
 @Composable
-fun EvolveDashboard(events: List<DeviceEvent>) {
+fun EvolveDashboard(
+    events: List<DeviceEvent>,
+    workflows: List<WorkflowRecord>,
+    onCreateWorkflow: () -> Unit,
+    onDeleteWorkflow: (String) -> Unit
+) {
     val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val safetyGate = remember { WorkflowSafetyGate() }
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("MAINO EVOLVE", style = MaterialTheme.typography.headlineSmall)
@@ -25,19 +33,53 @@ fun EvolveDashboard(events: List<DeviceEvent>) {
             Text("● LOCAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(14.dp)) {
                 Text("EVOLUTION TERMINAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Network observer: app-active only", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Network + power/display observers: app-active", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Pattern engine: live event analysis", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Experiment sandbox: structural mode", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Real-world automation: disabled in v0.1", color = Color(0xFFE6C27A), fontSize = 12.sp)
+                Text("> Workflow storage: local Room database", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", events.size.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
+            MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
+        }
+        Text("WORKFLOW LAB", style = MaterialTheme.typography.titleMedium)
+        Text("Create and store a safe starter workflow. It is not executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        Button(onClick = onCreateWorkflow, modifier = Modifier.fillMaxWidth()) {
+            Text("GENERATE STARTER WORKFLOW")
+        }
+        if (workflows.isEmpty()) {
+            Text("No saved workflows yet.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        } else {
+            LazyColumn(Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(workflows, key = { it.id }) { workflow ->
+                    val steps = workflow.steps.lines()
+                    val rejected = steps.map { safetyGate.evaluate(it) }.firstOrNull { !it.allowedInSandbox }
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(workflow.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
+                                Text(workflow.status, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            }
+                            steps.forEach { step ->
+                                val decision = safetyGate.evaluate(step)
+                                Text(
+                                    (if (decision.allowedInSandbox) "[SAFE] " else "[BLOCKED] ") + step,
+                                    color = if (decision.allowedInSandbox) Color(0xFF8DE6C5) else Color(0xFFE6C27A),
+                                    fontSize = 11.sp
+                                )
+                            }
+                            if (rejected != null) Text(rejected.reason, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            OutlinedButton(onClick = { onDeleteWorkflow(workflow.id) }) { Text("DELETE DRAFT") }
+                        }
+                    }
+                }
+            }
         }
         Text("DISCOVERED PATTERNS", style = MaterialTheme.typography.titleMedium)
         if (patterns.isEmpty()) {
@@ -55,9 +97,9 @@ fun EvolveDashboard(events: List<DeviceEvent>) {
         }
         Text("RECENT OBSERVATIONS", style = MaterialTheme.typography.titleMedium)
         if (events.isEmpty()) {
-            Text("No device events recorded yet. Keep the app open to observe network changes.", color = Color(0xFF91A3AE))
+            Text("No device events recorded yet. Keep the app open to observe network and system signals.", color = Color(0xFF91A3AE))
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(events, key = { it.id }) { event ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
