@@ -132,6 +132,34 @@ fun AutomationStudio(
                         Text(node.type.name, color = Color(0xFF91A3AE), fontSize = 9.sp)
                     }
                     Text(node.title, color = Color(0xFFD7E2E8))
+                    val parameterKey = when (node.type) {
+                        AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
+                        AutomationBlockType.CHECK_WIFI_SSID -> "ssid"
+                        AutomationBlockType.BATTERY_CHANGED, AutomationBlockType.CHECK_BATTERY -> "thresholdPercent"
+                        AutomationBlockType.TIME_OF_DAY, AutomationBlockType.CHECK_TIME_RANGE -> "time"
+                        AutomationBlockType.APP_FOREGROUND, AutomationBlockType.OPEN_APP,
+                        AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
+                        AutomationBlockType.WAIT -> "durationMs"
+                        AutomationBlockType.SET_VARIABLE -> "value"
+                        AutomationBlockType.SHOW_NOTIFICATION, AutomationBlockType.LOG_EVENT -> "message"
+                        AutomationBlockType.HTTP_REQUEST -> "url"
+                        AutomationBlockType.SHELL_COMMAND -> "command"
+                        AutomationBlockType.LOOP -> "maxIterations"
+                        AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
+                        else -> "filter"
+                    }
+                    OutlinedTextField(
+                        value = node.config[parameterKey] ?: "",
+                        onValueChange = { value ->
+                            nodes = nodes.map { current ->
+                                if (current.id == node.id) current.copy(config = current.config + (parameterKey to value))
+                                else current
+                            }
+                        },
+                        label = { Text(parameterKey) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
                     if (node.type == AutomationBlockType.LOOP) {
                         Text("Maximum iterations: ${node.config["maxIterations"] ?: "3"}", color = Color(0xFF91A3AE), fontSize = 10.sp)
                     }

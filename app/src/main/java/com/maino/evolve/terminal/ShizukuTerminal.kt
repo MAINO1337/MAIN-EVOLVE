@@ -14,11 +14,12 @@ object ShellCommandPolicy {
         "cmd wifi status", "ip addr show wlan0", "ip route",
         "settings get global airplane_mode_on", "dumpsys wifi", "dumpsys connectivity"
     )
+
     fun validate(command: String): String? {
         val normalized = command.trim().replace(Regex("\\s+"), " ")
         if (normalized.length !in 1..160) return null
-        val forbidden = listOf(";", "|", "&", ">", "<", "\\$", "\\n", "\\r")
-        if (forbidden.any { normalized.contains(it) }) return null
+        if (normalized.any { it == ';' || it == '|' || it == '&' || it == '>' ||
+                it == '<' || it == '$' || it == '\n' || it == '\r' }) return null
         return normalized.takeIf { it in allowed }
     }
 }
@@ -61,7 +62,7 @@ class ShizukuTerminal {
             val output = process.inputStream.bufferedReader().use { it.readText() }
             val error = process.errorStream.bufferedReader().use { it.readText() }
             val exit = process.waitFor()
-            TerminalResult(safeCommand, exit, (output + if (error.isBlank()) "" else "\\n$error").take(12_000))
+            TerminalResult(safeCommand, exit, (output + if (error.isBlank()) "" else "\n$error").take(12_000))
         }
     }
 }

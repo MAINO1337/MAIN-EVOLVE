@@ -155,7 +155,7 @@ fun EvolveDashboard(
                     SafeDiagnosticCommand.entries.forEach { command ->
                         DropdownMenuItem(
                             text = { Text(command.description) },
-                            onClick = { selectedCommand = command; commandMenuExpanded = false }
+                            onClick = { selectedCommand = command; terminalCommand = command.command; commandMenuExpanded = false }
                         )
                     }
                 }
