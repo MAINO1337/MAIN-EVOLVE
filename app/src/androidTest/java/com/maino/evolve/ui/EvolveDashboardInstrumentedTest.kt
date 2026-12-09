@@ -23,18 +23,25 @@ class EvolveDashboardInstrumentedTest {
                     totalEventCount = 0,
                     workflows = emptyList(),
                     genomes = emptyList(),
+                    onEvolve = {},
                     observationEnabled = true,
                     onObservationToggle = {},
                     onCreateWorkflow = {},
                     onSaveOpportunity = { _, _ -> },
+                    onSaveAutomationFlow = {},
+                    onImportAutomationFlow = {},
+                    onExportAutomationFlow = {},
                     onClearHistory = {},
-                    onDeleteWorkflow = {}
+                    onDeleteWorkflow = {},
+                    shizukuTerminalState = "NOT_RUNNING",
+                    onRequestShizukuPermission = {}
                 )
             }
         }
 
         composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
         composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertExists()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
         composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
         composeRule.onNodeWithText("No device events recorded yet. Keep the app open to observe network and system signals.").assertExists()

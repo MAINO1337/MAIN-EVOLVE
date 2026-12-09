@@ -1,8 +1,13 @@
 package com.maino.evolve
 
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.collectAsState
@@ -12,6 +17,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationFlowCodec
+import com.maino.evolve.automation.AutomationImportResult
+import com.maino.evolve.automation.AutomationImportService
+import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
@@ -19,7 +30,10 @@ import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.NetworkObserver
 import com.maino.evolve.observer.SystemSignalObserver
 import com.maino.evolve.ui.EvolveDashboard
+import com.maino.evolve.terminal.ShizukuTerminal
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var networkObserver: NetworkObserver
@@ -36,7 +50,70 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { eventRepository.pruneExpired() }
         networkObserver = NetworkObserver(applicationContext, eventRepository)
         systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
+        var pendingExport by mutableStateOf<AutomationFlow?>(null)
+
         setContent {
+            val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) lifecycleScope.launch {
+                    val (filename, bytes) = withContext(Dispatchers.IO) {
+                        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                            ?: "imported-automation"
+                        val data = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
+                        name to data
+                    }
+                    when (val result = AutomationImportService.import(filename, bytes)) {
+                        is AutomationImportResult.NativeFlow -> {
+                            workflowRepository.saveFlow(result.flow)
+                            Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
+                        }
+                        is AutomationImportResult.AutomateFloRecognized -> {
+                            val flow = AutomationFlow(
+                                name = filename.removeSuffix(".flo"),
+                                nodes = listOf(
+                                    AutomationNode(
+                                        type = AutomationBlockType.OPAQUE_IMPORTED,
+                                        title = "Automate .flo source attachment",
+                                        config = mapOf(
+                                            "rawBase64" to result.originalBase64,
+                                            "blockCount" to result.header.topLevelObjectCount.toString(),
+                                            "automateVersion" to result.header.version.toString(),
+                                            "nextStatementId" to result.header.nextStatementId.toString()
+                                        )
+                                    )
+                                ),
+                                sourceFormat = "LLAMALAB_FLO_OPAQUE",
+                                sourceVersion = result.header.version.toString()
+                            )
+                            workflowRepository.saveFlow(flow)
+                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                        }
+                        is AutomationImportResult.Unsupported -> {
+                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                val flow = pendingExport
+                if (uri != null && flow != null) lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(AutomationFlowCodec.encode(flow).toByteArray(Charsets.UTF_8))
+                        } ?: error("Unable to open export destination.")
+                    }.onSuccess {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Flow exported.", Toast.LENGTH_SHORT).show()
+                        }
+                    }.onFailure {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Export failed: ${it.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                pendingExport = null
+            }
+
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
@@ -61,12 +138,25 @@ class MainActivity : ComponentActivity() {
                     onSaveOpportunity = { name, steps ->
                         lifecycleScope.launch { workflowRepository.saveDraft(name, steps) }
                     },
+                    onSaveAutomationFlow = { flow ->
+                        lifecycleScope.launch { workflowRepository.saveFlow(flow) }
+                    },
+                    onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
+                    onExportAutomationFlow = { flow ->
+                        pendingExport = flow
+                        exportLauncher.launch(flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".maino.json")
+                    },
                     onClearHistory = {
                         updateObservationEnabled(false)
                         lifecycleScope.launch { eventRepository.clearAll() }
                     },
                     onDeleteWorkflow = { id ->
                         lifecycleScope.launch { workflowRepository.delete(id) }
+                    },
+                    shizukuTerminalState = ShizukuTerminal().state().name,
+                    onRequestShizukuPermission = {
+                        runCatching { ShizukuTerminal().requestPermission() }
+                            .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
                     }
                 )
             }

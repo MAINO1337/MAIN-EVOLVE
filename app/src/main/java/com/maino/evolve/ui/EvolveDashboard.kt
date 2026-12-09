@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.engine.OpportunityEngine
@@ -38,8 +40,24 @@ fun EvolveDashboard(
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
-    onDeleteWorkflow: (String) -> Unit
+    onDeleteWorkflow: (String) -> Unit,
+    onSaveAutomationFlow: (AutomationFlow) -> Unit,
+    onImportAutomationFlow: () -> Unit,
+    onExportAutomationFlow: (AutomationFlow) -> Unit,
+    shizukuTerminalState: String,
+    onRequestShizukuPermission: () -> Unit
 ) {
+    var showAutomationStudio by remember { mutableStateOf(false) }
+    if (showAutomationStudio) {
+        AutomationStudio(
+            workflows = workflows,
+            onSave = onSaveAutomationFlow,
+            onImport = onImportAutomationFlow,
+            onExport = onExportAutomationFlow,
+            onClose = { showAutomationStudio = false }
+        )
+        return
+    }
     val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
     val sequences = remember(events) { SequencePatternDetector().detect(events, minimumOccurrences = 2) }
     val opportunities = remember(sequences) { OpportunityEngine().suggest(sequences) }
@@ -114,6 +132,15 @@ fun EvolveDashboard(
                     color = Color(0xFF91A3AE), fontSize = 10.sp)
             }
         }
+
+        Text("SHIZUKU TERMINAL", style = MaterialTheme.typography.titleMedium)
+        Text("Service: $shizukuTerminalState", color = if (shizukuTerminalState == "READY") Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+        if (shizukuTerminalState == "PERMISSION_REQUIRED") {
+            OutlinedButton(onClick = onRequestShizukuPermission) { Text("REQUEST SHIZUKU ACCESS") }
+        } else if (shizukuTerminalState == "NOT_RUNNING") {
+            Text("Start Shizuku first. EVOLVE cannot silently grant ADB/root privileges.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        }
+        Text("Terminal execution is limited to reviewed diagnostic commands in this development phase.", color = Color(0xFF91A3AE), fontSize = 10.sp)
 
         Text("WORKFLOW LAB", style = MaterialTheme.typography.titleMedium)
         Text("Drafts are stored locally and never executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
