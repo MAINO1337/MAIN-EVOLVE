@@ -1,8 +1,9 @@
 package com.maino.evolve.terminal
 
+import android.content.Context
 import android.content.pm.PackageManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import rikka.shizuku.Shizuku
 
 enum class ShizukuState { NOT_RUNNING, PERMISSION_REQUIRED, READY, UNSUPPORTED }
@@ -19,7 +20,7 @@ object ShellCommandPolicy {
         val normalized = command.trim().replace(Regex("\\s+"), " ")
         if (normalized.length !in 1..160) return null
         if (normalized.any { it == ';' || it == '|' || it == '&' || it == '>' ||
-                it == '<' || it == '$' || it == '\n' || it == '\r' }) return null
+                it == '<' || it == '$' || it == '\\n' || it == '\\r' }) return null
         return normalized.takeIf { it in allowed }
     }
 }
@@ -43,26 +44,28 @@ class ShizukuTerminal {
         else ShizukuState.READY
     } catch (_: Throwable) { ShizukuState.NOT_RUNNING }
 
+    fun privilegeLabel(): String = try {
+        when (Shizuku.getUid()) {
+            0 -> "ROOT (UID 0)"
+            2000 -> "ADB SHELL (UID 2000)"
+            else -> "UID " + Shizuku.getUid()
+        }
+    } catch (_: Throwable) { "PRIVILEGE UNKNOWN" }
+
     fun requestPermission(requestCode: Int = 7401) {
         check(Shizuku.pingBinder()) { "Shizuku service is not running." }
         Shizuku.requestPermission(requestCode)
     }
 
-    suspend fun run(command: SafeDiagnosticCommand): Result<TerminalResult> = runRaw(command.command)
-    suspend fun runRaw(input: String): Result<TerminalResult> = withContext(Dispatchers.IO) {
+    suspend fun runRaw(context: Context, input: String): Result<TerminalResult> = withContext(Dispatchers.IO) {
         val safeCommand = ShellCommandPolicy.validate(input) ?: return@withContext Result.failure(
-            IllegalArgumentException("Command rejected. Only listed read-only diagnostics are permitted in this build.")
+            IllegalArgumentException("Command rejected. Only listed read-only diagnostics are permitted in this panel.")
         )
         if (state() != ShizukuState.READY) return@withContext Result.failure(
             IllegalStateException("Shizuku must be running and permission must be granted first.")
         )
-        runCatching {
-            @Suppress("DEPRECATION")
-            val process = Shizuku.newProcess(arrayOf("sh", "-c", safeCommand), null, null)
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            val error = process.errorStream.bufferedReader().use { it.readText() }
-            val exit = process.waitFor()
-            TerminalResult(safeCommand, exit, (output + if (error.isBlank()) "" else "\n$error").take(12_000))
+        RishBridge.run(context, safeCommand).map { result ->
+            TerminalResult(result.command, result.exitCode, result.output)
         }
     }
 }

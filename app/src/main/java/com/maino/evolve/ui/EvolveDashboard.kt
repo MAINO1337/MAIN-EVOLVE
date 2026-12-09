@@ -150,7 +150,7 @@ fun EvolveDashboard(
         } else if (shizukuTerminalState == "NOT_RUNNING") {
             Text("Start Shizuku first. EVOLVE cannot silently grant ADB/root privileges.", color = Color(0xFF91A3AE), fontSize = 10.sp)
         }
-        Text("Terminal execution is limited to reviewed diagnostic commands in this development phase.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        Text("Diagnostic commands use Rish through the Shizuku shell. Install both Rish files before running commands.", color = Color(0xFF91A3AE), fontSize = 10.sp)
         Text("RISH TERMINAL", style = MaterialTheme.typography.titleMedium)
         Text(if (rishReady) "Rish files installed" else "Rish requires two files from Shizuku: rish + rish_shizuku.dex",
             color = if (rishReady) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
@@ -218,7 +218,7 @@ fun EvolveDashboard(
         )
         Button(
             onClick = { onRunTerminalCommand(terminalCommand) },
-            enabled = shizukuTerminalState == "READY",
+            enabled = shizukuTerminalState == "READY" && rishReady,
             modifier = Modifier.fillMaxWidth()
         ) { Text("RUN COMMAND THROUGH SHIZUKU") }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1117))) {

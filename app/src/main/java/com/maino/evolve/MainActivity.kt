@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onRunTerminalCommand = { command ->
                         lifecycleScope.launch {
-                            terminalOutput = "Running: ${command.command}"
+                            terminalOutput = "Running: " + command
                             val result = ShizukuTerminal().runRaw(command)
                             terminalOutput = result.fold(
                                 { "EXIT ${it.exitCode}\\n${it.output}" },
