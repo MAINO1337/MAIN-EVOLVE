@@ -66,5 +66,6 @@ class EvolveDatabaseInstrumentedTest {
         val record = GenomeRecord("genome-1", "TRIGGER:NETWORK_LOST\nEND", "parent-1", 2, 0.9, 100L)
         database.genomeDao().upsert(record)
         assertEquals(record, database.genomeDao().observeRecent().first().single())
+        assertEquals(record, database.genomeDao().getRecent().single())
     }
 }

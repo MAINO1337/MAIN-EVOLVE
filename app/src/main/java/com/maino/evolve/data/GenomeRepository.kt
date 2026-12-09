@@ -12,7 +12,18 @@ class GenomeRepository(
     fun observeRecent(): Flow<List<GenomeRecord>> = dao.observeRecent()
 
     suspend fun evolveFromDrafts(drafts: List<WorkflowRecord>, targetPopulation: Int = 6): List<GenomeRecord> {
-        val seedPopulation = drafts.map { draft ->
+        val previousPopulation = dao.getRecent().map { record ->
+            Genome(
+                id = record.id,
+                genes = record.genes.lines().filter { it.isNotBlank() }.map { line ->
+                    val parts = line.split("\t", limit = 2)
+                    AutomationGene(operation = parts[0], parameter = parts.getOrElse(1) { "" })
+                },
+                parentIds = record.parentIds.split(",").filter { it.isNotBlank() },
+                generation = record.generation
+            )
+        }
+        val seedPopulation = if (previousPopulation.isNotEmpty()) previousPopulation else drafts.map { draft ->
             Genome(
                 id = draft.id,
                 genes = draft.steps.lines().filter { it.isNotBlank() }
@@ -26,7 +37,7 @@ class GenomeRepository(
             val evaluation = evolutionEngine.evaluate(genome)
             GenomeRecord(
                 id = genome.id,
-                genes = genome.genes.joinToString("\n") { it.operation + if (it.parameter.isBlank()) "" else " [${it.parameter}]" },
+                genes = genome.genes.joinToString("\n") { it.operation + "\t" + it.parameter },
                 parentIds = genome.parentIds.joinToString(","),
                 generation = genome.generation,
                 fitness = evaluation.fitness,
