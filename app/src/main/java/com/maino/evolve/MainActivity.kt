@@ -54,6 +54,10 @@ class MainActivity : ComponentActivity() {
                     onSaveOpportunity = { name, steps ->
                         lifecycleScope.launch { workflowRepository.saveDraft(name, steps) }
                     },
+                    onClearHistory = {
+                        updateObservationEnabled(false)
+                        lifecycleScope.launch { eventRepository.clearAll() }
+                    },
                     onDeleteWorkflow = { id ->
                         lifecycleScope.launch { workflowRepository.delete(id) }
                     }

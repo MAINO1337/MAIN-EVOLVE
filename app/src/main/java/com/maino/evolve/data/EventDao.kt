@@ -20,6 +20,9 @@ interface EventDao {
     @Query("SELECT * FROM device_events WHERE timestamp >= :since ORDER BY timestamp ASC")
     suspend fun since(since: Long): List<DeviceEvent>
 
+    @Query("DELETE FROM device_events")
+    suspend fun deleteAll(): Int
+
     @Query("DELETE FROM device_events WHERE timestamp < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long): Int
 

@@ -31,6 +31,7 @@ fun EvolveDashboard(
     onObservationToggle: (Boolean) -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
+    onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit
 ) {
     val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
@@ -39,6 +40,7 @@ fun EvolveDashboard(
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
+    var showClearConfirmation by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -154,7 +156,26 @@ fun EvolveDashboard(
             }
         }
 
-        Text("RECENT OBSERVATIONS", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("RECENT OBSERVATIONS", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { showClearConfirmation = true }) { Text("CLEAR HISTORY") }
+        }
+        if (showClearConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showClearConfirmation = false },
+                title = { Text("Clear local observation history?") },
+                text = { Text("This permanently deletes stored device events. Observation will be paused until you turn it back on.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showClearConfirmation = false
+                        onClearHistory()
+                    }) { Text("CLEAR") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearConfirmation = false }) { Text("CANCEL") }
+                }
+            )
+        }
         if (events.isEmpty()) {
             Text("No device events recorded yet. Keep the app open to observe network and system signals.", color = Color(0xFF91A3AE))
         } else {

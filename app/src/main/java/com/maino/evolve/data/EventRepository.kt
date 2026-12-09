@@ -12,6 +12,8 @@ class EventRepository(private val dao: EventDao) {
         dao.pruneToLimit(MAX_EVENTS)
     }
 
+    suspend fun clearAll() = dao.deleteAll()
+
     suspend fun pruneExpired(retentionDays: Int = DEFAULT_RETENTION_DAYS) {
         val safeDays = retentionDays.coerceIn(1, 365)
         val cutoff = System.currentTimeMillis() - safeDays * MILLIS_PER_DAY
