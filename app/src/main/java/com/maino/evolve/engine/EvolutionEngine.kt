@@ -48,12 +48,14 @@ class EvolutionEngine(
         ).let(::mutableListOf)
 
         while (nextGeneration.size < targetSize) {
-            val child = if (nextGeneration.size % 2 == 0) {
+            val proposed = if (nextGeneration.size % 2 == 0) {
                 genomeEngine.crossover(first, second)
             } else {
                 genomeEngine.mutate(first, random)
             }
-            if (evaluate(child).valid) nextGeneration += child
+            // Crossover can produce an invalid ordering/combination; fall back to a safe mutation.
+            val child = if (evaluate(proposed).valid) proposed else genomeEngine.mutate(first, random)
+            nextGeneration += child
         }
         return nextGeneration.take(targetSize)
     }
