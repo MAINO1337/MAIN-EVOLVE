@@ -12,7 +12,7 @@ android {
   minSdk = 29
   targetSdk = 35
   versionCode = 1
-  versionName = "0.1.0"
+  versionName = "0.2.0"
   testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  }
  buildFeatures { compose = true }
@@ -32,8 +32,11 @@ dependencies {
  implementation("androidx.compose.material3:material3")
  implementation("androidx.room:room-runtime:2.6.1")
  implementation("androidx.room:room-ktx:2.6.1")
+ implementation("dev.rikka.shizuku:api:13.1.5")
+ implementation("dev.rikka.shizuku:provider:13.1.5")
  ksp("androidx.room:room-compiler:2.6.1")
  testImplementation("junit:junit:4.13.2")
+ testImplementation("org.json:json:20240303")
  androidTestImplementation("androidx.test:runner:1.6.2")
  androidTestImplementation("androidx.test.ext:junit:1.2.1")
  androidTestImplementation("androidx.test:core:1.6.1")
