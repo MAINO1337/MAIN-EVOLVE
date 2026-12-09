@@ -49,6 +49,12 @@ class EvolveDatabaseInstrumentedTest {
         assertTrue(database.eventDao().observeRecent().first().isNotEmpty())
     }
 
+    @Test fun allObservationHistoryCanBeDeleted() = runBlocking {
+        database.eventDao().insert(DeviceEvent("delete-me", "SCREEN_OFF", "test", 10L, "off"))
+        assertEquals(1, database.eventDao().deleteAll())
+        assertEquals(0, database.eventDao().observeCount().first())
+    }
+
     @Test fun oldEventsCanBePruned() = runBlocking {
         database.eventDao().insert(DeviceEvent("old", "OLD", "test", 1L, "old"))
         database.eventDao().insert(DeviceEvent("new", "NEW", "test", Long.MAX_VALUE, "new"))
