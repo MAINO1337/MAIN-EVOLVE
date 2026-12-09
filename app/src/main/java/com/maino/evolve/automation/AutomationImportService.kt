@@ -1,6 +1,7 @@
 package com.maino.evolve.automation
 
 import android.util.Base64
+import org.json.JSONObject
 
 sealed class AutomationImportResult {
     data class NativeFlow(val flow: AutomationFlow) : AutomationImportResult()
@@ -14,6 +15,9 @@ sealed class AutomationImportResult {
 
 object AutomationImportService {
     fun import(filename: String, bytes: ByteArray): AutomationImportResult {
+        if (bytes.size > 5 * 1024 * 1024) {
+            return AutomationImportResult.Unsupported("Import is limited to 5 MB per file.")
+        }
         if (filename.endsWith(".flo", ignoreCase = true)) {
             return try {
                 val header = AutomateFloHeaderReader.read(bytes)
@@ -28,9 +32,18 @@ object AutomationImportService {
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
             ?: return AutomationImportResult.Unsupported("File is not valid UTF-8.")
         return runCatching {
-            AutomationImportResult.NativeFlow(AutomationFlowCodec.decode(text))
+            val root = JSONObject(text)
+            when (root.optString("format")) {
+                "MAINO_MACRO_INTERCHANGE" -> AutomationImportResult.NativeFlow(
+                    MacroDroidStyleAdapter.importMacroJson(text)
+                )
+                AutomationFlowCodec.FORMAT -> AutomationImportResult.NativeFlow(AutomationFlowCodec.decode(text))
+                else -> if (root.has("trigger") && root.has("actions")) {
+                    AutomationImportResult.NativeFlow(MacroDroidStyleAdapter.importMacroJson(text))
+                } else AutomationImportResult.Unsupported("Unsupported automation JSON format.")
+            }
         }.getOrElse {
-            AutomationImportResult.Unsupported("This file is not a MAINO EVOLVE flow JSON export.")
+            AutomationImportResult.Unsupported("This file is not a supported MAINO EVOLVE or MacroDroid-style JSON export.")
         }
     }
 }

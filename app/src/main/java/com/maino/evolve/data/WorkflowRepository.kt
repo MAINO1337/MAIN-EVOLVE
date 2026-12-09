@@ -1,5 +1,7 @@
 package com.maino.evolve.data
 
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationFlowCodec
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
@@ -18,6 +20,18 @@ class WorkflowRepository(private val dao: WorkflowDao) {
                 name = name.take(80),
                 steps = steps.joinToString("\n"),
                 createdAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun saveFlow(flow: AutomationFlow) {
+        dao.upsert(
+            WorkflowRecord(
+                id = flow.id,
+                name = flow.name.take(80),
+                steps = AutomationFlowCodec.encode(flow),
+                createdAt = System.currentTimeMillis(),
+                status = "DRAFT"
             )
         )
     }
