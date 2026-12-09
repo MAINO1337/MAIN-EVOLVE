@@ -1,6 +1,8 @@
 package com.maino.evolve.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -45,7 +47,7 @@ fun EvolveDashboard(
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("MAINO EVOLVE", style = MaterialTheme.typography.headlineSmall)
@@ -198,17 +200,16 @@ fun EvolveDashboard(
         if (events.isEmpty()) {
             Text("No device events recorded yet. Keep the app open to observe network and system signals.", color = Color(0xFF91A3AE))
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(events, key = { it.id }) { event ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(event.type, color = Color(0xFF39D5C8), fontSize = 12.sp)
-                            Text(event.summary, color = Color(0xFFD7E2E8), fontSize = 13.sp)
-                            Text(event.source, color = Color(0xFF82949F), fontSize = 10.sp)
-                        }
+            events.take(30).forEach { event ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(event.type, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                        Text(event.summary, color = Color(0xFFD7E2E8), fontSize = 13.sp)
+                        Text(event.source, color = Color(0xFF82949F), fontSize = 10.sp)
                     }
                 }
             }
+            Text("Showing the latest 30 of up to 100 loaded events.", color = Color(0xFF82949F), fontSize = 10.sp)
         }
     }
 }
