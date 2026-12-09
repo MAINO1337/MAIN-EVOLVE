@@ -1,0 +1,51 @@
+package com.maino.evolve.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class EvolveDatabaseInstrumentedTest {
+    private lateinit var database: EvolveDatabase
+
+    @Before fun createDatabase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, EvolveDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+
+    @After fun closeDatabase() {
+        database.close()
+    }
+
+    @Test fun workflowDraftCanBePersistedAndReadBack() = runBlocking {
+        val draft = WorkflowRecord(
+            id = "test-draft",
+            name = "Network test",
+            steps = "TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nEND",
+            createdAt = 100L
+        )
+        database.workflowDao().upsert(draft)
+        val stored = database.workflowDao().observeAll().first()
+        assertEquals(1, stored.size)
+        assertEquals(draft, stored.single())
+    }
+
+    @Test fun deviceEventsCanBePersistedAndCounted() = runBlocking {
+        database.eventDao().insert(
+            DeviceEvent("event-1", "SCREEN_ON", "instrumented-test", 100L, "Display on")
+        )
+        assertEquals(1, database.eventDao().observeCount().first())
+        assertTrue(database.eventDao().observeRecent().first().isNotEmpty())
+    }
+}
