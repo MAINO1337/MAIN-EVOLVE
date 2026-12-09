@@ -48,4 +48,11 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals(1, database.eventDao().observeCount().first())
         assertTrue(database.eventDao().observeRecent().first().isNotEmpty())
     }
+
+    @Test fun oldEventsCanBePruned() = runBlocking {
+        database.eventDao().insert(DeviceEvent("old", "OLD", "test", 1L, "old"))
+        database.eventDao().insert(DeviceEvent("new", "NEW", "test", Long.MAX_VALUE, "new"))
+        assertEquals(1, database.eventDao().deleteOlderThan(2L))
+        assertEquals("new", database.eventDao().observeRecent().first().single().id)
+    }
 }

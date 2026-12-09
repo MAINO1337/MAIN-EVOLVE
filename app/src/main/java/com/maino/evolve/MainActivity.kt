@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
+        lifecycleScope.launch { eventRepository.pruneExpired() }
         networkObserver = NetworkObserver(applicationContext, eventRepository)
         systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
         setContent {
