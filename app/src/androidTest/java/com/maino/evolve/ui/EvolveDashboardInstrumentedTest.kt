@@ -36,6 +36,11 @@ class EvolveDashboardInstrumentedTest {
                     onDeleteWorkflow = {},
                     shizukuTerminalState = "NOT_RUNNING",
                     terminalOutput = "No terminal command executed.",
+                    rishReady = false,
+                    rishOutput = "Rish is not configured.",
+                    onInstallRishScript = {},
+                    onInstallRishDex = {},
+                    onRunRishCommand = {},
                     onRunTerminalCommand = {},
                     onRequestShizukuPermission = {}
                 )

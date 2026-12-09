@@ -32,6 +32,7 @@ import com.maino.evolve.observer.NetworkObserver
 import com.maino.evolve.observer.SystemSignalObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
+import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(true)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
+    private var rishOutput by mutableStateOf("Rish is not configured.")
+    private var rishReady by mutableStateOf(false)
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
     }
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
         networkObserver = NetworkObserver(applicationContext, eventRepository)
         systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
 
@@ -101,6 +105,26 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                         }
                     }
+                }
+            }
+            val rishScriptLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) lifecycleScope.launch {
+                    RishBridge.installScript(this@MainActivity, uri)
+                        .onSuccess {
+                            rishReady = RishBridge.isReady(this@MainActivity)
+                            Toast.makeText(this@MainActivity, "Rish script installed.", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { Toast.makeText(this@MainActivity, "Rish script install failed: " + it.message, Toast.LENGTH_LONG).show() }
+                }
+            }
+            val rishDexLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) lifecycleScope.launch {
+                    RishBridge.installDex(this@MainActivity, uri)
+                        .onSuccess {
+                            rishReady = RishBridge.isReady(this@MainActivity)
+                            Toast.makeText(this@MainActivity, "Rish DEX installed and made read-only.", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { Toast.makeText(this@MainActivity, "Rish DEX install failed: " + it.message, Toast.LENGTH_LONG).show() }
                 }
             }
             val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -170,6 +194,20 @@ class MainActivity : ComponentActivity() {
                     },
                     shizukuTerminalState = shizukuState,
                     terminalOutput = terminalOutput,
+                    rishReady = rishReady,
+                    rishOutput = rishOutput,
+                    onInstallRishScript = { rishScriptLauncher.launch(arrayOf("*/*")) },
+                    onInstallRishDex = { rishDexLauncher.launch(arrayOf("*/*")) },
+                    onRunRishCommand = { command ->
+                        lifecycleScope.launch {
+                            rishOutput = "Running through Rish: " + command
+                            val result = RishBridge.run(this@MainActivity, command)
+                            rishOutput = result.fold(
+                                { "EXIT " + it.exitCode + "\\n" + it.output },
+                                { "ERROR: " + it.message }
+                            )
+                        }
+                    },
                     onRunTerminalCommand = { command ->
                         lifecycleScope.launch {
                             terminalOutput = "Running: ${command.command}"
@@ -192,6 +230,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         shizukuState = ShizukuTerminal().state().name
+        rishReady = RishBridge.isReady(this)
         if (observationEnabled) {
             networkObserver.start()
             systemSignalObserver.start()

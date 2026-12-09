@@ -48,6 +48,11 @@ fun EvolveDashboard(
     onExportMacroFlow: (AutomationFlow) -> Unit,
     shizukuTerminalState: String,
     terminalOutput: String,
+    rishReady: Boolean,
+    rishOutput: String,
+    onInstallRishScript: () -> Unit,
+    onInstallRishDex: () -> Unit,
+    onRunRishCommand: (String) -> Unit,
     onRunTerminalCommand: (String) -> Unit,
     onRequestShizukuPermission: () -> Unit
 ) {
@@ -146,6 +151,47 @@ fun EvolveDashboard(
             Text("Start Shizuku first. EVOLVE cannot silently grant ADB/root privileges.", color = Color(0xFF91A3AE), fontSize = 10.sp)
         }
         Text("Terminal execution is limited to reviewed diagnostic commands in this development phase.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        Text("RISH TERMINAL", style = MaterialTheme.typography.titleMedium)
+        Text(if (rishReady) "Rish files installed" else "Rish requires two files from Shizuku: rish + rish_shizuku.dex",
+            color = if (rishReady) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onInstallRishScript, modifier = Modifier.weight(1f)) { Text("INSTALL RISH") }
+            OutlinedButton(onClick = onInstallRishDex, modifier = Modifier.weight(1f)) { Text("INSTALL DEX") }
+        }
+        var rishCommand by remember { mutableStateOf("id") }
+        var pendingRishCommand by remember { mutableStateOf<String?>(null) }
+        OutlinedTextField(
+            value = rishCommand,
+            onValueChange = { rishCommand = it.take(2000) },
+            label = { Text("Rish shell command") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2
+        )
+        Button(
+            onClick = { pendingRishCommand = rishCommand },
+            enabled = rishReady && shizukuTerminalState == "READY" && rishCommand.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("RUN RISH COMMAND") }
+        if (pendingRishCommand != null) {
+            AlertDialog(
+                onDismissRequest = { pendingRishCommand = null },
+                title = { Text("Run privileged shell command?") },
+                text = { Text("This command will run through Rish using the current Shizuku privilege level. Review it carefully:\\n" + pendingRishCommand) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val command = pendingRishCommand.orEmpty()
+                        pendingRishCommand = null
+                        onRunRishCommand(command)
+                    }) { Text("RUN") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingRishCommand = null }) { Text("CANCEL") }
+                }
+            )
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1117))) {
+            Text(rishOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        }
         var commandMenuExpanded by remember { mutableStateOf(false) }
         var selectedCommand by remember { mutableStateOf(SafeDiagnosticCommand.IDENTITY) }
         var terminalCommand by remember { mutableStateOf("id") }
