@@ -1,6 +1,5 @@
 package com.maino.evolve
 
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -31,6 +30,8 @@ import com.maino.evolve.observer.NetworkObserver
 import com.maino.evolve.observer.SystemSignalObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
+import com.maino.evolve.terminal.SafeDiagnosticCommand
+import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,6 +40,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
     private var observationEnabled by mutableStateOf(true)
+    private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
+    private var terminalOutput by mutableStateOf("No terminal command executed.")
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+        shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +56,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { eventRepository.pruneExpired() }
         networkObserver = NetworkObserver(applicationContext, eventRepository)
         systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         var pendingExport by mutableStateOf<AutomationFlow?>(null)
 
         setContent {
@@ -153,7 +160,18 @@ class MainActivity : ComponentActivity() {
                     onDeleteWorkflow = { id ->
                         lifecycleScope.launch { workflowRepository.delete(id) }
                     },
-                    shizukuTerminalState = ShizukuTerminal().state().name,
+                    shizukuTerminalState = shizukuState,
+                    terminalOutput = terminalOutput,
+                    onRunTerminalCommand = { command ->
+                        lifecycleScope.launch {
+                            terminalOutput = "Running: ${command.command}"
+                            val result = ShizukuTerminal().run(command)
+                            terminalOutput = result.fold(
+                                { "EXIT ${it.exitCode}\\n${it.output}" },
+                                { "ERROR: ${it.message}" }
+                            )
+                        }
+                    },
                     onRequestShizukuPermission = {
                         runCatching { ShizukuTerminal().requestPermission() }
                             .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
@@ -165,6 +183,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        shizukuState = ShizukuTerminal().state().name
         if (observationEnabled) {
             networkObserver.start()
             systemSignalObserver.start()
@@ -182,6 +201,11 @@ class MainActivity : ComponentActivity() {
             systemSignalObserver.stop()
             networkObserver.stop()
         }
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        super.onDestroy()
     }
 
     override fun onStop() {

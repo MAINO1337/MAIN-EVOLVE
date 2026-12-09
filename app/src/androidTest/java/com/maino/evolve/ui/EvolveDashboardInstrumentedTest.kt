@@ -34,6 +34,8 @@ class EvolveDashboardInstrumentedTest {
                     onClearHistory = {},
                     onDeleteWorkflow = {},
                     shizukuTerminalState = "NOT_RUNNING",
+                    terminalOutput = "No terminal command executed.",
+                    onRunTerminalCommand = {},
                     onRequestShizukuPermission = {}
                 )
             }

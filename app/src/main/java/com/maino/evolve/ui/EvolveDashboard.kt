@@ -27,6 +27,7 @@ import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.SequencePatternDetector
 import com.maino.evolve.engine.WorkflowSafetyGate
+import com.maino.evolve.terminal.SafeDiagnosticCommand
 
 @Composable
 fun EvolveDashboard(
@@ -45,6 +46,8 @@ fun EvolveDashboard(
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     shizukuTerminalState: String,
+    terminalOutput: String,
+    onRunTerminalCommand: (SafeDiagnosticCommand) -> Unit,
     onRequestShizukuPermission: () -> Unit
 ) {
     var showAutomationStudio by remember { mutableStateOf(false) }
@@ -141,6 +144,30 @@ fun EvolveDashboard(
             Text("Start Shizuku first. EVOLVE cannot silently grant ADB/root privileges.", color = Color(0xFF91A3AE), fontSize = 10.sp)
         }
         Text("Terminal execution is limited to reviewed diagnostic commands in this development phase.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        var commandMenuExpanded by remember { mutableStateOf(false) }
+        var selectedCommand by remember { mutableStateOf(SafeDiagnosticCommand.IDENTITY) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(selectedCommand.description, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+            Box {
+                OutlinedButton(onClick = { commandMenuExpanded = true }) { Text("COMMAND") }
+                DropdownMenu(expanded = commandMenuExpanded, onDismissRequest = { commandMenuExpanded = false }) {
+                    SafeDiagnosticCommand.entries.forEach { command ->
+                        DropdownMenuItem(
+                            text = { Text(command.description) },
+                            onClick = { selectedCommand = command; commandMenuExpanded = false }
+                        )
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = { onRunTerminalCommand(selectedCommand) },
+            enabled = shizukuTerminalState == "READY",
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("RUN SELECTED COMMAND") }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1117))) {
+            Text(terminalOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        }
 
         Text("WORKFLOW LAB", style = MaterialTheme.typography.titleMedium)
         Text("Drafts are stored locally and never executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
