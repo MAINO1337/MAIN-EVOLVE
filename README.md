@@ -1,46 +1,43 @@
 # MAINO EVOLVE
 
-A local-first Android automation research laboratory that observes selected device signals, learns recurring event sequences, proposes workflow drafts, simulates them safely, and evolves sandbox-safe candidates.
+A local-first Android automation research and creation environment.
 
-## Project status
+## Current development status
 
-**Active development — not release-ready.** The current branch is an expanding prototype. APK packaging is intentionally disabled in the development CI workflow; only verification runs until development is complete.
+**Active development — not release-ready.** APK packaging remains deliberately disabled until feature development and verification are complete.
 
-## Implemented in the current branch
+## Implemented
 
-- Native Kotlin Android app with a Compose terminal-style dashboard.
-- User-toggleable, foreground-only observation of network, battery, power-connection, and display state events.
-- Local Room storage for observations, workflow drafts, and evolved genome populations.
-- Event retention: maximum 5,000 records and 30-day expiry.
-- Repeated-event and adjacent-sequence detection using deterministic offline algorithms.
-- Safe opportunity generation from an explicit trigger allow-list.
-- Persistent workflow drafts with deletion controls.
-- Deterministic virtual simulation against in-memory state only.
-- Fitness evaluation, mutation, crossover, and repeated population evolution with unsafe candidates rejected.
-- Unit tests and Android emulator database tests in GitHub Actions.
+- Kotlin Android application with a Compose terminal-style dashboard.
+- Local Room database for device observations, workflow drafts, and genome populations.
+- User-toggleable foreground observation of network, battery, power, and display signals.
+- Offline event-pattern and sequence detection.
+- Safe opportunity generation and workflow draft storage.
+- Sandbox-only workflow simulation and safe genome mutation/crossover.
+- Automation Studio with a native typed flow graph, block palette, editable parameters, sequential connectors, saved-flow selection, structural validation, and JSON import/export.
+- MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
+- Initial LlamaLab Automate .flo signature/header reader. Valid .flo files can be retained as opaque source attachments; full block graph decoding and round-trip writing are not yet implemented.
+- Shizuku provider integration, permission-state reporting, and a guarded diagnostic shell terminal. Commands are limited to an explicit read-only allow-list.
 
-## Not yet implemented
+## Important compatibility boundaries
 
-- Always-on background observation with a compliant foreground-service notification.
-- A real Android automation executor or accessibility-based actions.
-- Per-action permission and approval screens for real-world execution.
-- Advanced context-aware learning or a bundled on-device language model. Current intelligence is lightweight, deterministic, and offline.
-- Full device testing on the HONOR GFY-LX2 / Android 14.
-- Final performance, battery, accessibility, and lifecycle validation.
+- This is not a full reimplementation of LlamaLab Automate's hundreds of block types. Current .flo support recognises the binary envelope and preserves the original bytes; it does not yet decode or execute imported Automate blocks.
+- MacroDroid-style triggers/actions/constraints are available in EVOLVE's native editor. The proprietary/encrypted MacroDroid full-backup format is not yet imported or exported.
+- The Shizuku terminal requires Shizuku to be installed, running, and explicitly authorised. ADB-level Shizuku access is not root. EVOLVE cannot grant itself system privileges.
+- Rish executable installation and interactive Rish terminal compatibility are not yet implemented. Current terminal commands use the Shizuku API process bridge.
+- Real-world workflow execution is not enabled. The simulator operates only on in-memory virtual state and rejects external side effects.
 
-## Safety model
+## Safety and privacy
 
-- Core observation and analysis remain local; no cloud sync or analytics is configured.
-- Observation stops when the app leaves the foreground and can be paused from the dashboard.
-- The simulator has no Android service or device-action interface.
-- Unknown and externally affecting workflow operations are blocked.
-- No generated workflow can grant itself permissions.
-- Real-world execution is not present in the current app.
+- Observation data and workflows are stored locally.
+- Observation stops when the app leaves the foreground or the user pauses it.
+- No cloud sync or analytics are configured.
+- Unknown workflow blocks remain opaque and cannot execute.
+- Shell commands are allow-listed; shell operators and unapproved commands are rejected.
+- No workflow can grant itself Android permissions or Shizuku access.
 
-## Development verification
+## Verification
 
-GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. APK packaging is deliberately deferred until the application and its tests are complete.
+GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. The emulator job uses software CPU emulation when hardware acceleration is unavailable. APK assembly is intentionally deferred.
 
-## Build environment
-
-Open this repository in Android Studio with Android SDK 35 installed. The project uses Gradle Kotlin DSL and Java 17.
+See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md) and [architecture](docs/ARCHITECTURE.md).

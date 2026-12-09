@@ -1,5 +1,7 @@
 package com.maino.evolve.automation
 
+import com.maino.evolve.terminal.ShellCommandPolicy
+
 class AutomationFlowValidator {
     fun validate(flow: AutomationFlow): FlowValidationResult {
         val issues = mutableListOf<FlowValidationIssue>()
@@ -30,9 +32,17 @@ class AutomationFlowValidator {
             )
         }
         flow.nodes.filter { it.type == AutomationBlockType.SHELL_COMMAND }.forEach { node ->
-            if (node.config["command"].isNullOrBlank()) issues += FlowValidationIssue(
-                "EMPTY_SHELL_COMMAND", "Shell command block needs a command.", node.id
-            )
+            if (node.config["command"].isNullOrBlank()) {
+                issues += FlowValidationIssue("EMPTY_SHELL_COMMAND", "Shell command block needs a command.", node.id)
+            } else if (ShellCommandPolicy.validate(node.config["command"].orEmpty()) == null) {
+                issues += FlowValidationIssue("SHELL_COMMAND_NOT_ALLOWED", "Command is not in the approved read-only allow-list.", node.id)
+            }
+        }
+        flow.nodes.filter { it.type == AutomationBlockType.BRANCH || it.type == AutomationBlockType.CONDITION }.forEach { node ->
+            val ports = flow.connections.filter { it.fromNodeId == node.id }.map { it.fromPort }.toSet()
+            if (!ports.containsAll(setOf("YES", "NO"))) {
+                issues += FlowValidationIssue("BRANCH_OUTPUT_MISSING", "Branch blocks require both YES and NO connections.", node.id)
+            }
         }
         return FlowValidationResult(issues.isEmpty(), issues)
     }

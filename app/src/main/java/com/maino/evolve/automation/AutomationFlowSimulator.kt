@@ -85,6 +85,11 @@ class AutomationFlowSimulator(
                     trace += "CHECK_WIFI_SSID=" + passed
                     currentId = edge(flow, node.id, if (hasPort(flow, node.id, "YES") || hasPort(flow, node.id, "NO")) if (passed) "YES" else "NO" else "NEXT")
                 }
+                AutomationBlockType.CHECK_TIME_RANGE -> {
+                    val passed = state.variables["timeRange"] == node.config["time"]
+                    trace += "CHECK_TIME_RANGE=" + passed
+                    currentId = edge(flow, node.id, if (hasPort(flow, node.id, "YES") || hasPort(flow, node.id, "NO")) if (passed) "YES" else "NO" else "NEXT")
+                }
                 AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> {
                     val expression = node.config["expression"].orEmpty()
                     val passed = state.variables[expression] == "true" || expression.equals("true", true)

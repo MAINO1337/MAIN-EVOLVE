@@ -1,40 +1,35 @@
 # MAINO EVOLVE Architecture
 
-## Current development scope
-The current branch contains a native Android Compose shell, local Room storage for device events, workflow drafts, and evolved genomes; app-active network/power/display observation; repeated-event and sequence learning; safe opportunity suggestions; workflow safety classification; deterministic virtual simulation; and a persisted genome mutation/crossover loop.
+## Current components
+- Compose dashboard and Automation Studio.
+- Room-backed observation, workflow, and genome repositories.
+- App-active network, battery, power, and display observers.
+- Offline pattern detection, opportunity generation, and genome evolution.
+- Typed AutomationFlow graph with block IDs, connectors, variables, constraints, and source-format metadata.
+- JSON codec and legacy line-list migration.
+- MacroDroid-inspired trigger/action/constraint interchange adapter.
+- Automate .flo binary signature/header recognition and opaque-source preservation.
+- Shizuku permission-state bridge and allow-listed diagnostic process runner.
+- Virtual-only AutomationFlowSimulator.
 
-## Observation
-- Network state is observed through ConnectivityManager callbacks.
-- Battery, external-power, and screen on/off signals are collected through dynamic system receivers.
-- Collection is user-toggleable and stops when the Activity leaves the foreground.
-- Event history is local, capped at 5,000 records, and pruned to a 30-day retention window.
-- No location, contacts, messages, call logs, microphone/camera input, notification contents, or other apps' private data are read.
+## Flow execution safety
+The simulator starts from a trigger, traverses graph connectors, evaluates supported virtual conditions, applies variable/log changes only to an in-memory state, and enforces a step budget. It does not invoke Android services, launch apps, send messages, make HTTP requests, or execute shell commands. External action nodes stop simulation with an explicit blocked reason.
 
-## Local intelligence
-The current learning layer is deterministic and offline. It groups recurring event types, detects repeated adjacent event transitions, and generates draft opportunities from a strict trigger allow-list. Displayed confidence and fitness values are heuristic scores, not calibrated probabilities and not an on-device language model.
+## Import/export
+MAINO native flows use versioned JSON. Legacy line-based workflow drafts are migrated into native nodes when opened.
+MacroDroid-inspired interchange JSON maps a trigger, action array, and constraint array to the same graph. It is not the MacroDroid proprietary encrypted full-backup format.
+LlamaLab .flo uses a binary object graph with versioned block serialization and object back-references. The current reader validates the file signature and header, then preserves original bytes as an opaque attachment. Full block decoding requires a per-block registry and real Automate import validation; unsupported blocks must not be dropped or guessed.
 
-## Experimentation
-- Workflow drafts are stored in Room and can be deleted.
-- WorkflowSafetyGate allows only known local checks and local record operations.
-- SandboxSimulator replays a draft against immutable in-memory state.
-- Simulation does not call Android services, change device settings, launch apps, send messages, access the network, or write to the real event database.
-- The current app has no real-world workflow executor.
+## Shizuku and terminal
+The app declares the Shizuku provider and checks binder availability and permission state. The diagnostic terminal requests Shizuku permission only after a user action. Commands are passed through an exact allow-list; no raw shell scripting, pipelines, redirects, or command chaining are accepted. Current process bridge uses Shizuku's process API as a compatibility step; migration to UserService and Rish support remain future work. Shizuku ADB privilege is not root and cannot access arbitrary app-private data.
 
-## Evolution
-- Safe genome candidates are scored for structural completeness, allow-list compliance, redundancy, and complexity.
-- Mutation and crossover produce next-generation candidates.
-- Unsafe candidates are rejected; an invalid crossover falls back to a safe mutation.
-- Genome populations are persisted locally and can be evolved repeatedly from prior generations.
-
-## Evolution pipeline
-Observe -> normalise -> persist -> discover recurring patterns -> propose safe draft -> validate -> virtual replay -> score -> mutate/crossover candidate -> persist population -> request approval before any future real-world action.
-
-## Outstanding development before release
-- Dedicated settings and diagnostics screens, plus data export controls.
-- Better sequence mining, context-aware candidate generation, and outcome-based fitness evaluation.
-- Genome population management and comparison UI.
-- Explicit approval/permission firewall and execution audit model.
-- Optional, user-visible background observation with Android-compliant foreground-service controls.
-- Accessibility and device compatibility testing on the HONOR GFY-LX2 / Android 14.
-- Full UI instrumentation and regression coverage.
-- Performance, battery, storage, and lifecycle tests.
+## Outstanding work before release
+- Complete Automate .flo reader/writer with verified block registry and real-app fixture tests.
+- MacroDroid native backup compatibility, subject to documented format and licensing constraints.
+- Interactive Rish setup/import and Shizuku UserService integration.
+- Full drag/drop canvas, branch editor, loop builder, and runtime scheduling.
+- Real action adapters with explicit per-action consent, Android permission checks, audit logs, cancellation, and rollback where possible.
+- Persistent background observation using compliant foreground-service UX.
+- Full device compatibility testing on HONOR GFY-LX2 / Android 14, battery and lifecycle tests, accessibility and performance profiling.
+- Expand unit, instrumentation, import round-trip, and real-device tests.
+- Release signing, packaging, and APK generation only after feature freeze and passing verification.
