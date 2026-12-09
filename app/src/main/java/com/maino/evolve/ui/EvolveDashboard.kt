@@ -5,52 +5,79 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.engine.PatternDetector
 
 @Composable
 fun EvolveDashboard(events: List<DeviceEvent>) {
- Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-   Column { Text("MAINO EVOLVE", style = MaterialTheme.typography.headlineSmall); Text("AUTONOMOUS AUTOMATION LAB", fontSize = 10.sp, color = Color(0xFF7E9AA8)) }
-   Text("● LOCAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
-  }
-  Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
-   Column(Modifier.padding(16.dp)) {
-    Text("EVOLUTION TERMINAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
-    Spacer(Modifier.height(8.dp))
-    Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-    Text("> Network observer: app-active only", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-    Text("> Pattern engine: ready", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-    Text("> Experiment sandbox: structural mode", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-    Text("> Real-world automation: disabled in v0.1", color = Color(0xFFE6C27A), fontSize = 12.sp)
-   }
-  }
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-   MetricCard("OBSERVED EVENTS", events.size.toString(), Modifier.weight(1f))
-   MetricCard("PATTERNS", "—", Modifier.weight(1f))
-  }
-  Text("RECENT OBSERVATIONS", style = MaterialTheme.typography.titleMedium)
-  if (events.isEmpty()) Text("No device events recorded yet. Keep the app open to observe network changes.", color = Color(0xFF91A3AE))
-  else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-   items(events, key = { it.id }) { event ->
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
-     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-      Text(event.type, color = Color(0xFF39D5C8), fontSize = 12.sp)
-      Text(event.summary, color = Color(0xFFD7E2E8), fontSize = 13.sp)
-      Text(event.source, color = Color(0xFF82949F), fontSize = 10.sp)
-     }
+    val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("MAINO EVOLVE", style = MaterialTheme.typography.headlineSmall)
+                Text("AUTONOMOUS AUTOMATION LAB", fontSize = 10.sp, color = Color(0xFF7E9AA8))
+            }
+            Text("● LOCAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+            Column(Modifier.padding(16.dp)) {
+                Text("EVOLUTION TERMINAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Network observer: app-active only", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Pattern engine: live event analysis", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Experiment sandbox: structural mode", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Real-world automation: disabled in v0.1", color = Color(0xFFE6C27A), fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("OBSERVED EVENTS", events.size.toString(), Modifier.weight(1f))
+            MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
+        }
+        Text("DISCOVERED PATTERNS", style = MaterialTheme.typography.titleMedium)
+        if (patterns.isEmpty()) {
+            Text("No recurring patterns yet. At least three matching events are required.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        } else {
+            patterns.take(3).forEach { pattern ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(pattern.key, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                        Text(pattern.description, color = Color(0xFFD7E2E8), fontSize = 13.sp)
+                        Text("Confidence: " + (pattern.confidence * 100).toInt() + "%", color = Color(0xFF82949F), fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        Text("RECENT OBSERVATIONS", style = MaterialTheme.typography.titleMedium)
+        if (events.isEmpty()) {
+            Text("No device events recorded yet. Keep the app open to observe network changes.", color = Color(0xFF91A3AE))
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(events, key = { it.id }) { event ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(event.type, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                            Text(event.summary, color = Color(0xFFD7E2E8), fontSize = 13.sp)
+                            Text(event.source, color = Color(0xFF82949F), fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
-   }
-  }
- }
 }
 
-@Composable private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
- Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
-  Column(Modifier.padding(12.dp)) { Text(label, color = Color(0xFF82949F), fontSize = 9.sp); Text(value, style = MaterialTheme.typography.headlineMedium) }
- }
+@Composable
+private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+        Column(Modifier.padding(12.dp)) {
+            Text(label, color = Color(0xFF82949F), fontSize = 9.sp)
+            Text(value, style = MaterialTheme.typography.headlineMedium)
+        }
+    }
 }
