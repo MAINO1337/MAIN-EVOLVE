@@ -86,6 +86,17 @@ fun AutomationStudio(
             Button(onClick = onImport, modifier = Modifier.weight(1f)) { Text("IMPORT FILE") }
             OutlinedButton(onClick = { onExport(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT JSON") }
         }
+        if (workflows.isNotEmpty()) {
+            Text("SAVED AUTOMATIONS", style = MaterialTheme.typography.titleMedium)
+            workflows.forEach { record ->
+                OutlinedButton(
+                    onClick = { selectedId = record.id },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (record.id == selectedId) "● " + record.name else record.name)
+                }
+            }
+        }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(80) },

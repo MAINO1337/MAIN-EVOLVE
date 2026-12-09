@@ -17,7 +17,7 @@ object AutomateFloHeaderReader {
         val version = input.readUnsignedShort()
         val nextId = decodeZigZag(readUnsignedVarInt(input))
         val count = readUnsignedVarInt(input)
-        require(count in 1..MAX_OBJECTS) { "Automate flow declares an invalid block count." }
+        require(count in 1L..MAX_OBJECTS.toLong()) { "Automate flow declares an invalid block count." }
         return AutomateFloHeader(version, nextId, count.toInt())
     }
 
