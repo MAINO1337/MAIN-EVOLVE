@@ -31,7 +31,6 @@ import com.maino.evolve.observer.NetworkObserver
 import com.maino.evolve.observer.SystemSignalObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
-import com.maino.evolve.terminal.SafeDiagnosticCommand
 import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -166,7 +165,7 @@ class MainActivity : ComponentActivity() {
                     onRunTerminalCommand = { command ->
                         lifecycleScope.launch {
                             terminalOutput = "Running: ${command.command}"
-                            val result = ShizukuTerminal().run(command)
+                            val result = ShizukuTerminal().runRaw(command)
                             terminalOutput = result.fold(
                                 { "EXIT ${it.exitCode}\\n${it.output}" },
                                 { "ERROR: ${it.message}" }

@@ -47,7 +47,7 @@ fun EvolveDashboard(
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     shizukuTerminalState: String,
     terminalOutput: String,
-    onRunTerminalCommand: (SafeDiagnosticCommand) -> Unit,
+    onRunTerminalCommand: (String) -> Unit,
     onRequestShizukuPermission: () -> Unit
 ) {
     var showAutomationStudio by remember { mutableStateOf(false) }
@@ -146,6 +146,7 @@ fun EvolveDashboard(
         Text("Terminal execution is limited to reviewed diagnostic commands in this development phase.", color = Color(0xFF91A3AE), fontSize = 10.sp)
         var commandMenuExpanded by remember { mutableStateOf(false) }
         var selectedCommand by remember { mutableStateOf(SafeDiagnosticCommand.IDENTITY) }
+        var terminalCommand by remember { mutableStateOf("id") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(selectedCommand.description, color = Color(0xFFD7E2E8), fontSize = 11.sp)
             Box {
@@ -160,11 +161,18 @@ fun EvolveDashboard(
                 }
             }
         }
+        OutlinedTextField(
+            value = terminalCommand,
+            onValueChange = { terminalCommand = it.take(160) },
+            label = { Text("Read-only shell command") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
         Button(
-            onClick = { onRunTerminalCommand(selectedCommand) },
+            onClick = { onRunTerminalCommand(terminalCommand) },
             enabled = shizukuTerminalState == "READY",
             modifier = Modifier.fillMaxWidth()
-        ) { Text("RUN SELECTED COMMAND") }
+        ) { Text("RUN COMMAND THROUGH SHIZUKU") }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1117))) {
             Text(terminalOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = Color(0xFF8DE6C5), fontSize = 10.sp)
         }
