@@ -22,23 +22,23 @@ class AutomationFlowValidatorTest {
     }
 
     @Test fun rejectsFlowWithoutTrigger() {
-        val flow = AutomationFlow("No trigger", listOf(AutomationNode(type = AutomationBlockType.LOG_EVENT)))
+        val flow = AutomationFlow(name = "No trigger", nodes = listOf(AutomationNode(type = AutomationBlockType.LOG_EVENT)))
         assertTrue(validator.validate(flow).issues.any { it.code == "NO_TRIGGER" })
     }
 
     @Test fun rejectsUnboundedLoops() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val loop = AutomationNode(type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "0"))
-        val flow = AutomationFlow("Loop", listOf(trigger, loop))
+        val flow = AutomationFlow(name = "Loop", nodes = listOf(trigger, loop))
         assertTrue(validator.validate(flow).issues.any { it.code == "UNBOUNDED_LOOP" })
     }
 
     @Test fun rejectsDanglingConnectionsAndInvalidPorts() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val flow = AutomationFlow(
-            "Broken",
-            listOf(trigger),
-            listOf(AutomationConnection(trigger.id, "ELSE", "missing"))
+            name = "Broken",
+            nodes = listOf(trigger),
+            connections = listOf(AutomationConnection(trigger.id, "ELSE", "missing"))
         )
         val codes = validator.validate(flow).issues.map { it.code }
         assertTrue("DANGLING_EDGE" in codes)
