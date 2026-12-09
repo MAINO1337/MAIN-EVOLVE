@@ -20,6 +20,7 @@ class EvolveDashboardInstrumentedTest {
             MaterialTheme {
                 EvolveDashboard(
                     events = emptyList<DeviceEvent>(),
+                    totalEventCount = 0,
                     workflows = emptyList(),
                     genomes = emptyList(),
                     observationEnabled = true,

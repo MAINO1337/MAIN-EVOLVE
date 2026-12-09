@@ -29,6 +29,7 @@ import com.maino.evolve.engine.WorkflowSafetyGate
 @Composable
 fun EvolveDashboard(
     events: List<DeviceEvent>,
+    totalEventCount: Int,
     workflows: List<WorkflowRecord>,
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
@@ -74,7 +75,7 @@ fun EvolveDashboard(
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("OBSERVED EVENTS", events.size.toString(), Modifier.weight(1f))
+            MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
             MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
         }

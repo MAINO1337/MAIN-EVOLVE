@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
         systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
         setContent {
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
+            val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
             )) {
                 EvolveDashboard(
                     events = events,
+                    totalEventCount = totalEventCount,
                     workflows = workflows,
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
