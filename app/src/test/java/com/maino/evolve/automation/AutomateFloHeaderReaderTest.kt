@@ -1,41 +1,60 @@
 package com.maino.evolve.automation
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
 class AutomateFloHeaderReaderTest {
-    @Test fun readsAutomateHeaderAndZigZagValues() {
-        val bytes = ByteArrayOutputStream().also { buffer ->
+    private fun header(nextIdEncoded: ByteArray = byteArrayOf(10), countEncoded: ByteArray = byteArrayOf(1)): ByteArray =
+        ByteArrayOutputStream().also { buffer ->
             DataOutputStream(buffer).use { out ->
                 out.writeInt(0x4C41466C)
-                out.writeShort(114)
-                out.writeByte(10) // zigzag(5)
-                out.writeByte(3) // three top-level objects
+                out.writeShort(115)
+                out.write(nextIdEncoded)
+                out.write(countEncoded)
             }
         }.toByteArray()
-        val header = AutomateFloHeaderReader.read(bytes)
-        assertEquals(114, header.version)
-        assertEquals(5L, header.nextStatementId)
-        assertEquals(3, header.topLevelObjectCount)
+
+    @Test fun readsVersionNextStatementIdAndObjectCount() {
+        val result = AutomateFloHeaderReader.read(header())
+        assertEquals(115, result.version)
+        assertEquals(5L, result.nextStatementId)
+        assertEquals(1, result.topLevelObjectCount)
     }
 
-    @Test fun rejectsWrongMagic() {
-        val bytes = byteArrayOf(0, 0, 0, 0, 0, 1, 0, 0)
-        assertNotNull(runCatching { AutomateFloHeaderReader.read(bytes) }.exceptionOrNull())
+    @Test fun decodesNegativeStatementId() {
+        val result = AutomateFloHeaderReader.read(header(nextIdEncoded = byteArrayOf(9)))
+        assertEquals(-5L, result.nextStatementId)
     }
 
-    @Test fun rejectsUnreasonableObjectCount() {
-        val bytes = ByteArrayOutputStream().also { buffer ->
-            DataOutputStream(buffer).use { out ->
-                out.writeInt(0x4C41466C)
-                out.writeShort(114)
-                out.writeByte(2)
-                repeat(9) { out.writeByte(0xFF) }
-                out.writeByte(0x7F)
-            }
-        }.toByteArray()
-        assertNotNull(runCatching { AutomateFloHeaderReader.read(bytes) }.exceptionOrNull())
+    @Test fun rejectsInvalidMagic() {
+        val bytes = header().also { it[0] = 0 }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloHeaderReader.read(bytes)
+        }
+    }
+
+    @Test fun rejectsTruncatedVariableLengthIntegers() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloHeaderReader.read(header(nextIdEncoded = byteArrayOf(0x80.toByte())))
+        }
+    }
+
+    @Test fun rejectsOverflowingTenByteVariableLengthIntegers() {
+        val overflow = ByteArray(10) { if (it == 9) 0x02 else 0x80.toByte() }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloHeaderReader.read(header(nextIdEncoded = overflow))
+        }
+    }
+
+    @Test fun rejectsZeroAndExcessiveObjectCounts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloHeaderReader.read(header(countEncoded = byteArrayOf(0)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloHeaderReader.read(header(countEncoded = byteArrayOf(0x91.toByte(), 0x4E)))
+        }
     }
 }
