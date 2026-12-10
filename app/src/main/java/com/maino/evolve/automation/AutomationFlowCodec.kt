@@ -90,7 +90,7 @@ object AutomationFlowCodec {
 
     fun fromLegacySteps(raw: String): AutomationFlow {
         val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        val nodes = lines.map { line ->
+        val nodes = lines.mapIndexed { index, line ->
             val type = when {
                 line.startsWith("TRIGGER:") -> AutomationBlockType.TRIGGER
                 line == "CHECK_NETWORK" -> AutomationBlockType.CHECK_NETWORK
@@ -100,7 +100,7 @@ object AutomationFlowCodec {
                 line == "END" -> AutomationBlockType.END
                 else -> AutomationBlockType.OPAQUE_IMPORTED
             }
-            AutomationNode(type = type, title = line, config = mapOf("legacyStep" to line))
+            AutomationNode(id = "legacy-node-$index", type = type, title = line, config = mapOf("legacyStep" to line))
         }
         val edges = nodes.zipWithNext().map { (from, to) -> AutomationConnection(from.id, "NEXT", to.id) }
         return AutomationFlow(name = "Migrated legacy workflow", nodes = nodes, connections = edges)

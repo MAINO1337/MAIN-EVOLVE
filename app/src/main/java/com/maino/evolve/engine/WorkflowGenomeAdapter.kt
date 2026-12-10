@@ -17,7 +17,7 @@ class WorkflowGenomeAdapter(
     fun adapt(record: WorkflowRecord): WorkflowCandidate? {
         val raw = record.steps.trim()
         return if (raw.startsWith("{")) {
-            runCatching { AutomationFlowCodec.decode(raw) }.getOrNull()?.let(::adapt)
+            runCatching { AutomationFlowCodec.decode(raw).copy(id = record.id) }.getOrNull()?.let(::adapt)
         } else {
             val steps = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
             WorkflowCandidate(record.id, record.name, steps, 0)

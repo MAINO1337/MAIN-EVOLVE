@@ -15,7 +15,7 @@ class WorkflowApprovalRepository(
     suspend fun approve(workflowId: String, userConfirmed: Boolean): Result<WorkflowApprovalRecord> {
         val record = workflowDao.findById(workflowId)
             ?: return Result.failure(IllegalArgumentException("Workflow does not exist."))
-        val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrElse {
+        val flow = runCatching { AutomationFlowCodec.decode(record.steps).copy(id = workflowId) }.getOrElse {
             return Result.failure(IllegalArgumentException("Workflow could not be decoded safely.", it))
         }
         val receipt = approvalEngine.approve(flow, userConfirmed).getOrElse {
@@ -37,7 +37,7 @@ class WorkflowApprovalRepository(
         val record = workflowDao.findById(workflowId) ?: return false
         val approval = approvalDao.find(workflowId) ?: return false
         if (approval.status != "ACTIVE" || record.status != "APPROVED") return false
-        val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull() ?: return false
+        val flow = runCatching { AutomationFlowCodec.decode(record.steps).copy(id = workflowId) }.getOrNull() ?: return false
         val receipt = WorkflowApprovalReceipt(
             flowId = approval.workflowId,
             scopeFingerprint = approval.scopeFingerprint,
