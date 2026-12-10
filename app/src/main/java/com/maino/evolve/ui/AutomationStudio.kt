@@ -185,7 +185,41 @@ fun AutomationStudio(
                         Text((index + 1).toString() + ". " + node.type.family, color = Color(0xFF39D5C8), fontSize = 10.sp)
                         Text(node.type.name, color = Color(0xFF91A3AE), fontSize = 9.sp)
                     }
-                    Text(node.title, color = Color(0xFFD7E2E8))
+                    if (!isOpaqueArchive) {
+                        OutlinedTextField(
+                            value = node.title,
+                            onValueChange = { value ->
+                                nodes = nodes.map { current ->
+                                    if (current.id == node.id) current.copy(title = value.take(100)) else current
+                                }
+                            },
+                            label = { Text("Block title") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            OutlinedButton(
+                                onClick = {
+                                    val reordered = nodes.toMutableList()
+                                    val moved = reordered.removeAt(index)
+                                    reordered.add(index - 1, moved)
+                                    nodes = reordered
+                                },
+                                enabled = index > 0
+                            ) { Text("MOVE UP") }
+                            OutlinedButton(
+                                onClick = {
+                                    val reordered = nodes.toMutableList()
+                                    val moved = reordered.removeAt(index)
+                                    reordered.add(index + 1, moved)
+                                    nodes = reordered
+                                },
+                                enabled = index < nodes.lastIndex
+                            ) { Text("MOVE DOWN") }
+                        }
+                    } else {
+                        Text(node.title, color = Color(0xFFD7E2E8))
+                    }
                     if (!isOpaqueArchive) {
                         val parameterKey = when (node.type) {
                             AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
