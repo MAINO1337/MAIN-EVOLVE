@@ -63,7 +63,7 @@ class WorkflowApprovalEngine(
                 add("POST_NOTIFICATIONS")
             }
             if (flow.nodes.any { it.type == AutomationBlockType.APP_FOREGROUND }) {
-                add("APP_USAGE_OBSERVATION")
+                add("ACCESSIBILITY_OBSERVATION")
             }
         }
         return WorkflowApprovalAssessment(

@@ -21,7 +21,8 @@ data class HabitHypothesis(
     val confidence: Double,
     val purposeHypothesis: String,
     val recurrenceDescription: String,
-    val contextDescription: String = ""
+    val contextDescription: String = "",
+    val contextPackage: String = ""
 )
 
 class HabitDiscoveryEngine {
@@ -68,7 +69,8 @@ class HabitDiscoveryEngine {
                     confidence = confidence,
                     purposeHypothesis = inferPurpose(ordered.first().type),
                     recurrenceDescription = describeInterval(median),
-                    contextDescription = describeContext(ordered.first())
+                    contextDescription = describeContext(ordered.first()),
+                    contextPackage = attribute(ordered.first(), "package")
                 )
             }
             .sortedWith(compareByDescending<HabitHypothesis> { it.confidence }.thenByDescending { it.sampleCount })
@@ -83,10 +85,18 @@ class HabitDiscoveryEngine {
             if (separator <= 0) null else item.substring(0, separator).trim().lowercase() to
                 item.substring(separator + 1).trim().lowercase()
         }.toMap()
-        return listOf("package", "class", "viewid")
-            .mapNotNull { key -> fields[key]?.takeIf { it.isNotBlank() }?.let { "$key=$it" } }
-            .joinToString("|")
+        val relevantKeys = if (event.type == "APP_FOREGROUND") listOf("package") else listOf("package", "class", "viewid")
+        return relevantKeys.mapNotNull { key ->
+            fields[key]?.takeIf { it.isNotBlank() }?.let { "$key=$it" }
+        }.joinToString("|")
     }
+
+    private fun attribute(event: DeviceEvent, key: String): String =
+        event.attributes.split(';').mapNotNull { item ->
+            val separator = item.indexOf('=')
+            if (separator <= 0) null else item.substring(0, separator).trim().lowercase() to
+                item.substring(separator + 1).trim()
+        }.toMap()[key].orEmpty()
 
     private fun describeContext(event: DeviceEvent): String {
         val fields = event.attributes.split(';').mapNotNull { item ->

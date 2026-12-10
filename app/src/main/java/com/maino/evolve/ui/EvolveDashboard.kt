@@ -164,8 +164,8 @@ fun EvolveDashboard(
                         Text("Confidence: ${(proposal.confidence * 100).toInt()}% · review required · no actions authorised",
                             color = Color(0xFFE6C27A), fontSize = 10.sp)
                         OutlinedButton(onClick = {
-                            onSaveOpportunity(proposal.title, proposal.reviewOnlySteps)
-                        }) { Text("SAVE REVIEW-ONLY DRAFT") }
+                            onSaveAutomationFlow(proposal.suggestedFlow)
+                        }) { Text("CREATE REVIEW-ONLY AUTOMATION DRAFT") }
                     }
                 }
             }

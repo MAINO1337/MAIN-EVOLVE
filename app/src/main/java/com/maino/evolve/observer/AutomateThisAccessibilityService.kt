@@ -46,7 +46,7 @@ class AutomateThisAccessibilityService : AccessibilityService() {
                 viewId = sanitized.viewId
             )
 
-            val normalizedType = if (sanitized.eventType == "CLICK") "UI_CONTROL_CLICKED" else "APP_WINDOW_CHANGED"
+            val normalizedType = if (sanitized.eventType == "CLICK") "UI_CONTROL_CLICKED" else "APP_FOREGROUND"
             val attributes = "package=${sanitized.packageName};class=${sanitized.className};viewId=${sanitized.viewId}"
             serviceScope.launch {
                 runCatching {
