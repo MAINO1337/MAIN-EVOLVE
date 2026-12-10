@@ -247,6 +247,14 @@ fun AutomationStudio(
                     if (node.type == AutomationBlockType.OPAQUE_IMPORTED) {
                         Text("Imported block retained as opaque data. It cannot run or be edited until its source block type is supported.",
                             color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        node.config["inspectionSummary"]?.let { summary ->
+                            Text(summary, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        }
+                        node.config["sha256"]?.let { digest ->
+                            Text("SHA-256: " + digest.take(20) + "…", color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
+                        Text("Graph decoder: not yet available. Original .flo bytes remain preserved.",
+                            color = Color(0xFFE6C27A), fontSize = 9.sp)
                     }
                     OutlinedButton(onClick = {
                         nodes = nodes.filterNot { it.id == node.id }

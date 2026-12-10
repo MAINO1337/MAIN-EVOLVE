@@ -86,12 +86,16 @@ class MainActivity : ComponentActivity() {
                                 nodes = listOf(
                                     AutomationNode(
                                         type = AutomationBlockType.OPAQUE_IMPORTED,
-                                        title = "Automate .flo source attachment",
+                                        title = "Automate v${result.header.version} · ${result.header.topLevelObjectCount} objects",
                                         config = mapOf(
                                             "rawBase64" to result.originalBase64,
                                             "blockCount" to result.header.topLevelObjectCount.toString(),
                                             "automateVersion" to result.header.version.toString(),
-                                            "nextStatementId" to result.header.nextStatementId.toString()
+                                            "nextStatementId" to result.header.nextStatementId.toString(),
+                                            "inspectionSummary" to result.inspection.summary,
+                                            "sha256" to result.inspection.sha256,
+                                            "byteSize" to result.inspection.byteSize.toString(),
+                                            "printableTextFragments" to result.inspection.printableTextFragmentCount.toString()
                                         )
                                     )
                                 ),
