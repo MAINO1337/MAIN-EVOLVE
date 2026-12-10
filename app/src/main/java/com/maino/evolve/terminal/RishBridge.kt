@@ -3,6 +3,7 @@ package com.maino.evolve.terminal
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -21,7 +22,11 @@ object RishBridge {
 
     suspend fun installScript(context: Context, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            copyIntoPrivateFiles(context, uri, SCRIPT_NAME)
+            val bytes = readBounded(context, uri)
+            require(RishFileValidator.isValidScript(bytes)) {
+                "Selected file is not a recognised Rish shell script."
+            }
+            replacePrivateFile(context, SCRIPT_NAME, bytes)
             val script = File(context.filesDir, SCRIPT_NAME)
             check(script.setReadable(true, true))
             check(script.setExecutable(true, true))
@@ -30,12 +35,17 @@ object RishBridge {
 
     suspend fun installDex(context: Context, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            copyIntoPrivateFiles(context, uri, DEX_NAME)
+            val bytes = readBounded(context, uri)
+            require(RishFileValidator.isValidDex(bytes)) {
+                "Selected file does not have the Android DEX file signature."
+            }
+            replacePrivateFile(context, DEX_NAME, bytes)
             val dex = File(context.filesDir, DEX_NAME)
             check(dex.setReadable(true, true))
             check(dex.setWritable(false, false)) {
                 "Could not make rish_shizuku.dex read-only. Android 14+ app_process requires a non-writable DEX."
             }
+            check(!dex.canWrite()) { "DEX file is still writable." }
         }
     }
 
@@ -65,12 +75,59 @@ object RishBridge {
         }
     }
 
-    private fun copyIntoPrivateFiles(context: Context, uri: Uri, filename: String) {
+    private fun readBounded(context: Context, uri: Uri): ByteArray {
         val input = context.contentResolver.openInputStream(uri) ?: error("Unable to open selected file.")
         input.use { source ->
-            val bytes = source.readBytes()
-            require(bytes.isNotEmpty() && bytes.size <= MAX_FILE_BYTES) { "Rish file must be between 1 byte and 8 MB." }
-            File(context.filesDir, filename).outputStream().use { destination -> destination.write(bytes) }
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = source.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= MAX_FILE_BYTES) { "Rish file exceeds the 8 MB limit." }
+                output.write(buffer, 0, count)
+            }
+            val bytes = output.toByteArray()
+            require(bytes.isNotEmpty()) { "Selected Rish file is empty." }
+            return bytes
         }
     }
+
+    private fun replacePrivateFile(context: Context, filename: String, bytes: ByteArray) {
+        val target = File(context.filesDir, filename)
+        val temporary = File(context.filesDir, "$filename.tmp")
+        if (temporary.exists()) check(temporary.delete()) { "Could not clear temporary Rish file." }
+        FileOutputStream(temporary).use { output ->
+            output.write(bytes)
+            output.fd.sync()
+        }
+        if (target.exists()) check(target.setWritable(true, true))
+        if (target.exists()) check(target.delete()) { "Could not replace existing Rish file." }
+        check(temporary.renameTo(target)) { "Could not move new Rish file into place." }
+    }
+}
+
+internal object RishFileValidator {
+    fun isValidScript(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) return false
+        val prefix = bytes.take(64).toByteArray().toString(Charsets.UTF_8)
+        val text = bytes.toString(Charsets.UTF_8)
+        return prefix.startsWith("#!/system/bin/sh") &&
+            text.contains("rish_shizuku.dex") &&
+            bytes.none { it == 0.toByte() }
+    }
+
+    fun isValidDex(bytes: ByteArray): Boolean =
+        bytes.size >= 8 &&
+            bytes[0] == 'd'.code.toByte() &&
+            bytes[1] == 'e'.code.toByte() &&
+            bytes[2] == 'x'.code.toByte() &&
+            bytes[3] == '\n'.code.toByte() &&
+            bytes[4].isDigitAscii() &&
+            bytes[5].isDigitAscii() &&
+            bytes[6].isDigitAscii() &&
+            bytes[7] == 0.toByte()
+
+    private fun Byte.isDigitAscii(): Boolean = this in '0'.code.toByte()..'9'.code.toByte()
 }
