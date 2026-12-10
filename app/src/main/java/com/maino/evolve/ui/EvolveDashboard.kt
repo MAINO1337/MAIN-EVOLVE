@@ -27,6 +27,7 @@ import com.maino.evolve.engine.SandboxSimulator
 import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.SequencePatternDetector
+import com.maino.evolve.engine.HabitDiscoveryEngine
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
 
@@ -73,6 +74,7 @@ fun EvolveDashboard(
     }
     val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
     val sequences = remember(events) { SequencePatternDetector().detect(events, minimumOccurrences = 2) }
+    val habits = remember(events) { HabitDiscoveryEngine().discover(events) }
     val opportunities = remember(sequences) { OpportunityEngine().suggest(sequences) }
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
@@ -112,6 +114,32 @@ fun EvolveDashboard(
         }
 
         AutomateThisPanel(onSave = onSaveAutomationFlow)
+
+        Text("PASSIVE HABIT DISCOVERY", style = MaterialTheme.typography.titleMedium)
+        Text("Patterns are inferred from repeated local signals. Purpose is a hypothesis, not an observed fact.",
+            color = Color(0xFF91A3AE), fontSize = 11.sp)
+        if (habits.isEmpty()) {
+            Text("No stable recurring signal clusters yet. Observation can discover patterns without starting Automate This manually.",
+                color = Color(0xFF91A3AE), fontSize = 12.sp)
+        } else {
+            habits.take(4).forEach { habit ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(habit.eventType, color = Color(0xFF39D5C8), fontSize = 13.sp)
+                        Text("Observed fact: ${habit.sampleCount} occurrences from ${habit.source}.",
+                            color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        Text("Recurrence estimate: ${habit.recurrenceDescription}.",
+                            color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        Text("Purpose hypothesis: ${habit.purposeHypothesis}",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Text("Signal confidence: ${(habit.confidence * 100).toInt()}% · interval variation: ${(habit.intervalVariation * 100).toInt()}%",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Text("Discovery only — no action has been authorised or scheduled.",
+                            color = Color(0xFFE6C27A), fontSize = 10.sp)
+                    }
+                }
+            }
+        }
 
         Text("AUTO-DISCOVERED OPPORTUNITIES", style = MaterialTheme.typography.titleMedium)
         if (opportunities.isEmpty()) {
