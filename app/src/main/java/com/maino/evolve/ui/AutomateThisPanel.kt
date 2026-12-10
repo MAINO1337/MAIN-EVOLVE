@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,9 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
     var taskTitle by remember { mutableStateOf("") }
     var purpose by remember { mutableStateOf("") }
     var showPrivacy by remember { mutableStateOf(false) }
+    var passiveEnabled by remember { mutableStateOf(AutomateThisStore.isPassiveLearningEnabled(context)) }
+    var passiveCount by remember { mutableStateOf(AutomateThisStore.passiveObservationCount(context)) }
+    var showDeletePassive by remember { mutableStateOf(false) }
 
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,14 +157,29 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
                     OutlinedButton(onClick = { review = null }, modifier = Modifier.weight(1f)) { Text("DISCARD") }
                 }
             }
-            TextButton(onClick = { showPrivacy = true }) { Text("WHAT DOES IT OBSERVE?") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("PASSIVE RECURRENCE LEARNING", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                    Text("Optional: recognise repeated task patterns while you use your phone. It records only the same structural metadata, not screen text or screenshots.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                }
+                Switch(checked = passiveEnabled, onCheckedChange = { enabled ->
+                    AutomateThisStore.setPassiveLearningEnabled(context, enabled)
+                    passiveEnabled = enabled
+                    passiveCount = AutomateThisStore.passiveObservationCount(context)
+                }, enabled = accessibilityEnabled)
+            }
+            Text("Passive metadata stored: $passiveCount events · retention: ${AutomateThisStore.retentionDays(context)} days · maximum: 1,000 events", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showDeletePassive = true }, modifier = Modifier.weight(1f)) { Text("DELETE PASSIVE DATA") }
+                TextButton(onClick = { showPrivacy = true }) { Text("PRIVACY DETAILS") }
+            }
         }
     }
-    if (showPrivacy) {
+    if (showDeletePassive) {\n        AlertDialog(\n            onDismissRequest = { showDeletePassive = false },\n            title = { Text("Delete passive learning data?") },\n            text = { Text("This deletes stored passive UI metadata and learned demonstration fingerprints. It does not delete saved automation drafts.") },\n            confirmButton = { TextButton(onClick = {\n                AutomateThisStore.clearPassiveHistory(context)\n                passiveCount = 0\n                showDeletePassive = false\n            }) { Text("DELETE") } },\n            dismissButton = { TextButton(onClick = { showDeletePassive = false }) { Text("CANCEL") } }\n        )\n    }\n    if (showPrivacy) {
         AlertDialog(
             onDismissRequest = { showPrivacy = false },
             title = { Text("Automate This privacy") },
-            text = { Text("During a session you explicitly start, the accessibility service records app package names, screen transitions, UI control class names and resource IDs. It does not read typed text, passwords, clipboard contents, screenshots or message contents. Capture stops when you end the session. Android accessibility access must be enabled by you in Settings.") },
+            text = { Text("During a session you explicitly start, the accessibility service records app package names, screen transitions, UI control class names and resource IDs. It does not read typed text, passwords, clipboard contents, screenshots or message contents. Capture stops when you end the session. If you separately enable passive recurrence learning, structural metadata collection continues while the accessibility service is enabled, until you switch it off. Passive data is kept for up to ${AutomateThisStore.retentionDays(context)} days (maximum 1,000 events) and can be deleted here. Android accessibility access must be enabled by you in Settings.") },
             confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text("CLOSE") } }
         )
     }

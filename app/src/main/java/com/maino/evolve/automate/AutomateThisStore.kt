@@ -26,8 +26,13 @@ object AutomateThisStore {
     private const val STARTED = "session_started_at"
     private const val EVENTS = "session_events"
     private const val HISTORY = "session_history"
+    private const val PASSIVE_ENABLED = "passive_learning_enabled"
+    private const val PASSIVE_EVENTS = "passive_events"
+    private const val RETENTION_DAYS = "retention_days"
     private const val MAX_EVENTS = 500
+    private const val MAX_PASSIVE_EVENTS = 1_000
     private const val MAX_SESSIONS = 20
+    private const val DEFAULT_RETENTION_DAYS = 7
 
     fun isAccessibilityEnabled(context: Context): Boolean {
         val expected = ComponentName(context, com.maino.evolve.observer.AutomateThisAccessibilityService::class.java)
@@ -42,6 +47,40 @@ object AutomateThisStore {
     fun isSessionActive(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ACTIVE, false)
 
+    fun isPassiveLearningEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PASSIVE_ENABLED, false)
+
+    fun setPassiveLearningEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(PASSIVE_ENABLED, enabled).apply()
+        if (enabled) prunePassiveEvents(context)
+    }
+
+    fun retentionDays(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(RETENTION_DAYS, DEFAULT_RETENTION_DAYS).coerceIn(1, 30)
+
+    fun setRetentionDays(context: Context, days: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(RETENTION_DAYS, days.coerceIn(1, 30)).apply()
+        prunePassiveEvents(context)
+    }
+
+    fun passiveObservationCount(context: Context): Int {
+        prunePassiveEvents(context)
+        val array = runCatching {
+            JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PASSIVE_EVENTS, "[]"))
+        }.getOrElse { JSONArray() }
+        return array.length()
+    }
+
+    fun clearPassiveHistory(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(PASSIVE_EVENTS, "[]")
+            .putString(HISTORY, "[]")
+            .apply()
+    }
+
     fun startSession(context: Context): Long {
         val now = System.currentTimeMillis()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -55,17 +94,27 @@ object AutomateThisStore {
     fun record(context: Context, packageName: String, eventType: String, className: String, viewId: String) {
         if (packageName.isBlank() || packageName == context.packageName) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(ACTIVE, false)) return
-        val array = runCatching { JSONArray(prefs.getString(EVENTS, "[]")) }.getOrElse { JSONArray() }
-        if (array.length() >= MAX_EVENTS) return
-        val item = JSONObject()
-            .put("timestamp", System.currentTimeMillis())
-            .put("packageName", packageName.take(180))
-            .put("eventType", eventType.take(20))
-            .put("className", className.take(180))
-            .put("viewId", viewId.take(240))
-        array.put(item)
-        prefs.edit().putString(EVENTS, array.toString()).apply()
+        val sessionActive = prefs.getBoolean(ACTIVE, false)
+        val passiveEnabled = prefs.getBoolean(PASSIVE_ENABLED, false)
+        if (!sessionActive && !passiveEnabled) return
+
+        val key = if (sessionActive) EVENTS else PASSIVE_EVENTS
+        val limit = if (sessionActive) MAX_EVENTS else MAX_PASSIVE_EVENTS
+        val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrElse { JSONArray() }
+        if (array.length() >= limit) {
+            if (!sessionActive) {
+                val trimmed = JSONArray()
+                for (i in (array.length() - limit + 1).coerceAtLeast(0) until array.length()) {
+                    trimmed.put(array.getJSONObject(i))
+                }
+                trimmed.put(observationJson(packageName, eventType, className, viewId))
+                prefs.edit().putString(key, trimmed.toString()).apply()
+            }
+            return
+        }
+        array.put(observationJson(packageName, eventType, className, viewId))
+        prefs.edit().putString(key, array.toString()).apply()
+        if (!sessionActive) prunePassiveEvents(context)
     }
 
     fun finishSession(context: Context): AutomateThisSession {
@@ -99,6 +148,30 @@ object AutomateThisStore {
             history.optJSONObject(index)?.takeIf { it.optString("fingerprint") == fingerprint }
                 ?.optLong("startedAt")?.takeIf { it > 0L }
         }.sorted()
+    }
+
+    private fun observationJson(packageName: String, eventType: String, className: String, viewId: String) =
+        JSONObject()
+            .put("timestamp", System.currentTimeMillis())
+            .put("packageName", packageName.take(180))
+            .put("eventType", eventType.take(20))
+            .put("className", className.take(180))
+            .put("viewId", viewId.take(240))
+
+    private fun prunePassiveEvents(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cutoff = System.currentTimeMillis() - retentionDays(context) * 24L * 60L * 60L * 1000L
+        val source = runCatching { JSONArray(prefs.getString(PASSIVE_EVENTS, "[]")) }.getOrElse { JSONArray() }
+        val kept = JSONArray()
+        for (i in 0 until source.length()) {
+            val item = source.optJSONObject(i) ?: continue
+            if (item.optLong("timestamp") >= cutoff) kept.put(item)
+        }
+        val bounded = JSONArray()
+        for (i in (kept.length() - MAX_PASSIVE_EVENTS).coerceAtLeast(0) until kept.length()) {
+            bounded.put(kept.getJSONObject(i))
+        }
+        prefs.edit().putString(PASSIVE_EVENTS, bounded.toString()).apply()
     }
 
     private fun decode(raw: String?): List<AutomateThisObservation> {

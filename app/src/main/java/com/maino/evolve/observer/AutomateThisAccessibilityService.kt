@@ -5,13 +5,14 @@ import android.view.accessibility.AccessibilityEvent
 import com.maino.evolve.automate.AutomateThisStore
 
 /**
- * Captures only structural UI metadata during a user-started Automate This session.
- * It deliberately never reads node text, input values, clipboard data, or screenshots.
+ * Captures structural UI metadata only when the user has started a demonstration
+ * or explicitly enabled passive recurrence learning.
  */
 class AutomateThisAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
-        if (!AutomateThisStore.isSessionActive(this)) return
+        if (!AutomateThisStore.isSessionActive(this) &&
+            !AutomateThisStore.isPassiveLearningEnabled(this)) return
         if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 

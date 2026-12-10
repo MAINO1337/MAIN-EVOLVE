@@ -20,3 +20,12 @@
 - No text or screenshot capture is implemented. This intentionally limits semantic inference.
 - Generated flows are marked `REVIEW_ONLY_NOT_EXECUTABLE` / `NOT_IMPLEMENTED`. There is no UI replay or autonomous live action engine in this phase.
 - Capture is local to app-private SharedPreferences and is bounded to 500 UI events per session and 20 prior session fingerprints.
+
+
+## Optional passive recurrence learning
+
+The dashboard includes a separate, off-by-default **Passive recurrence learning** switch. It requires the user to enable the accessibility service in Android Settings and then explicitly opt in inside MAINO EVOLVE. While enabled, the service records only app package names, click/screen event types, UI class names, resource IDs, and timestamps. It does not read node text, typed values, passwords, clipboard contents, screenshots, or message bodies.
+
+Passive metadata is bounded to 1,000 events and expires after the configured retention window (default 7 days; supported range 1–30 days). The dashboard shows the current event count and provides a delete action. Turning the switch off stops new passive capture; it does not delete previously collected metadata. Deletion clears passive observations and demonstration fingerprint history, but leaves saved automation drafts intact.
+
+**Important limitation:** this phase stores bounded passive structural observations for future sequence-matching work. It does not yet automatically recognise a completed task recurrence, infer a reliable schedule from passive data, or trigger/execute workflows. The demonstration-based review remains the only task interpretation currently generated.
