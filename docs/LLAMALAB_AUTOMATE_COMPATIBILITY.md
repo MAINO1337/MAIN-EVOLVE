@@ -78,3 +78,16 @@ MAINO EVOLVE now has a separate bounds-checked primitive reader for the observed
 - bounded byte reads and explicit trailing-data checks.
 
 This is intentionally not described as a complete graph decoder. The reader does not skip unknown block payloads or invent field layouts. Object references are validated separately from object construction so block schemas can be added incrementally and safely.
+
+
+## Version capability registry
+
+The inspector now classifies the outer envelope separately from graph-decoding capability:
+
+| Format version | Envelope evidence | Block graph decoding |
+|---|---|---|
+| 114 | Observed in the cited reverse-engineering research | Disabled; no verified block serializers registered |
+| 115 | Confirmed against the supplied sample file | Disabled; no verified block serializers registered |
+| Other versions | Unknown to the current registry | Disabled |
+
+The import card displays this capability status. Unknown versions are not silently treated as compatible. This registry is an explicit compatibility gate, not a claim that either version's block payloads are decoded. New block schemas must be added only after their field layouts and connector semantics are verified for the relevant version.
