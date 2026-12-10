@@ -254,10 +254,24 @@ fun AutomationStudio(
                                     else current
                                 }
                             },
-                            label = { Text(parameterKey) },
+                            label = {
+                                Text(
+                                    if (node.type == AutomationBlockType.BRANCH || node.type == AutomationBlockType.CONDITION)
+                                        "Condition expression"
+                                    else parameterKey
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
+                        if (node.type == AutomationBlockType.BRANCH || node.type == AutomationBlockType.CONDITION) {
+                            Text(
+                                "Examples: wifi == HOME · battery <= 20 · charging. " +
+                                    "Use variables set earlier in the flow. Missing values stop simulation safely.",
+                                color = Color(0xFF91A3AE),
+                                fontSize = 10.sp
+                            )
+                        }
                     }
                     val ports = when (node.type) {
                         AutomationBlockType.END -> emptyList()
