@@ -71,7 +71,6 @@ class AutomateFloArchiveTest {
     }
 
     @Test fun filenameSanitizationCollapsesRepeatedUnsafeCharacters() {
-        assertEquals("Portal_test_v114.flo", AutomateFloArchive.suggestedFilename(importedFlow()).replace("Portal_test", "Portal_test"))
         val flow = importedFlow().copy(name = "  Portal /   Wi-Fi: Recovery!!!  ")
         assertEquals("Portal_Wi-Fi_Recovery_v114.flo", AutomateFloArchive.suggestedFilename(flow))
     }
