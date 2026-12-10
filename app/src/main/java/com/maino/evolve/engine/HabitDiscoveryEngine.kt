@@ -2,8 +2,6 @@ package com.maino.evolve.engine
 
 import com.maino.evolve.data.DeviceEvent
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Finds recurring device-signal habits without requiring a manual recording.
