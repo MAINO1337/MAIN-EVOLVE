@@ -2,7 +2,7 @@ name: Android Verification
 
 on:
   push:
-    branches: [ main, "feature/**" ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
 
@@ -65,5 +65,22 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics
-          script: adb wait-for-device && gradle --no-daemon connectedDebugAndroidTest
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics -memory 4096 -cores 2
+          script: |
+            adb wait-for-device
+            mkdir -p app/build/diagnostics
+            adb logcat -c
+            set +e
+            gradle --no-daemon connectedDebugAndroidTest
+            test_status=$?
+            adb logcat -d -v threadtime > app/build/diagnostics/emulator-logcat.txt
+            adb shell dumpsys activity processes > app/build/diagnostics/activity-processes.txt 2>&1 || true
+            adb shell dumpsys meminfo > app/build/diagnostics/memory-info.txt 2>&1 || true
+            exit "$test_status"
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-diagnostics
+          path: app/build/diagnostics/
+          if-no-files-found: warn

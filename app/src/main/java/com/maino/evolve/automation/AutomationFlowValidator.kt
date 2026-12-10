@@ -60,8 +60,31 @@ class AutomationFlowValidator {
             }
             when (node.type) {
                 AutomationBlockType.CHECK_WIFI_SSID -> required("ssid", "SSID_REQUIRED", "Wi-Fi name")
-                AutomationBlockType.SET_VARIABLE -> required("name", "VARIABLE_NAME_REQUIRED", "Variable name")
-                AutomationBlockType.OPEN_APP -> required("packageName", "APP_PACKAGE_REQUIRED", "App package name")
+                AutomationBlockType.CHECK_TIME_RANGE,
+                AutomationBlockType.TIME_OF_DAY -> required("time", "TIME_VALUE_REQUIRED", "Time or time range")
+                AutomationBlockType.APP_FOREGROUND,
+                AutomationBlockType.NOTIFICATION_RECEIVED,
+                AutomationBlockType.OPEN_APP -> {
+                    required("packageName", "APP_PACKAGE_REQUIRED", "App package name")
+                    val packageName = node.config["packageName"].orEmpty()
+                    if (packageName.isNotBlank() &&
+                        !Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+").matches(packageName)
+                    ) {
+                        issues += FlowValidationIssue(
+                            "APP_PACKAGE_INVALID", "App package name must be a fully qualified Android package.", node.id
+                        )
+                    }
+                }
+                AutomationBlockType.SET_VARIABLE -> {
+                    required("name", "VARIABLE_NAME_REQUIRED", "Variable name")
+                    val variableName = node.config["name"].orEmpty()
+                    if (variableName.isNotBlank() && !Regex("[A-Za-z_][A-Za-z0-9_]{0,63}").matches(variableName)) {
+                        issues += FlowValidationIssue(
+                            "VARIABLE_NAME_INVALID", "Variable names must start with a letter or underscore and contain only letters, digits, or underscores (maximum 64 characters).",
+                            node.id
+                        )
+                    }
+                }
                 AutomationBlockType.SHOW_NOTIFICATION -> required("message", "NOTIFICATION_MESSAGE_REQUIRED", "Notification message")
                 AutomationBlockType.HTTP_REQUEST -> {
                     val url = node.config["url"].orEmpty().trim()

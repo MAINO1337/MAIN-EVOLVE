@@ -95,4 +95,39 @@ class AutomationFlowValidatorTest {
         val flow = AutomationFlow(name = "Duplicate", nodes = listOf(trigger, action), connections = listOf(edge, edge))
         assertTrue(validator.validate(flow).issues.any { it.code == "DUPLICATE_EDGE" })
     }
+    @Test fun rejectsMalformedAndroidPackageName() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val open = AutomationNode(type = AutomationBlockType.OPEN_APP, config = mapOf("packageName" to "not a package"))
+        val flow = AutomationFlow(
+            name = "Invalid package",
+            nodes = listOf(trigger, open),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", open.id))
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "APP_PACKAGE_INVALID" })
+    }
+
+    @Test fun rejectsInvalidVariableName() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val variable = AutomationNode(
+            type = AutomationBlockType.SET_VARIABLE,
+            config = mapOf("name" to "bad-name", "value" to "1")
+        )
+        val flow = AutomationFlow(
+            name = "Invalid variable",
+            nodes = listOf(trigger, variable),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", variable.id))
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "VARIABLE_NAME_INVALID" })
+    }
+
+    @Test fun requiresTimeForTimeTriggerAndCondition() {
+        val trigger = AutomationNode(type = AutomationBlockType.TIME_OF_DAY)
+        val condition = AutomationNode(type = AutomationBlockType.CHECK_TIME_RANGE)
+        val flow = AutomationFlow(
+            name = "Missing time",
+            nodes = listOf(trigger, condition),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", condition.id))
+        )
+        assertEquals(2, validator.validate(flow).issues.count { it.code == "TIME_VALUE_REQUIRED" })
+    }
 }
