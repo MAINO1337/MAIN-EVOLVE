@@ -49,12 +49,12 @@ class HabitDiscoveryEngine {
                 if (intervals.size < minimumSamples - 1) return@mapNotNull null
 
                 val sortedIntervals = intervals.sorted()
-                val median = median(sortedIntervals)
-                if (median <= 0L) return@mapNotNull null
+                val intervalMedian = median(sortedIntervals)
+                if (intervalMedian <= 0L) return@mapNotNull null
 
-                val absoluteDeviations = sortedIntervals.map { abs(it - median) }.sorted()
+                val absoluteDeviations = sortedIntervals.map { abs(it - intervalMedian) }.sorted()
                 val medianAbsoluteDeviation = median(absoluteDeviations)
-                val variation = (medianAbsoluteDeviation.toDouble() / median.toDouble()).coerceIn(0.0, 10.0)
+                val variation = (medianAbsoluteDeviation.toDouble() / intervalMedian.toDouble()).coerceIn(0.0, 10.0)
                 val regularity = (1.0 / (1.0 + variation)).coerceIn(0.0, 1.0)
                 val intervalCoverage = intervals.size.toDouble() / (ordered.size - 1).coerceAtLeast(1)
                 val sampleStrength = ((intervals.size + 1).toDouble() / (intervals.size + 4.0)).coerceIn(0.0, 0.9)
@@ -67,11 +67,11 @@ class HabitDiscoveryEngine {
                     sampleCount = ordered.size,
                     firstObservedAt = ordered.first().timestamp,
                     lastObservedAt = ordered.last().timestamp,
-                    medianIntervalMillis = median,
+                    medianIntervalMillis = intervalMedian,
                     intervalVariation = variation,
                     confidence = confidence,
                     purposeHypothesis = inferPurpose(ordered.first().type),
-                    recurrenceDescription = describeInterval(median),
+                    recurrenceDescription = describeInterval(intervalMedian),
                     contextDescription = describeContext(ordered.first()),
                     contextPackage = attribute(ordered.first(), "package"),
                     intervalCoverage = intervalCoverage
