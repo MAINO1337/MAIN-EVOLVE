@@ -45,6 +45,7 @@ fun AutomationStudio(
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
     onExportMacro: (AutomationFlow) -> Unit,
+    onExportAutomateFlo: (AutomationFlow) -> Unit,
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
@@ -72,9 +73,16 @@ fun AutomationStudio(
         name = name,
         nodes = nodes,
         connections = edges,
-        sourceFormat = "MAINO_FLOW_V1"
+        variables = loadedFlow?.variables ?: emptyMap(),
+        constraints = loadedFlow?.constraints ?: emptyList(),
+        sourceFormat = loadedFlow?.sourceFormat ?: "MAINO_FLOW_V1",
+        sourceVersion = loadedFlow?.sourceVersion ?: "1"
     )
     val validation = validator.validate(currentFlow)
+    val canExportOriginalFlo = currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE" &&
+        currentFlow.nodes.size == 1 &&
+        currentFlow.nodes.singleOrNull()?.type == AutomationBlockType.OPAQUE_IMPORTED &&
+        !currentFlow.nodes.single().config["rawBase64"].isNullOrBlank()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -111,6 +119,12 @@ fun AutomationStudio(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onImport, modifier = Modifier.weight(1f)) { Text("IMPORT FILE") }
             OutlinedButton(onClick = { onExport(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT EVOLVE JSON") }
+        }
+        if (canExportOriginalFlo) {
+            OutlinedButton(
+                onClick = { onExportAutomateFlo(currentFlow) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("EXPORT ORIGINAL AUTOMATE .FLO") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onExportMacro(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT MACRO JSON") }

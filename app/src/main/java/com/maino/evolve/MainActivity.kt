@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomateFloArchive
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.automation.AutomationImportResult
@@ -64,6 +65,8 @@ class MainActivity : ComponentActivity() {
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
+        var pendingFloExportBytes by mutableStateOf<ByteArray?>(null)
+        var pendingFloExportFilename by mutableStateOf("automate_flow.flo")
 
         setContent {
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -154,6 +157,30 @@ class MainActivity : ComponentActivity() {
                 pendingExportText = null
             }
 
+
+            val floExportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/octet-stream")
+            ) { uri ->
+                val bytes = pendingFloExportBytes
+                if (uri != null && bytes != null) lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(bytes)
+                            stream.flush()
+                        } ?: error("Unable to open .flo export destination.")
+                    }.onSuccess {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Original Automate .flo exported byte-for-byte.", Toast.LENGTH_LONG).show()
+                        }
+                    }.onFailure {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Automate export failed: ${it.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                pendingFloExportBytes = null
+            }
+
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
@@ -186,6 +213,17 @@ class MainActivity : ComponentActivity() {
                         pendingExportText = AutomationFlowCodec.encode(flow)
                         pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".maino.json"
                         exportLauncher.launch(pendingExportFilename)
+                    },
+                    onExportAutomateFlo = { flow ->
+                        runCatching { AutomateFloArchive.restoreOriginalBytes(flow) }
+                            .onSuccess { bytes ->
+                                pendingFloExportBytes = bytes
+                                pendingFloExportFilename = AutomateFloArchive.suggestedFilename(flow)
+                                floExportLauncher.launch(pendingFloExportFilename)
+                            }
+                            .onFailure { error ->
+                                Toast.makeText(this@MainActivity, "Original .flo export blocked: ${error.message}", Toast.LENGTH_LONG).show()
+                            }
                     },
                     onExportMacroFlow = { flow ->
                         pendingExportText = MacroDroidStyleAdapter.exportMacroJson(flow)
