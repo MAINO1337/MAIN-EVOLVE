@@ -28,6 +28,7 @@ import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.SequencePatternDetector
 import com.maino.evolve.engine.HabitDiscoveryEngine
+import com.maino.evolve.engine.HabitOpportunityEngine
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
 
@@ -75,6 +76,7 @@ fun EvolveDashboard(
     val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
     val sequences = remember(events) { SequencePatternDetector().detect(events, minimumOccurrences = 2) }
     val habits = remember(events) { HabitDiscoveryEngine().discover(events) }
+    val habitProposals = remember(habits) { HabitOpportunityEngine().propose(habits) }
     val opportunities = remember(sequences) { OpportunityEngine().suggest(sequences) }
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
@@ -136,6 +138,34 @@ fun EvolveDashboard(
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
                         Text("Discovery only — no action has been authorised or scheduled.",
                             color = Color(0xFFE6C27A), fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+
+        Text("AUTONOMOUS AUTOMATION PROPOSALS", style = MaterialTheme.typography.titleMedium)
+        Text("These proposals are generated from passive observations. Their only generated action is local event recording; define any additional action yourself in Automation Studio.",
+            color = Color(0xFF91A3AE), fontSize = 11.sp)
+        if (habitProposals.isEmpty()) {
+            Text("No recurring signal currently meets the proposal confidence threshold.",
+                color = Color(0xFF91A3AE), fontSize = 12.sp)
+        } else {
+            habitProposals.take(3).forEach { proposal ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(proposal.title, color = Color(0xFF39D5C8), fontSize = 13.sp)
+                        Text("Observed: ${proposal.triggerEventType} · ${proposal.sampleCount} samples · ${proposal.source}",
+                            color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        Text(proposal.evidenceDescription, color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                        Text("Purpose hypothesis: ${proposal.purposeHypothesis}",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Text("Estimated next occurrence: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(proposal.estimatedNextOccurrence))}",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Text("Confidence: ${(proposal.confidence * 100).toInt()}% · review required · no actions authorised",
+                            color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        OutlinedButton(onClick = {
+                            onSaveOpportunity(proposal.title, proposal.reviewOnlySteps)
+                        }) { Text("SAVE REVIEW-ONLY DRAFT") }
                     }
                 }
             }
@@ -345,7 +375,7 @@ fun EvolveDashboard(
             )
         }
         if (events.isEmpty()) {
-            Text("No device events recorded yet. Keep the app open to observe network and system signals.", color = Color(0xFF91A3AE))
+            Text("No device events recorded yet. Enable observation and, separately, the accessibility permission for structural UI signals.", color = Color(0xFF91A3AE))
         } else {
             events.take(30).forEach { event ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {

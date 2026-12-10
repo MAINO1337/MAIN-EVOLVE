@@ -12,7 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Collects basic power/display signals only while the app is active. */
+/** Collects basic power/display signals while the user-enabled foreground service runs. */
 class SystemSignalObserver(context: Context, private val repository: EventRepository) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -47,7 +47,7 @@ class SystemSignalObserver(context: Context, private val repository: EventReposi
         }
         try {
             ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            record("SYSTEM_OBSERVER_STARTED", "Power/display observation started while app is active.")
+            record("SYSTEM_OBSERVER_STARTED", "Power/display observation started in foreground service.")
         } catch (error: RuntimeException) {
             registered.set(false)
             record("SYSTEM_OBSERVER_ERROR", "System observer could not start: " + error.javaClass.simpleName)
