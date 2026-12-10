@@ -18,7 +18,7 @@ class ApprovedAutomationEventRouter(
         for (approval in approvalDao.getActive()) {
             if (!approvalRepository.isApprovedAndCurrent(approval.workflowId)) continue
             val record = workflowDao.findById(approval.workflowId) ?: continue
-            val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull() ?: continue
+            val flow = runCatching { AutomationFlowCodec.decode(record.steps).copy(id = approval.workflowId) }.getOrNull() ?: continue
             matches += matcher.match(flow, event)
         }
         return matches
