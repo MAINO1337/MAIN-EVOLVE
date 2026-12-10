@@ -54,6 +54,23 @@ class HabitDiscoveryEngineTest {
         assertTrue(findings.isEmpty())
     }
 
+
+    @Test fun separatesAccessibilityEventsByAppAndControlContext() {
+        val base = 1_700_000_000_000L
+        fun ui(id: String, time: Long, pkg: String, view: String) =
+            DeviceEvent(id, "UI_CONTROL_CLICKED", "AccessibilityStructure", time,
+                "Structural UI event", "package=$pkg;class=android.widget.Button;viewId=$view")
+        val findings = HabitDiscoveryEngine().discover(listOf(
+            ui("a", base, "com.example.one", "one:id/continue"),
+            ui("b", base + 3_600_000L, "com.example.two", "two:id/continue"),
+            ui("c", base + 7_200_000L, "com.example.one", "one:id/continue"),
+            ui("d", base + 10_800_000L, "com.example.two", "two:id/continue"),
+            ui("e", base + 14_400_000L, "com.example.one", "one:id/continue")
+        ))
+        assertEquals(1, findings.size)
+        assertTrue(findings.single().contextDescription.contains("one"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun requiresAtLeastThreeSamples() {
         HabitDiscoveryEngine().discover(emptyList(), minimumSamples = 2)

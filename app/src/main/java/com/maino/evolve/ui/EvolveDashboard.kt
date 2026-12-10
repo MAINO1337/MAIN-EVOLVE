@@ -128,7 +128,7 @@ fun EvolveDashboard(
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(habit.eventType, color = Color(0xFF39D5C8), fontSize = 13.sp)
-                        Text("Observed fact: ${habit.sampleCount} occurrences from ${habit.source}.",
+                        Text("Observed fact: ${habit.sampleCount} occurrences from ${habit.source}" + if (habit.contextDescription.isNotBlank()) " · ${habit.contextDescription}" else "",
                             color = Color(0xFFD7E2E8), fontSize = 11.sp)
                         Text("Recurrence estimate: ${habit.recurrenceDescription}.",
                             color = Color(0xFFD7E2E8), fontSize = 11.sp)

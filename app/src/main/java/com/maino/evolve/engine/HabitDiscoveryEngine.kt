@@ -20,7 +20,8 @@ data class HabitHypothesis(
     val intervalVariation: Double,
     val confidence: Double,
     val purposeHypothesis: String,
-    val recurrenceDescription: String
+    val recurrenceDescription: String,
+    val contextDescription: String = ""
 )
 
 class HabitDiscoveryEngine {
@@ -36,7 +37,7 @@ class HabitDiscoveryEngine {
 
         return events.asSequence()
             .filter { it.type.isNotBlank() && it.source.isNotBlank() && it.timestamp > 0L }
-            .groupBy { normalize(it.type) to normalize(it.source) }
+            .groupBy { Triple(normalize(it.type), normalize(it.source), contextKey(it)) }
             .mapNotNull { (key, group) ->
                 val ordered = group.distinctBy { it.id }.sortedBy { it.timestamp }
                 if (ordered.size < minimumSamples) return@mapNotNull null
@@ -56,7 +57,7 @@ class HabitDiscoveryEngine {
                 val confidence = (0.65 * sampleStrength + 0.35 * regularity).coerceIn(0.0, 0.85)
 
                 HabitHypothesis(
-                    id = "${key.first}|${key.second}".hashCode().toUInt().toString(16),
+                    id = "${key.first}|${key.second}|${key.third}".hashCode().toUInt().toString(16),
                     eventType = ordered.first().type,
                     source = ordered.first().source,
                     sampleCount = ordered.size,
@@ -66,7 +67,8 @@ class HabitDiscoveryEngine {
                     intervalVariation = variation,
                     confidence = confidence,
                     purposeHypothesis = inferPurpose(ordered.first().type),
-                    recurrenceDescription = describeInterval(median)
+                    recurrenceDescription = describeInterval(median),
+                    contextDescription = describeContext(ordered.first())
                 )
             }
             .sortedWith(compareByDescending<HabitHypothesis> { it.confidence }.thenByDescending { it.sampleCount })
@@ -74,6 +76,29 @@ class HabitDiscoveryEngine {
     }
 
     private fun normalize(value: String): String = value.trim().lowercase()
+
+    private fun contextKey(event: DeviceEvent): String {
+        val fields = event.attributes.split(';').mapNotNull { item ->
+            val separator = item.indexOf('=')
+            if (separator <= 0) null else item.substring(0, separator).trim().lowercase() to
+                item.substring(separator + 1).trim().lowercase()
+        }.toMap()
+        return listOf("package", "class", "viewid")
+            .mapNotNull { key -> fields[key]?.takeIf { it.isNotBlank() }?.let { "$key=$it" } }
+            .joinToString("|")
+    }
+
+    private fun describeContext(event: DeviceEvent): String {
+        val fields = event.attributes.split(';').mapNotNull { item ->
+            val separator = item.indexOf('=')
+            if (separator <= 0) null else item.substring(0, separator).trim().lowercase() to
+                item.substring(separator + 1).trim()
+        }.toMap()
+        val app = fields["package"]?.takeIf { it.isNotBlank() }?.substringAfterLast('.')
+        val control = fields["class"]?.substringAfterLast('.')?.takeIf { it.isNotBlank() }
+        val view = fields["viewId"]?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        return listOfNotNull(app, control, view).joinToString(" · ")
+    }
 
     private fun median(values: List<Long>): Long {
         val middle = values.size / 2
