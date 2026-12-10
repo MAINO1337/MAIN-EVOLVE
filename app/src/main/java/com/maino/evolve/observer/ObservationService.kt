@@ -12,7 +12,6 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.maino.evolve.MainActivity
-import com.maino.evolve.R
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.EvolveDatabase
 
