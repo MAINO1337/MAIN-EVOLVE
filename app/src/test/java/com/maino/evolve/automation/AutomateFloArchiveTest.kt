@@ -110,6 +110,37 @@ class AutomateFloArchiveTest {
         assertArrayEquals(original, restored)
     }
 
+
+    private fun withArchiveConfig(flow: AutomationFlow, key: String, value: String): AutomationFlow {
+        val original = flow.nodes.single()
+        return flow.copy(nodes = listOf(original.copy(config = original.config + (key to value))))
+    }
+
+    @Test fun rejectsMismatchedByteSizeMetadata() {
+        val flow = withArchiveConfig(importedFlow(), "byteSize", "999")
+        assertTrue(runCatching { AutomateFloArchive.restoreOriginalBytes(flow) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test fun rejectsMismatchedVersionMetadata() {
+        val flow = withArchiveConfig(importedFlow(), "automateVersion", "115")
+        assertTrue(runCatching { AutomateFloArchive.restoreOriginalBytes(flow) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test fun rejectsMismatchedObjectCountMetadata() {
+        val flow = withArchiveConfig(importedFlow(), "blockCount", "2")
+        assertTrue(runCatching { AutomateFloArchive.restoreOriginalBytes(flow) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test fun rejectsMismatchedNextStatementIdMetadata() {
+        val flow = withArchiveConfig(importedFlow(), "nextStatementId", "999")
+        assertTrue(runCatching { AutomateFloArchive.restoreOriginalBytes(flow) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test fun rejectsInvalidBase64ArchiveData() {
+        val flow = withArchiveConfig(importedFlow(), "rawBase64", "not-base64%%%")
+        assertTrue(runCatching { AutomateFloArchive.restoreOriginalBytes(flow) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
     @Test fun generatesFloFilenameFromFlowNameAndVersion() {
         assertEquals("Portal_test_v114.flo", AutomateFloArchive.suggestedFilename(importedFlow()))
     }
