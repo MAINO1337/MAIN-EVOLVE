@@ -24,9 +24,8 @@ object AutomateFloVersionRegistry {
     private val profiles = mapOf(
         114 to AutomateFloVersionProfile(
             version = 114,
-            compatibilityLevel = AutomateFloCompatibilityLevel.VERIFIED_PARTIAL_BLOCK_SCHEMAS,
-            envelopeDescription = "Version-114 envelope and selected block serializers are implemented. Unknown block types are rejected; original bytes remain preserved.",
-            blockSchemasAvailable = true
+            compatibilityLevel = AutomateFloCompatibilityLevel.VERIFIED_ENVELOPE_ONLY,
+            envelopeDescription = "Version-114 envelope is recognised. Graph decoding is disabled until block serializers are validated against authentic Automate-generated fixtures."
         ),
         115 to AutomateFloVersionProfile(
             version = 115,
