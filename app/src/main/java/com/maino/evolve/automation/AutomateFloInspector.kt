@@ -10,6 +10,7 @@ import java.security.MessageDigest
  */
 data class AutomateFloInspection(
     val header: AutomateFloHeader,
+    val versionProfile: AutomateFloVersionProfile,
     val byteSize: Int,
     val sha256: String,
     val printableTextFragmentCount: Int,
@@ -26,9 +27,11 @@ object AutomateFloInspector {
     fun inspect(bytes: ByteArray): AutomateFloInspection {
         require(bytes.size <= MAX_FILE_BYTES) { "Automate .flo exceeds the 5 MB inspection limit." }
         val header = AutomateFloHeaderReader.read(bytes)
+        require(header.version > 0) { "Invalid Automate .flo format version." }
         val fragments = AutomateFloStringExtractor.extract(bytes)
         return AutomateFloInspection(
             header = header,
+            versionProfile = AutomateFloVersionRegistry.profile(header.version),
             byteSize = bytes.size,
             sha256 = MessageDigest.getInstance("SHA-256")
                 .digest(bytes)
