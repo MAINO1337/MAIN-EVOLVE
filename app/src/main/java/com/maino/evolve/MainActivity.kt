@@ -30,6 +30,7 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
+import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.observer.ObservationService
 import androidx.core.content.ContextCompat
 import com.maino.evolve.ui.EvolveDashboard
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
+        val workflowApprovalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
@@ -194,6 +196,7 @@ class MainActivity : ComponentActivity() {
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
+            val approvals by workflowApprovalRepository.observeActiveApprovals().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
@@ -205,6 +208,7 @@ class MainActivity : ComponentActivity() {
                     events = events,
                     totalEventCount = totalEventCount,
                     workflows = workflows,
+                    approvals = approvals,
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
@@ -246,6 +250,27 @@ class MainActivity : ComponentActivity() {
                     },
                     onDeleteWorkflow = { id ->
                         lifecycleScope.launch { workflowRepository.delete(id) }
+                    },
+                    onApproveWorkflow = { id ->
+                        lifecycleScope.launch {
+                            workflowApprovalRepository.approve(id, userConfirmed = true)
+                                .onSuccess {
+                                    Toast.makeText(this@MainActivity, "Exact workflow scope approved. Execution remains disabled.", Toast.LENGTH_LONG).show()
+                                }
+                                .onFailure {
+                                    Toast.makeText(this@MainActivity, "Approval blocked: ${it.message}", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
+                    onRevokeWorkflow = { id ->
+                        lifecycleScope.launch {
+                            val revoked = workflowApprovalRepository.revoke(id)
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (revoked) "Workflow approval revoked." else "No active approval found.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     },
                     shizukuTerminalState = shizukuState,
                     terminalOutput = terminalOutput,
