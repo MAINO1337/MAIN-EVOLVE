@@ -3,6 +3,7 @@ package com.maino.evolve.ui
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -176,7 +177,7 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
             Text("Passive metadata stored: $passiveCount events · maximum: 1,000 events", color = Color(0xFF91A3AE), fontSize = 10.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("DATA RETENTION: $retentionDays DAYS", color = Color(0xFF91A3AE), fontSize = 10.sp)
-                androidx.compose.material3.Box {
+                Box {
                     TextButton(onClick = { retentionMenu = true }) { Text("CHANGE") }
                     DropdownMenu(expanded = retentionMenu, onDismissRequest = { retentionMenu = false }) {
                         listOf(1, 7, 14, 30).forEach { days ->

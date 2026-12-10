@@ -123,7 +123,7 @@ object AutomateThisStore {
             val fingerprint = template.optString("fingerprint")
             val duplicate = (0 until matches.length()).any { j ->
                 val m = matches.optJSONObject(j)
-                m?.optString("fingerprint") == fingerprint && m.optLong("timestamp") == last.timestamp
+                m != null && m.optString("fingerprint") == fingerprint && m.optLong("timestamp") == last.timestamp
             }
             if (!duplicate) {
                 matches.put(JSONObject().put("timestamp", last.timestamp).put("fingerprint", fingerprint)
