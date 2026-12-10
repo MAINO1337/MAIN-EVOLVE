@@ -13,6 +13,7 @@ data class AutomateFloInspection(
     val byteSize: Int,
     val sha256: String,
     val printableTextFragmentCount: Int,
+    val printableTextPreview: List<String>,
     val graphDecoded: Boolean = false
 ) {
     val summary: String
@@ -21,39 +22,19 @@ data class AutomateFloInspection(
 
 object AutomateFloInspector {
     private const val MAX_FILE_BYTES = 5 * 1024 * 1024
-    private const val MAX_SCAN_FRAGMENTS = 20_000
-    private const val MIN_FRAGMENT_LENGTH = 4
 
     fun inspect(bytes: ByteArray): AutomateFloInspection {
         require(bytes.size <= MAX_FILE_BYTES) { "Automate .flo exceeds the 5 MB inspection limit." }
         val header = AutomateFloHeaderReader.read(bytes)
+        val fragments = AutomateFloStringExtractor.extract(bytes)
         return AutomateFloInspection(
             header = header,
             byteSize = bytes.size,
             sha256 = MessageDigest.getInstance("SHA-256")
                 .digest(bytes)
                 .joinToString("") { "%02x".format(it) },
-            printableTextFragmentCount = countPrintableFragments(bytes)
+            printableTextFragmentCount = fragments.size,
+            printableTextPreview = fragments
         )
-    }
-
-    private fun countPrintableFragments(bytes: ByteArray): Int {
-        var count = 0
-        var runLength = 0
-        for (byte in bytes) {
-            val value = byte.toInt() and 0xFF
-            val printable = value in 0x20..0x7E || value == 0x09
-            if (printable) {
-                runLength++
-            } else {
-                if (runLength >= MIN_FRAGMENT_LENGTH) {
-                    count++
-                    if (count >= MAX_SCAN_FRAGMENTS) return count
-                }
-                runLength = 0
-            }
-        }
-        if (runLength >= MIN_FRAGMENT_LENGTH) count++
-        return count.coerceAtMost(MAX_SCAN_FRAGMENTS)
     }
 }

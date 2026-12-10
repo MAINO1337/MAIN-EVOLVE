@@ -95,7 +95,8 @@ class MainActivity : ComponentActivity() {
                                             "inspectionSummary" to result.inspection.summary,
                                             "sha256" to result.inspection.sha256,
                                             "byteSize" to result.inspection.byteSize.toString(),
-                                            "printableTextFragments" to result.inspection.printableTextFragmentCount.toString()
+                                            "printableTextFragments" to result.inspection.printableTextFragmentCount.toString(),
+                                            "textPreview" to result.inspection.printableTextPreview.joinToString("\\n")
                                         )
                                     )
                                 ),

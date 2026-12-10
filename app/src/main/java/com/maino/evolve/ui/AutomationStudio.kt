@@ -253,6 +253,12 @@ fun AutomationStudio(
                         node.config["sha256"]?.let { digest ->
                             Text("SHA-256: " + digest.take(20) + "…", color = Color(0xFF91A3AE), fontSize = 9.sp)
                         }
+                        node.config["textPreview"]?.takeIf { it.isNotBlank() }?.let { preview ->
+                            Text("RAW PRINTABLE TEXT PREVIEW (not decoded fields)", color = Color(0xFFE6C27A), fontSize = 9.sp)
+                            preview.split("\\n").take(20).forEach { fragment ->
+                                Text(fragment, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            }
+                        }
                         Text("Graph decoder: not yet available. Original .flo bytes remain preserved.",
                             color = Color(0xFFE6C27A), fontSize = 9.sp)
                     }
