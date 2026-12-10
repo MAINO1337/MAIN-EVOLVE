@@ -52,6 +52,49 @@ class AutomationFlowValidator {
             )
         }
 
+        flow.nodes.forEach { node ->
+            fun required(key: String, code: String, label: String) {
+                if (node.config[key].isNullOrBlank()) {
+                    issues += FlowValidationIssue(code, "${label} is required.", node.id)
+                }
+            }
+            when (node.type) {
+                AutomationBlockType.CHECK_WIFI_SSID -> required("ssid", "SSID_REQUIRED", "Wi-Fi name")
+                AutomationBlockType.SET_VARIABLE -> required("name", "VARIABLE_NAME_REQUIRED", "Variable name")
+                AutomationBlockType.OPEN_APP -> required("packageName", "APP_PACKAGE_REQUIRED", "App package name")
+                AutomationBlockType.SHOW_NOTIFICATION -> required("message", "NOTIFICATION_MESSAGE_REQUIRED", "Notification message")
+                AutomationBlockType.HTTP_REQUEST -> {
+                    val url = node.config["url"].orEmpty().trim()
+                    val validHttpUrl = runCatching {
+                        val uri = java.net.URI(url)
+                        (uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrBlank()
+                    }.getOrDefault(false)
+                    if (!validHttpUrl) {
+                        issues += FlowValidationIssue(
+                            "HTTP_URL_INVALID", "HTTP request needs an absolute http:// or https:// URL.", node.id
+                        )
+                    }
+                }
+                AutomationBlockType.WAIT -> {
+                    val duration = node.config["durationMs"]?.toLongOrNull()
+                    if (duration == null || duration !in 1L..86_400_000L) {
+                        issues += FlowValidationIssue(
+                            "WAIT_DURATION_INVALID", "Wait duration must be between 1 ms and 24 hours.", node.id
+                        )
+                    }
+                }
+                AutomationBlockType.CHECK_BATTERY -> {
+                    val configured = node.config["thresholdPercent"]
+                    if (!configured.isNullOrBlank() && configured.toIntOrNull() !in 0..100) {
+                        issues += FlowValidationIssue(
+                            "BATTERY_THRESHOLD_INVALID", "Battery threshold must be between 0 and 100 percent.", node.id
+                        )
+                    }
+                }
+                else -> Unit
+            }
+        }
+
         flow.nodes.filter { it.type == AutomationBlockType.SHELL_COMMAND }.forEach { node ->
             if (node.config["command"].isNullOrBlank()) {
                 issues += FlowValidationIssue("EMPTY_SHELL_COMMAND", "Shell command block needs a command.", node.id)
