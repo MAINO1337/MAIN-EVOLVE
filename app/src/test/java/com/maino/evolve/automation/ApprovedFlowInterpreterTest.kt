@@ -30,16 +30,14 @@ class ApprovedFlowInterpreterTest {
         assertEquals(listOf("observed"), messages)
     }
 
-    @Test fun blocksExternalActions() = runBlocking {
+    @Test fun approvalRejectsExternalActionsOutsideTheSafeRuntime() {
         val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
         val action = AutomationNode(id = "a", type = AutomationBlockType.SHOW_NOTIFICATION,
             config = mapOf("message" to "hello"))
         val end = AutomationNode(id = "e", type = AutomationBlockType.END)
         val flow = linear(trigger, action, end)
-        val receipt = WorkflowApprovalEngine().approve(flow, true).getOrThrow()
-        val result = ApprovedFlowInterpreter().execute(flow, "t", receipt)
-        assertFalse(result.completed)
-        assertTrue(result.blockedReason.orEmpty().contains("not supported"))
+        val approval = WorkflowApprovalEngine().approve(flow, true)
+        assertTrue(approval.isFailure)
     }
 
     @Test fun failsClosedWhenConditionDataIsMissing() = runBlocking {
