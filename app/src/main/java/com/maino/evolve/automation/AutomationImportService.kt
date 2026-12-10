@@ -9,6 +9,9 @@ sealed class AutomationImportResult {
         val inspection: AutomateFloInspection,
         val originalBase64: String,
         val decodedFlow: AutomationFlow? = null,
+        val sourceFilename: String,
+        val detectionMethod: String,
+        val filenameExtensionMismatch: Boolean,
         val message: String = if (decodedFlow == null) "Automate file recognised and preserved. Its graph was not decoded because verified block schemas are unavailable." else "Automate graph decoded using the currently enabled version profile; original bytes are also preserved."
     ) : AutomationImportResult() {
         val header: AutomateFloHeader get() = inspection.header
@@ -21,7 +24,9 @@ object AutomationImportService {
         if (bytes.size > 5 * 1024 * 1024) {
             return AutomationImportResult.Unsupported("Import is limited to 5 MB per file.")
         }
-        if (filename.endsWith(".flo", ignoreCase = true) || hasAutomateFloMagic(bytes)) {
+        val extensionClaimsFlo = filename.endsWith(".flo", ignoreCase = true)
+        val signatureMatches = hasAutomateFloMagic(bytes)
+        if (extensionClaimsFlo || signatureMatches) {
             return try {
                 val inspection = AutomateFloInspector.inspect(bytes)
                 val decoded = if (inspection.versionProfile.canDecodeGraph) {
@@ -32,7 +37,14 @@ object AutomationImportService {
                 AutomationImportResult.AutomateFloRecognized(
                     inspection = inspection.copy(graphDecoded = decoded != null),
                     originalBase64 = Base64.getEncoder().encodeToString(bytes),
-                    decodedFlow = decoded
+                    decodedFlow = decoded,
+                    sourceFilename = filename,
+                    detectionMethod = when {
+                        extensionClaimsFlo && signatureMatches -> "EXTENSION_AND_SIGNATURE"
+                        signatureMatches -> "BINARY_SIGNATURE"
+                        else -> "FILENAME_EXTENSION"
+                    },
+                    filenameExtensionMismatch = signatureMatches && !extensionClaimsFlo
                 )
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")

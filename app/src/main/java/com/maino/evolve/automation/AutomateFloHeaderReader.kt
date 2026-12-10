@@ -3,7 +3,9 @@ package com.maino.evolve.automation
 data class AutomateFloHeader(
     val version: Int,
     val nextStatementId: Long,
-    val topLevelObjectCount: Int
+    val topLevelObjectCount: Int,
+    /** Byte offset immediately after the complete variable-length header. */
+    val payloadOffset: Int
 )
 
 /**
@@ -41,7 +43,8 @@ object AutomateFloHeaderReader {
         return AutomateFloHeader(
             version = version,
             nextStatementId = nextId,
-            topLevelObjectCount = encodedCount.toInt()
+            topLevelObjectCount = encodedCount.toInt(),
+            payloadOffset = afterCount
         )
     }
 

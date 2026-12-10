@@ -17,8 +17,10 @@ data class AutomateFloInspection(
     val printableTextPreview: List<String>,
     val graphDecoded: Boolean = false
 ) {
+    val payloadByteCount: Int get() = (byteSize - header.payloadOffset).coerceAtLeast(0)
+
     val summary: String
-        get() = "Automate .flo v${header.version} • ${header.topLevelObjectCount} top-level objects • ${byteSize} bytes • ${printableTextFragmentCount} readable text fragments"
+        get() = "Automate .flo v${header.version} • ${header.topLevelObjectCount} top-level objects • ${byteSize} bytes • ${payloadByteCount} payload bytes • ${printableTextFragmentCount} readable text fragments"
 
     val graphCompatibilitySummary: String
         get() = if (graphDecoded) {
