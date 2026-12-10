@@ -85,7 +85,8 @@ class AutomationFlowValidator {
                 }
                 AutomationBlockType.CHECK_BATTERY -> {
                     val configured = node.config["thresholdPercent"]
-                    if (!configured.isNullOrBlank() && configured.toIntOrNull() !in 0..100) {
+                    val threshold = configured?.toIntOrNull()
+                    if (!configured.isNullOrBlank() && (threshold == null || threshold !in 0..100)) {
                         issues += FlowValidationIssue(
                             "BATTERY_THRESHOLD_INVALID", "Battery threshold must be between 0 and 100 percent.", node.id
                         )

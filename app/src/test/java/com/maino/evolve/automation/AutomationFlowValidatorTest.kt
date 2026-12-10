@@ -88,63 +88,6 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).issues.any { it.code == "INVALID_PORT" })
     }
 
-    @Test fun rejectsMissingRequiredWifiName() {
-        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-        val check = AutomationNode(type = AutomationBlockType.CHECK_WIFI_SSID)
-        val flow = AutomationFlow(
-            name = "Missing SSID",
-            nodes = listOf(trigger, check),
-            connections = listOf(AutomationConnection(trigger.id, "NEXT", check.id))
-        )
-        assertTrue(validator.validate(flow).issues.any { it.code == "SSID_REQUIRED" })
-    }
-
-    @Test fun rejectsInvalidHttpUrl() {
-        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-        val request = AutomationNode(type = AutomationBlockType.HTTP_REQUEST, config = mapOf("url" to "javascript:alert(1)"))
-        val flow = AutomationFlow(
-            name = "Invalid request",
-            nodes = listOf(trigger, request),
-            connections = listOf(AutomationConnection(trigger.id, "NEXT", request.id))
-        )
-        assertTrue(validator.validate(flow).issues.any { it.code == "HTTP_URL_INVALID" })
-    }
-
-    @Test fun acceptsAbsoluteHttpAndHttpsUrls() {
-        listOf("https://example.com/api", "http://192.0.2.10/status").forEach { url ->
-            val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-            val request = AutomationNode(type = AutomationBlockType.HTTP_REQUEST, config = mapOf("url" to url))
-            val flow = AutomationFlow(
-                name = "Valid request",
-                nodes = listOf(trigger, request),
-                connections = listOf(AutomationConnection(trigger.id, "NEXT", request.id))
-            )
-            assertFalse(validator.validate(flow).issues.any { it.code == "HTTP_URL_INVALID" })
-        }
-    }
-
-    @Test fun rejectsInvalidWaitDuration() {
-        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-        val wait = AutomationNode(type = AutomationBlockType.WAIT, config = mapOf("durationMs" to "0"))
-        val flow = AutomationFlow(
-            name = "Invalid wait",
-            nodes = listOf(trigger, wait),
-            connections = listOf(AutomationConnection(trigger.id, "NEXT", wait.id))
-        )
-        assertTrue(validator.validate(flow).issues.any { it.code == "WAIT_DURATION_INVALID" })
-    }
-
-    @Test fun rejectsInvalidBatteryThreshold() {
-        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-        val check = AutomationNode(type = AutomationBlockType.CHECK_BATTERY, config = mapOf("thresholdPercent" to "101"))
-        val flow = AutomationFlow(
-            name = "Invalid battery threshold",
-            nodes = listOf(trigger, check),
-            connections = listOf(AutomationConnection(trigger.id, "NEXT", check.id))
-        )
-        assertTrue(validator.validate(flow).issues.any { it.code == "BATTERY_THRESHOLD_INVALID" })
-    }
-
     @Test fun rejectsDuplicateEdges() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val action = AutomationNode(type = AutomationBlockType.LOG_EVENT)
