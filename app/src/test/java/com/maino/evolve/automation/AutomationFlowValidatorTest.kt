@@ -130,4 +130,20 @@ class AutomationFlowValidatorTest {
         )
         assertEquals(2, validator.validate(flow).issues.count { it.code == "TIME_VALUE_REQUIRED" })
     }
+
+    @Test fun requiresExpressionsForBranchBlocks() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Missing expression",
+            nodes = listOf(trigger, branch, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", branch.id),
+                AutomationConnection(branch.id, "YES", end.id),
+                AutomationConnection(branch.id, "NO", end.id)
+            )
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "CONDITION_EXPRESSION_REQUIRED" })
+    }
 }
