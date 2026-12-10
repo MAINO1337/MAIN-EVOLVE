@@ -40,6 +40,29 @@ class AutomationImportServiceTest {
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)
     }
 
+    @Test fun version115IsPreservedWithoutAttemptingGraphDecode() {
+        val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 115, 10, 1)
+        val result = AutomationImportService.import("sample-v115.flo", bytes)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val imported = result as AutomationImportResult.AutomateFloRecognized
+        assertNull(imported.decodedFlow)
+        assertFalse(imported.inspection.graphDecoded)
+        assertEquals(AutomateFloCompatibilityLevel.SAMPLE_CONFIRMED_ENVELOPE_ONLY,
+            imported.inspection.versionProfile.compatibilityLevel)
+        assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), imported.originalBase64)
+    }
+
+    @Test fun unknownVersionIsPreservedButNeverDecoded() {
+        val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 116, 10, 1)
+        val result = AutomationImportService.import("future.flo", bytes)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val imported = result as AutomationImportResult.AutomateFloRecognized
+        assertNull(imported.decodedFlow)
+        assertFalse(imported.inspection.graphDecoded)
+        assertEquals(AutomateFloCompatibilityLevel.UNKNOWN_VERSION,
+            imported.inspection.versionProfile.compatibilityLevel)
+    }
+
     @Test fun preservesUnknownNativeBlockTypeAsOpaque() {
         val json = """{"format":"MAINO_FLOW","version":1,"id":"f","name":"unknown","nodes":[{"id":"n","type":"FUTURE_BLOCK_999","title":"Future","config":{"x":"1"}}],"connections":[]}"""
         val flow = AutomationFlowCodec.decode(json)
