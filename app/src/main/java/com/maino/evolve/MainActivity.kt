@@ -1,7 +1,9 @@
 package com.maino.evolve
 
 import android.os.Bundle
+import android.os.Build
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -15,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomateFloArchive
@@ -29,8 +30,8 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
-import com.maino.evolve.observer.NetworkObserver
-import com.maino.evolve.observer.SystemSignalObserver
+import com.maino.evolve.observer.ObservationService
+import androidx.core.content.ContextCompat
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -40,8 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    private lateinit var networkObserver: NetworkObserver
-    private lateinit var systemSignalObserver: SystemSignalObserver
     private var observationEnabled by mutableStateOf(true)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
@@ -53,15 +52,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", true)
+        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
-        networkObserver = NetworkObserver(applicationContext, eventRepository)
-        systemSignalObserver = SystemSignalObserver(applicationContext, eventRepository)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        if (observationEnabled) startObservationService()
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
@@ -288,23 +286,26 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
-        if (observationEnabled) {
-            networkObserver.start()
-            systemSignalObserver.start()
-        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
         observationEnabled = enabled
         getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
             .putBoolean("observation_enabled", enabled).apply()
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && enabled) {
-            networkObserver.start()
-            systemSignalObserver.start()
+        if (enabled) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+            }
+            startObservationService()
         } else {
-            systemSignalObserver.stop()
-            networkObserver.stop()
+            stopService(Intent(this, ObservationService::class.java))
         }
+    }
+
+    private fun startObservationService() {
+        val intent = Intent(this, ObservationService::class.java)
+        ContextCompat.startForegroundService(this, intent)
     }
 
     override fun onDestroy() {
@@ -312,9 +313,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    override fun onStop() {
-        systemSignalObserver.stop()
-        networkObserver.stop()
-        super.onStop()
+    companion object {
+        private const val NOTIFICATION_PERMISSION_REQUEST = 7404
     }
 }
