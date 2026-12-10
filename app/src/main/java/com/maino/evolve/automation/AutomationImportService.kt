@@ -24,11 +24,13 @@ object AutomationImportService {
         if (filename.endsWith(".flo", ignoreCase = true) || hasAutomateFloMagic(bytes)) {
             return try {
                 val inspection = AutomateFloInspector.inspect(bytes)
-                val decoded = runCatching {
-                    AutomateFloGraphDecoder.decode(bytes, filename.substringBeforeLast('.', filename))
-                }.getOrNull()
+                val decoded = if (inspection.versionProfile.canDecodeGraph) {
+                    runCatching {
+                        AutomateFloGraphDecoder.decode(bytes, filename.substringBeforeLast('.', filename))
+                    }.getOrNull()
+                } else null
                 AutomationImportResult.AutomateFloRecognized(
-                    inspection = inspection,
+                    inspection = inspection.copy(graphDecoded = decoded != null),
                     originalBase64 = Base64.getEncoder().encodeToString(bytes),
                     decodedFlow = decoded
                 )
