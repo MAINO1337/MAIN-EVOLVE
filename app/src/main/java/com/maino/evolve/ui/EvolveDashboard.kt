@@ -96,7 +96,7 @@ fun EvolveDashboard(
                 Text("EVOLUTION TERMINAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Network + power/display observers: foreground service", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text(if (observationEnabled) "> Network + power/display observers: foreground service" else "> Network + power/display observers: paused", color = if (observationEnabled) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 12.sp)
                 Text("> Sequence learning: local event history", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Workflow storage: local Room database", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)

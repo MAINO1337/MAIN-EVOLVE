@@ -64,7 +64,7 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
                 color = if (accessibilityEnabled) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 10.sp
             )
             if (!accessibilityEnabled) {
-                Text("Android requires you to enable the MAINO EVOLVE accessibility service manually. It is used only during a session you start.",
+                Text("Android requires you to enable the MAINO EVOLVE accessibility service manually. It captures structural signals during a demonstration or while passive learning is enabled.",
                     color = Color(0xFF91A3AE), fontSize = 11.sp)
                 OutlinedButton(onClick = {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

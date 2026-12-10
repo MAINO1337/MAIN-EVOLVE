@@ -22,7 +22,8 @@ data class HabitHypothesis(
     val purposeHypothesis: String,
     val recurrenceDescription: String,
     val contextDescription: String = "",
-    val contextPackage: String = ""
+    val contextPackage: String = "",
+    val intervalCoverage: Double = 1.0
 )
 
 class HabitDiscoveryEngine {
@@ -51,11 +52,13 @@ class HabitDiscoveryEngine {
                 val median = median(sortedIntervals)
                 if (median <= 0L) return@mapNotNull null
 
-                val deviations = sortedIntervals.map { abs(it.toDouble() - median.toDouble()) / median.toDouble() }
-                val variation = deviations.average().coerceIn(0.0, 10.0)
+                val absoluteDeviations = sortedIntervals.map { abs(it - median) }.sorted()
+                val medianAbsoluteDeviation = median(absoluteDeviations)
+                val variation = (medianAbsoluteDeviation.toDouble() / median.toDouble()).coerceIn(0.0, 10.0)
                 val regularity = (1.0 / (1.0 + variation)).coerceIn(0.0, 1.0)
-                val sampleStrength = (ordered.size.toDouble() / (ordered.size + 3.0)).coerceIn(0.0, 0.9)
-                val confidence = (0.65 * sampleStrength + 0.35 * regularity).coerceIn(0.0, 0.85)
+                val intervalCoverage = intervals.size.toDouble() / (ordered.size - 1).coerceAtLeast(1)
+                val sampleStrength = ((intervals.size + 1).toDouble() / (intervals.size + 4.0)).coerceIn(0.0, 0.9)
+                val confidence = ((0.65 * sampleStrength + 0.35 * regularity) * intervalCoverage).coerceIn(0.0, 0.85)
 
                 HabitHypothesis(
                     id = "${key.first}|${key.second}|${key.third}".hashCode().toUInt().toString(16),
@@ -70,7 +73,8 @@ class HabitDiscoveryEngine {
                     purposeHypothesis = inferPurpose(ordered.first().type),
                     recurrenceDescription = describeInterval(median),
                     contextDescription = describeContext(ordered.first()),
-                    contextPackage = attribute(ordered.first(), "package")
+                    contextPackage = attribute(ordered.first(), "package"),
+                    intervalCoverage = intervalCoverage
                 )
             }
             .sortedWith(compareByDescending<HabitHypothesis> { it.confidence }.thenByDescending { it.sampleCount })

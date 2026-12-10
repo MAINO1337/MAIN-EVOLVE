@@ -71,6 +71,38 @@ class HabitDiscoveryEngineTest {
         assertTrue(findings.single().contextDescription.contains("one"))
     }
 
+
+    @Test fun usesRobustMedianAndPenalisesDiscardedIntervals() {
+        val base = 1_700_000_000_000L
+        val events = listOf(
+            event("a", base),
+            event("b", base + 60 * 60_000L),
+            event("c", base + 61 * 60_000L),
+            event("d", base + 120 * 60_000L)
+        )
+        val finding = HabitDiscoveryEngine().discover(events).single()
+        assertEquals(2.0 / 3.0, finding.intervalCoverage, 0.001)
+        assertTrue(finding.confidence < 0.55)
+    }
+
+    @Test fun appForegroundHabitsKeepPackageIdentity() {
+        val base = 1_700_000_000_000L
+        fun app(id: String, time: Long, packageName: String) =
+            DeviceEvent(id, "APP_FOREGROUND", "AccessibilityStructure", time,
+                "App window changed", "package=$packageName;class=android.app.Activity;viewId=")
+        val findings = HabitDiscoveryEngine().discover(listOf(
+            app("a1", base, "com.example.alpha"),
+            app("b1", base + 60 * 60_000L, "com.example.beta"),
+            app("a2", base + 2 * 60 * 60_000L, "com.example.alpha"),
+            app("b2", base + 3 * 60 * 60_000L, "com.example.beta"),
+            app("a3", base + 4 * 60 * 60_000L, "com.example.alpha"),
+            app("b3", base + 5 * 60 * 60_000L, "com.example.beta")
+        ))
+        assertEquals(2, findings.size)
+        assertTrue(findings.any { it.contextPackage == "com.example.alpha" })
+        assertTrue(findings.any { it.contextPackage == "com.example.beta" })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun requiresAtLeastThreeSamples() {
         HabitDiscoveryEngine().discover(emptyList(), minimumSamples = 2)
