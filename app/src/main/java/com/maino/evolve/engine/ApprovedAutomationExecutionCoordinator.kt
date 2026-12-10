@@ -9,6 +9,9 @@ import com.maino.evolve.data.WorkflowApprovalDao
 import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.data.WorkflowDao
 import com.maino.evolve.data.WorkflowExecutionRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 data class AutomationDispatchResult(
     val workflowId: String,
@@ -50,14 +53,11 @@ class ApprovedAutomationExecutionCoordinator(
                 results += result(match, "BLOCKED", reason = "Workflow or active approval is unavailable.")
                 continue
             }
-            val decodedFlow = runCatching {
-                AutomationFlowCodec.decode(workflow.steps).copy(id = workflowId)
-            }.getOrNull()
-            if (decodedFlow == null) {
+            val flow = runCatching { AutomationFlowCodec.decode(workflow.steps).copy(id = workflowId) }.getOrNull()
+            if (flow == null) {
                 results += result(match, "BLOCKED", reason = "Workflow could not be decoded safely.")
                 continue
             }
-            val flow = decodedFlow
             val receipt = WorkflowApprovalReceipt(
                 flowId = approval.workflowId,
                 scopeFingerprint = approval.scopeFingerprint,
@@ -99,8 +99,10 @@ class ApprovedAutomationExecutionCoordinator(
                     executionRepository.fail(executionId, execution.blockedReason ?: "Runtime blocked.")
                     results += result(match, "BLOCKED", execution, execution.blockedReason)
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                executionRepository.fail(executionId, "Execution cancelled.")
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    executionRepository.fail(executionId, "Execution cancelled.")
+                }
                 throw cancelled
             } catch (failure: Exception) {
                 executionRepository.fail(executionId, failure.message ?: "Unexpected runtime failure.")

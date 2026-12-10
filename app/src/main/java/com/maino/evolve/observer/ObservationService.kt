@@ -14,6 +14,11 @@ import androidx.core.app.ServiceCompat
 import com.maino.evolve.MainActivity
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.EvolveDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * User-started foreground observer. It deliberately exposes an ongoing notification
@@ -22,10 +27,20 @@ import com.maino.evolve.data.EvolveDatabase
 class ObservationService : Service() {
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
+    private lateinit var runtime: ApprovedAutomationRuntime
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
-        val repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao())
+        runtime = ApprovedAutomationRuntimeFactory.create(applicationContext)
+        val database = EvolveDatabase.getInstance(applicationContext)
+        val repository = EventRepository(database.eventDao()) { event ->
+            runtime.coordinator.dispatch(event)
+        }
+        serviceScope.launch {
+            runtime.executionRepository.recoverInterrupted()
+            runtime.executionRepository.prune()
+        }
         networkObserver = NetworkObserver(applicationContext, repository)
         systemSignalObserver = SystemSignalObserver(applicationContext, repository)
         createNotificationChannel()
@@ -58,6 +73,7 @@ class ObservationService : Service() {
 
     override fun onDestroy() {
         stopObservation()
+        serviceScope.cancel()
         super.onDestroy()
     }
 

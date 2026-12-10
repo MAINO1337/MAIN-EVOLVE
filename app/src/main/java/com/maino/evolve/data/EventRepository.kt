@@ -3,13 +3,24 @@ package com.maino.evolve.data
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
-class EventRepository(private val dao: EventDao) {
+class EventRepository(
+    private val dao: EventDao,
+    private val onEventRecorded: suspend (DeviceEvent) -> Unit = {}
+) {
     fun observeRecentEvents(): Flow<List<DeviceEvent>> = dao.observeRecent()
     fun observeEventCount(): Flow<Int> = dao.observeCount()
 
     suspend fun record(type: String, source: String, summary: String, attributes: String = "") {
-        dao.insert(DeviceEvent(UUID.randomUUID().toString(), type, source, System.currentTimeMillis(), summary, attributes))
+        val event = DeviceEvent(UUID.randomUUID().toString(), type, source, System.currentTimeMillis(), summary, attributes)
+        dao.insert(event)
         dao.pruneToLimit(MAX_EVENTS)
+        try {
+            onEventRecorded(event)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Event persistence must survive an automation dispatch failure.
+        }
     }
 
     suspend fun clearAll() = dao.deleteAll()

@@ -17,8 +17,13 @@ import kotlinx.coroutines.launch
  */
 class AutomateThisAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val runtime: ApprovedAutomationRuntime by lazy {
+        ApprovedAutomationRuntimeFactory.create(applicationContext)
+    }
     private val eventRepository: EventRepository by lazy {
-        EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao())
+        EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao()) { event ->
+            runtime.coordinator.dispatch(event)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -60,6 +65,14 @@ class AutomateThisAccessibilityService : AccessibilityService() {
             }
         } finally {
             source?.recycle()
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        serviceScope.launch {
+            runtime.executionRepository.recoverInterrupted()
+            runtime.executionRepository.prune()
         }
     }
 

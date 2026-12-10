@@ -23,7 +23,7 @@ data class RuntimeExecutionResult(
 class ApprovedFlowInterpreter(
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500,
-    private val maxWaitMillis: Long = 86_400_000L,
+    private val maxWaitMillis: Long = 10 * 60 * 1000L,
     private val onLocalLog: suspend (String) -> Unit = {}
 ) {
     suspend fun execute(
