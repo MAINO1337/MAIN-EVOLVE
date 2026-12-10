@@ -11,7 +11,7 @@ class ApprovedFlowInterpreterTest {
             id = "runtime-flow",
             name = "Runtime test",
             nodes = nodes.toList(),
-            connections = nodes.zipWithNext().map { (a, b) -> AutomationConnection(a.id, "NEXT", b.id) }
+            connections = nodes.toList().zipWithNext().map { (a, b) -> AutomationConnection(a.id, "NEXT", b.id) }
         )
 
     @Test fun executesOnlyLocalVariableAndLogOperations() = runBlocking {
