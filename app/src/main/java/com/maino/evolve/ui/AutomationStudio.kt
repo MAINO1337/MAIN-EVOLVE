@@ -100,7 +100,7 @@ fun AutomationStudio(
                 Text("ENGINE STATUS", color = Color(0xFF39D5C8), fontSize = 11.sp)
                 Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Automate .flo: verified v114 block subset decoder + original-byte archive; unknown blocks stay opaque", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Automate .flo: envelope recognition + byte-preserving archive; graph decoding disabled pending verified block schemas", color = Color(0xFFE6C27A), fontSize = 11.sp)
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
@@ -266,6 +266,9 @@ fun AutomationStudio(
                         }
                         node.config["compatibilityLevel"]?.let { level ->
                             Text("FORMAT STATUS: " + level, color = Color(0xFFE6C27A), fontSize = 9.sp)
+                        }
+                        node.config["graphDecodeStatus"]?.let { graphStatus ->
+                            Text("GRAPH STATUS: " + graphStatus, color = Color(0xFFE6C27A), fontSize = 9.sp)
                         }
                         node.config["versionProfile"]?.let { profile ->
                             Text(profile, color = Color(0xFF91A3AE), fontSize = 9.sp)

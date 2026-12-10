@@ -46,13 +46,17 @@ class AutomateFloGraphDecoderTest {
         return header(p)
     }
 
-    @Test fun importServiceReturnsDecodedFlowForSupportedV114Graph() {
+    @Test fun importServicePreservesV114AsOpaqueUntilSchemasAreVerified() {
         val result = AutomationImportService.import("portal.flo", simpleFlow())
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)
-        assertNotNull((result as AutomationImportResult.AutomateFloRecognized).decodedFlow)
+        val imported = result as AutomationImportResult.AutomateFloRecognized
+        assertNull(imported.decodedFlow)
+        assertFalse(imported.inspection.graphDecoded)
+        assertEquals(java.util.Base64.getEncoder().encodeToString(simpleFlow()), imported.originalBase64)
     }
 
-    @Test fun decodesVerifiedFlowBeginningAndDelayChain() {
+    // Synthetic fixture exercises the experimental decoder in isolation; it is not an authentic Automate compatibility proof.
+    @Test fun experimentalDecoderParsesSyntheticFlowBeginningAndDelayChain() {
         val flow = AutomateFloGraphDecoder.decode(simpleFlow())
         assertEquals("Portal recovery", flow.name)
         assertEquals("LLAMALAB_FLO_DECODED_V114", flow.sourceFormat)

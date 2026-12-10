@@ -9,7 +9,7 @@ sealed class AutomationImportResult {
         val inspection: AutomateFloInspection,
         val originalBase64: String,
         val decodedFlow: AutomationFlow? = null,
-        val message: String = if (decodedFlow == null) "Automate file recognised and preserved. No verified decoder is available for this file's complete graph." else "Automate file graph decoded for the verified v114 block subset; original bytes are also preserved."
+        val message: String = if (decodedFlow == null) "Automate file recognised and preserved. Its graph was not decoded because verified block schemas are unavailable." else "Automate graph decoded using the currently enabled version profile; original bytes are also preserved."
     ) : AutomationImportResult() {
         val header: AutomateFloHeader get() = inspection.header
     }

@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                                 "blockCount" to result.header.topLevelObjectCount.toString(),
                                 "automateVersion" to result.header.version.toString(),
                                 "compatibilityLevel" to result.inspection.versionProfile.compatibilityLevel.name,
+                                "graphDecodeStatus" to if (result.inspection.graphDecoded) "DECODED" else "NOT DECODED — ORIGINAL BYTES PRESERVED",
                                 "versionProfile" to result.inspection.versionProfile.envelopeDescription,
                                 "nextStatementId" to result.header.nextStatementId.toString(),
                                 "inspectionSummary" to result.inspection.summary,

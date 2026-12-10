@@ -49,6 +49,8 @@ class AutomationImportServiceTest {
         val imported = result as AutomationImportResult.AutomateFloRecognized
         assertNull(imported.decodedFlow)
         assertFalse(imported.inspection.graphDecoded)
+        assertEquals(AutomateFloCompatibilityLevel.VERIFIED_ENVELOPE_ONLY, imported.inspection.versionProfile.compatibilityLevel)
+        assertTrue(imported.message.contains("graph was not decoded"))
         assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), imported.originalBase64)
     }
 
