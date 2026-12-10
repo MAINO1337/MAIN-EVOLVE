@@ -19,6 +19,7 @@ class AutomationImportServiceTest {
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)
         val imported = result as AutomationImportResult.AutomateFloRecognized
         assertEquals(1, imported.header.topLevelObjectCount)
+        assertEquals(bytes.size, imported.inspection.byteSize)
         assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), imported.originalBase64)
     }
 

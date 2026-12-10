@@ -6,10 +6,12 @@ import org.json.JSONObject
 sealed class AutomationImportResult {
     data class NativeFlow(val flow: AutomationFlow) : AutomationImportResult()
     data class AutomateFloRecognized(
-        val header: AutomateFloHeader,
+        val inspection: AutomateFloInspection,
         val originalBase64: String,
-        val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
-    ) : AutomationImportResult()
+        val message: String = "Automate file recognised and preserved. Native block graph decoding is still in development."
+    ) : AutomationImportResult() {
+        val header: AutomateFloHeader get() = inspection.header
+    }
     data class Unsupported(val message: String) : AutomationImportResult()
 }
 
@@ -20,9 +22,9 @@ object AutomationImportService {
         }
         if (filename.endsWith(".flo", ignoreCase = true)) {
             return try {
-                val header = AutomateFloHeaderReader.read(bytes)
+                val inspection = AutomateFloInspector.inspect(bytes)
                 AutomationImportResult.AutomateFloRecognized(
-                    header = header,
+                    inspection = inspection,
                     originalBase64 = Base64.getEncoder().encodeToString(bytes)
                 )
             } catch (error: Exception) {
