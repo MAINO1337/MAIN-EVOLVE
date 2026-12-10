@@ -3,15 +3,18 @@ package com.maino.evolve.data
 import com.maino.evolve.engine.AutomationGene
 import com.maino.evolve.engine.EvolutionEngine
 import com.maino.evolve.engine.Genome
+import com.maino.evolve.engine.WorkflowGenomeAdapter
 import kotlinx.coroutines.flow.Flow
 
 class GenomeRepository(
     private val dao: GenomeDao,
-    private val evolutionEngine: EvolutionEngine = EvolutionEngine()
+    private val evolutionEngine: EvolutionEngine = EvolutionEngine(),
+    private val workflowAdapter: WorkflowGenomeAdapter = WorkflowGenomeAdapter()
 ) {
     fun observeRecent(): Flow<List<GenomeRecord>> = dao.observeRecent()
 
     suspend fun evolveFromDrafts(drafts: List<WorkflowRecord>, targetPopulation: Int = 6): List<GenomeRecord> {
+        require(targetPopulation in 1..50)
         val previousPopulation = dao.getRecent().map { record ->
             Genome(
                 id = record.id,
@@ -23,15 +26,17 @@ class GenomeRepository(
                 generation = record.generation
             )
         }
-        val seedPopulation = if (previousPopulation.isNotEmpty()) previousPopulation else drafts.map { draft ->
+        val draftPopulation = drafts.mapNotNull { workflowAdapter.adapt(it) }.map { candidate ->
             Genome(
-                id = draft.id,
-                genes = draft.steps.lines().filter { it.isNotBlank() }
-                    .map { AutomationGene(operation = it.trim()) },
-                parentIds = draft.parentIds.split(",").filter { it.isNotBlank() },
-                generation = draft.generation
+                id = candidate.id,
+                genes = candidate.steps.map { operation -> AutomationGene(operation = operation) },
+                parentIds = emptyList(),
+                generation = 0
             )
         }
+        val seedPopulation = (previousPopulation + draftPopulation).distinctBy { it.id }
+        if (seedPopulation.isEmpty()) return emptyList()
+
         val evolved = evolutionEngine.evolve(seedPopulation, targetPopulation)
         val records = evolved.map { genome ->
             val evaluation = evolutionEngine.evaluate(genome)
