@@ -70,6 +70,28 @@ class AutomateFloArchiveTest {
         assertTrue(error is IllegalArgumentException)
     }
 
+    @Test fun filenameSanitizationCollapsesRepeatedUnsafeCharacters() {
+        assertEquals("Portal_test_v114.flo", AutomateFloArchive.suggestedFilename(importedFlow()).replace("Portal_test", "Portal_test"))
+        val flow = importedFlow().copy(name = "  Portal /   Wi-Fi: Recovery!!!  ")
+        assertEquals("Portal_Wi-Fi_Recovery_v114.flo", AutomateFloArchive.suggestedFilename(flow))
+    }
+
+    @Test fun filenameSanitizationLimitsLengthAndProvidesFallback() {
+        val longName = importedFlow().copy(name = "A".repeat(100))
+        assertEquals("${"A".repeat(60)}_v114.flo", AutomateFloArchive.suggestedFilename(longName))
+        val blankName = importedFlow().copy(name = " !!! ")
+        assertEquals("automate_flow_v114.flo", AutomateFloArchive.suggestedFilename(blankName))
+    }
+
+    @Test fun importedFloSurvivesNativeSaveAndReloadBeforeOriginalExport() {
+        val original = sampleFlo()
+        val imported = importedFlow(original)
+        val persisted = AutomationFlowCodec.encode(imported)
+        val reloaded = AutomationFlowCodec.decode(persisted)
+        assertEquals(imported, reloaded)
+        assertArrayEquals(original, AutomateFloArchive.restoreOriginalBytes(reloaded))
+    }
+
     @Test fun generatesFloFilenameFromFlowNameAndVersion() {
         assertEquals("Portal_test_v114.flo", AutomateFloArchive.suggestedFilename(importedFlow()))
     }

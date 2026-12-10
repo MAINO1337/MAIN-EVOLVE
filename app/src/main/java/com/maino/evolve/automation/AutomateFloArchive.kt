@@ -62,7 +62,7 @@ object AutomateFloArchive {
 
     fun suggestedFilename(flow: AutomationFlow): String {
         val safeName = flow.name
-            .replace(Regex("[^A-Za-z0-9_-]"), "_")
+            .replace(Regex("[^A-Za-z0-9_-]+"), "_")
             .trim('_')
             .ifBlank { "automate_flow" }
             .take(60)
