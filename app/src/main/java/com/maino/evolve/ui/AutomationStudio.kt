@@ -250,6 +250,12 @@ fun AutomationStudio(
                         node.config["inspectionSummary"]?.let { summary ->
                             Text(summary, color = Color(0xFF91A3AE), fontSize = 10.sp)
                         }
+                        node.config["compatibilityLevel"]?.let { level ->
+                            Text("FORMAT STATUS: " + level, color = Color(0xFFE6C27A), fontSize = 9.sp)
+                        }
+                        node.config["versionProfile"]?.let { profile ->
+                            Text(profile, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
                         node.config["sha256"]?.let { digest ->
                             Text("SHA-256: " + digest.take(20) + "…", color = Color(0xFF91A3AE), fontSize = 9.sp)
                         }
