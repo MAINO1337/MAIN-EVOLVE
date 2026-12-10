@@ -1,0 +1,113 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.data.DeviceEvent
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Finds recurring device-signal habits without requiring a manual recording.
+ *
+ * Observations remain facts; purpose and recurrence are explicitly labelled as
+ * hypotheses. This engine never creates executable actions.
+ */
+data class HabitHypothesis(
+    val id: String,
+    val eventType: String,
+    val source: String,
+    val sampleCount: Int,
+    val firstObservedAt: Long,
+    val lastObservedAt: Long,
+    val medianIntervalMillis: Long,
+    val intervalVariation: Double,
+    val confidence: Double,
+    val purposeHypothesis: String,
+    val recurrenceDescription: String
+)
+
+class HabitDiscoveryEngine {
+    fun discover(
+        events: List<DeviceEvent>,
+        minimumSamples: Int = DEFAULT_MINIMUM_SAMPLES,
+        minimumIntervalMillis: Long = MIN_INTERVAL_MILLIS,
+        maximumIntervalMillis: Long = MAX_INTERVAL_MILLIS
+    ): List<HabitHypothesis> {
+        require(minimumSamples >= 3)
+        require(minimumIntervalMillis > 0)
+        require(maximumIntervalMillis >= minimumIntervalMillis)
+
+        return events.asSequence()
+            .filter { it.type.isNotBlank() && it.source.isNotBlank() && it.timestamp > 0L }
+            .groupBy { normalize(it.type) to normalize(it.source) }
+            .mapNotNull { (key, group) ->
+                val ordered = group.distinctBy { it.id }.sortedBy { it.timestamp }
+                if (ordered.size < minimumSamples) return@mapNotNull null
+
+                val intervals = ordered.zipWithNext { a, b -> b.timestamp - a.timestamp }
+                    .filter { it in minimumIntervalMillis..maximumIntervalMillis }
+                if (intervals.size < minimumSamples - 1) return@mapNotNull null
+
+                val sortedIntervals = intervals.sorted()
+                val median = median(sortedIntervals)
+                if (median <= 0L) return@mapNotNull null
+
+                val deviations = sortedIntervals.map { abs(it.toDouble() - median.toDouble()) / median.toDouble() }
+                val variation = deviations.average().coerceIn(0.0, 10.0)
+                val regularity = (1.0 / (1.0 + variation)).coerceIn(0.0, 1.0)
+                val sampleStrength = (ordered.size.toDouble() / (ordered.size + 3.0)).coerceIn(0.0, 0.9)
+                val confidence = (0.65 * sampleStrength + 0.35 * regularity).coerceIn(0.0, 0.85)
+
+                HabitHypothesis(
+                    id = "${key.first}|${key.second}".hashCode().toUInt().toString(16),
+                    eventType = ordered.first().type,
+                    source = ordered.first().source,
+                    sampleCount = ordered.size,
+                    firstObservedAt = ordered.first().timestamp,
+                    lastObservedAt = ordered.last().timestamp,
+                    medianIntervalMillis = median,
+                    intervalVariation = variation,
+                    confidence = confidence,
+                    purposeHypothesis = inferPurpose(ordered.first().type),
+                    recurrenceDescription = describeInterval(median)
+                )
+            }
+            .sortedWith(compareByDescending<HabitHypothesis> { it.confidence }.thenByDescending { it.sampleCount })
+            .toList()
+    }
+
+    private fun normalize(value: String): String = value.trim().lowercase()
+
+    private fun median(values: List<Long>): Long {
+        val middle = values.size / 2
+        return if (values.size % 2 == 1) values[middle]
+        else values[middle - 1] / 2L + values[middle] / 2L +
+            (values[middle - 1] % 2L + values[middle] % 2L) / 2L
+    }
+
+    private fun inferPurpose(type: String): String = when (type.uppercase()) {
+        "NETWORK_AVAILABLE", "NETWORK_LOST", "WIFI_CONNECTED", "WIFI_DISCONNECTED" ->
+            "Possible network-management routine. The signal does not reveal the user's exact intent."
+        "POWER_CONNECTED", "POWER_DISCONNECTED", "CHARGING", "NOT_CHARGING" ->
+            "Possible charging-related routine. The signal does not establish what action should follow."
+        "SCREEN_ON", "SCREEN_OFF" ->
+            "Possible device-use rhythm. Screen activity alone does not establish a task."
+        "APP_FOREGROUND", "APP_OPEN" ->
+            "Possible repeated app-use habit. App activity alone does not establish the user's purpose."
+        else -> "Purpose is unknown; more independent context is needed before proposing an action."
+    }
+
+    private fun describeInterval(milliseconds: Long): String {
+        val minutes = milliseconds / 60_000L
+        return when {
+            minutes < 60L -> "About $minutes minutes between observations"
+            minutes < 1_440L -> "About ${minutes / 60L} hours between observations"
+            else -> "About ${minutes / 1_440L} days between observations"
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MINIMUM_SAMPLES = 3
+        const val MIN_INTERVAL_MILLIS = 5 * 60 * 1000L
+        const val MAX_INTERVAL_MILLIS = 30L * 24L * 60L * 60L * 1000L
+    }
+}
