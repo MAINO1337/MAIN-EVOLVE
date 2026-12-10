@@ -59,6 +59,8 @@ class AutomationFlowValidator {
                 }
             }
             when (node.type) {
+                AutomationBlockType.BRANCH, AutomationBlockType.CONDITION ->
+                    required("expression", "CONDITION_EXPRESSION_REQUIRED", "Condition expression")
                 AutomationBlockType.CHECK_WIFI_SSID -> required("ssid", "SSID_REQUIRED", "Wi-Fi name")
                 AutomationBlockType.CHECK_TIME_RANGE,
                 AutomationBlockType.TIME_OF_DAY -> required("time", "TIME_VALUE_REQUIRED", "Time or time range")
