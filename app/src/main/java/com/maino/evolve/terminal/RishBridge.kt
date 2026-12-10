@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -69,8 +71,15 @@ object RishBridge {
                     environment()["RISH_PRESERVE_ENV"] = "0"
                 }
                 .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }.take(12_000)
-            val exitCode = process.waitFor()
+            val outputReader = async(Dispatchers.IO) { TerminalOutputLimiter.read(process.inputStream, 12_000) }
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                process.waitFor(2, TimeUnit.SECONDS)
+                val partialOutput = runCatching { outputReader.await() }.getOrDefault("")
+                throw IllegalStateException("Rish command timed out after 30 seconds.\\n" + partialOutput)
+            }
+            val output = outputReader.await()
+            val exitCode = process.exitValue()
             RishResult(command, exitCode, output)
         }
     }

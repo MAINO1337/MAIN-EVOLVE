@@ -17,7 +17,7 @@ A local-first Android automation research and creation environment.
 - Automation Studio with a native typed flow graph, block palette, editable parameters, sequential connectors, saved-flow selection, structural validation, and JSON import/export.
 - MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
 - Initial LlamaLab Automate .flo signature/header reader. Valid .flo files can be retained as opaque source attachments; full block graph decoding and round-trip writing are not yet implemented.
-- Shizuku provider integration, permission-state reporting, and a guarded diagnostic shell terminal. Commands are limited to an explicit read-only allow-list.
+- Shizuku provider integration, permission-state reporting, and a guarded diagnostic shell terminal. Commands in the diagnostic panel are limited to an explicit read-only allow-list. Imported Rish commands have a 30-second timeout and a bounded 12,000-character output buffer.
 
 ## Important compatibility boundaries
 
