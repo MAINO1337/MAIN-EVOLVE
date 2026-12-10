@@ -161,7 +161,10 @@ fun AutomationStudio(
                                 val added = AutomationNode(type = type, config = config)
                                 val previous = nodes.lastOrNull()
                                 nodes = nodes + added
-                                if (previous != null && edges.none { it.fromNodeId == previous.id && it.fromPort == "NEXT" }) {
+                                if (previous != null &&
+                                    previous.type != AutomationBlockType.END &&
+                                    edges.none { it.fromNodeId == previous.id && it.fromPort == "NEXT" }
+                                ) {
                                     edges = edges + AutomationConnection(previous.id, "NEXT", added.id)
                                 }
                                 menuExpanded = false
@@ -223,12 +226,16 @@ fun AutomationStudio(
                         )
                     }
                     val ports = when (node.type) {
+                        AutomationBlockType.END -> emptyList()
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION,
                         AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
                         AutomationBlockType.CHECK_CHARGING, AutomationBlockType.CHECK_WIFI_SSID,
                         AutomationBlockType.CHECK_TIME_RANGE -> listOf("NEXT", "YES", "NO")
                         AutomationBlockType.LOOP -> listOf("NEXT", "ERROR")
                         else -> listOf("NEXT")
+                    }
+                    if (node.type == AutomationBlockType.END) {
+                        Text("TERMINAL BLOCK — no outgoing connections.", color = Color(0xFF8DE6C5), fontSize = 10.sp)
                     }
                     ports.forEach { port ->
                         val connected = edges.firstOrNull { it.fromNodeId == node.id && it.fromPort == port }

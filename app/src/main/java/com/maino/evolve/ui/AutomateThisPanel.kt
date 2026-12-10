@@ -196,7 +196,7 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
             passiveMatches.firstOrNull()?.let { match ->
                 Text("Latest exact sequence match: ${match.appPackage.substringAfterLast('.')} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(match.timestamp))}", color = Color(0xFF91A3AE), fontSize = 10.sp)
             }
-            Text("Matches require the same ordered app/control metadata as a saved demonstration. This is exact matching, not semantic understanding.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            Text("A match requires the same app, event type and UI-control identifier in the demonstrated order. Up to 2 unrelated events may occur between steps; adjacent matched steps must be within 30 seconds. The newest event must match the final step. This is a recurrence signal, not proof of intent.", color = Color(0xFF91A3AE), fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     passiveCount = AutomateThisStore.passiveObservationCount(context)
