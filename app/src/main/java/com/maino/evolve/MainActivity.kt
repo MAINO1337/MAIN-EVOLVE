@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
-        val workflowRepository = WorkflowRepository(database.workflowDao())
+        val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)

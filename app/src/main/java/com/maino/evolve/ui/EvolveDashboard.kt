@@ -20,6 +20,9 @@ import com.maino.evolve.ui.AutomateThisPanel
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.data.WorkflowApprovalRecord
+import com.maino.evolve.automation.AutomationFlowCodec
+import com.maino.evolve.engine.WorkflowApprovalEngine
 import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.engine.OpportunityEngine
 import com.maino.evolve.engine.PatternDetector
@@ -37,6 +40,7 @@ fun EvolveDashboard(
     events: List<DeviceEvent>,
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
+    approvals: List<WorkflowApprovalRecord>,
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
@@ -45,6 +49,8 @@ fun EvolveDashboard(
     onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
+    onApproveWorkflow: (String) -> Unit,
+    onRevokeWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
@@ -82,6 +88,7 @@ fun EvolveDashboard(
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
+    var pendingApprovalId by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -332,11 +339,61 @@ fun EvolveDashboard(
                                     Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp)
                                 }
                             }
+                            val approval = approvals.firstOrNull { it.workflowId == workflow.id && it.status == "ACTIVE" }
+                            val approvalAssessment = remember(workflow.steps) {
+                                runCatching {
+                                    WorkflowApprovalEngine().assess(AutomationFlowCodec.decode(workflow.steps))
+                                }.getOrNull()
+                            }
+                            if (approval != null && workflow.status == "APPROVED") {
+                                Text("APPROVED SCOPE: ${approval.scopeFingerprint.take(16)}…",
+                                    color = Color(0xFF8DE6C5), fontSize = 10.sp)
+                                OutlinedButton(onClick = { onRevokeWorkflow(workflow.id) }) {
+                                    Text("REVOKE APPROVAL")
+                                }
+                            } else {
+                                if (approvalAssessment?.approvable == false) {
+                                    Text("Approval blocked: " + approvalAssessment.blockedReasons.take(2).joinToString(" · "),
+                                        color = Color(0xFFE6C27A), fontSize = 10.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { pendingApprovalId = workflow.id },
+                                    enabled = approvalAssessment?.approvable == true
+                                ) { Text("REVIEW & APPROVE EXACT SCOPE") }
+                            }
                             OutlinedButton(onClick = { onDeleteWorkflow(workflow.id) }) { Text("DELETE DRAFT") }
                         }
                     }
                 }
             }
+        }
+
+        pendingApprovalId?.let { workflowId ->
+            val workflow = workflows.firstOrNull { it.id == workflowId }
+            AlertDialog(
+                onDismissRequest = { pendingApprovalId = null },
+                title = { Text("Approve this exact automation?") },
+                text = {
+                    Text(
+                        "This records your approval for the current workflow definition only. " +
+                            "Any edit changes its fingerprint and invalidates this approval. " +
+                            "This build still does not execute device actions.\n\n" +
+                            "Workflow: ${workflow?.name ?: "Unavailable"}"
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingApprovalId = null
+                            onApproveWorkflow(workflowId)
+                        },
+                        enabled = workflow != null
+                    ) { Text("APPROVE EXACT SCOPE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingApprovalId = null }) { Text("CANCEL") }
+                }
+            )
         }
 
         Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
