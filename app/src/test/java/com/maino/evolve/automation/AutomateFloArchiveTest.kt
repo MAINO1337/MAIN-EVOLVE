@@ -92,6 +92,25 @@ class AutomateFloArchiveTest {
         assertArrayEquals(original, AutomateFloArchive.restoreOriginalBytes(reloaded))
     }
 
+    @Test fun decodedGraphCanRetainAndExportItsOriginalArchive() {
+        val original = sampleFlo()
+        val imported = importedFlow(original)
+        val root = AutomationNode(
+            id = "automate-5",
+            type = AutomationBlockType.TRIGGER,
+            config = imported.nodes.single().config
+        )
+        val decoded = AutomationFlow(
+            name = "Decoded flow",
+            nodes = listOf(root, AutomationNode(type = AutomationBlockType.WAIT)),
+            connections = listOf(AutomationConnection(root.id, "NEXT", "unused")),
+            sourceFormat = "LLAMALAB_FLO_DECODED_V114",
+            sourceVersion = "114"
+        )
+        val restored = AutomateFloArchive.restoreOriginalBytes(decoded)
+        assertArrayEquals(original, restored)
+    }
+
     @Test fun generatesFloFilenameFromFlowNameAndVersion() {
         assertEquals("Portal_test_v114.flo", AutomateFloArchive.suggestedFilename(importedFlow()))
     }

@@ -7,6 +7,7 @@ package com.maino.evolve.automation
 enum class AutomateFloCompatibilityLevel {
     VERIFIED_ENVELOPE_ONLY,
     SAMPLE_CONFIRMED_ENVELOPE_ONLY,
+    VERIFIED_PARTIAL_BLOCK_SCHEMAS,
     UNKNOWN_VERSION
 }
 
@@ -23,8 +24,9 @@ object AutomateFloVersionRegistry {
     private val profiles = mapOf(
         114 to AutomateFloVersionProfile(
             version = 114,
-            compatibilityLevel = AutomateFloCompatibilityLevel.VERIFIED_ENVELOPE_ONLY,
-            envelopeDescription = "Envelope observed in public reverse-engineering research; block schemas are not enabled."
+            compatibilityLevel = AutomateFloCompatibilityLevel.VERIFIED_PARTIAL_BLOCK_SCHEMAS,
+            envelopeDescription = "Version-114 envelope and selected block serializers are implemented. Unknown block types are rejected; original bytes remain preserved.",
+            blockSchemasAvailable = true
         ),
         115 to AutomateFloVersionProfile(
             version = 115,

@@ -79,10 +79,10 @@ fun AutomationStudio(
         sourceVersion = loadedFlow?.sourceVersion ?: "1"
     )
     val validation = validator.validate(currentFlow)
-    val canExportOriginalFlo = currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE" &&
-        currentFlow.nodes.size == 1 &&
-        currentFlow.nodes.singleOrNull()?.type == AutomationBlockType.OPAQUE_IMPORTED &&
-        !currentFlow.nodes.single().config["rawBase64"].isNullOrBlank()
+    val canExportOriginalFlo = currentFlow.sourceFormat in setOf("LLAMALAB_FLO_OPAQUE", "LLAMALAB_FLO_DECODED_V114") &&
+        currentFlow.nodes.count { !it.config["rawBase64"].isNullOrBlank() } == 1 &&
+        (currentFlow.sourceFormat != "LLAMALAB_FLO_OPAQUE" ||
+            (currentFlow.nodes.size == 1 && currentFlow.nodes.single().type == AutomationBlockType.OPAQUE_IMPORTED))
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),

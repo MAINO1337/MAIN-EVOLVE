@@ -46,6 +46,12 @@ class AutomateFloGraphDecoderTest {
         return header(p)
     }
 
+    @Test fun importServiceReturnsDecodedFlowForSupportedV114Graph() {
+        val result = AutomationImportService.import("portal.flo", simpleFlow())
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        assertNotNull((result as AutomationImportResult.AutomateFloRecognized).decodedFlow)
+    }
+
     @Test fun decodesVerifiedFlowBeginningAndDelayChain() {
         val flow = AutomateFloGraphDecoder.decode(simpleFlow())
         assertEquals("Portal recovery", flow.name)

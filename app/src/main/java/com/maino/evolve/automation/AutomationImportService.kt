@@ -8,7 +8,8 @@ sealed class AutomationImportResult {
     data class AutomateFloRecognized(
         val inspection: AutomateFloInspection,
         val originalBase64: String,
-        val message: String = "Automate file recognised and preserved. Native block graph decoding is still in development."
+        val decodedFlow: AutomationFlow? = null,
+        val message: String = if (decodedFlow == null) "Automate file recognised and preserved. No verified decoder is available for this file's complete graph." else "Automate file graph decoded for the verified v114 block subset; original bytes are also preserved."
     ) : AutomationImportResult() {
         val header: AutomateFloHeader get() = inspection.header
     }
@@ -23,9 +24,13 @@ object AutomationImportService {
         if (filename.endsWith(".flo", ignoreCase = true) || hasAutomateFloMagic(bytes)) {
             return try {
                 val inspection = AutomateFloInspector.inspect(bytes)
+                val decoded = runCatching {
+                    AutomateFloGraphDecoder.decode(bytes, filename.substringBeforeLast('.', filename))
+                }.getOrNull()
                 AutomationImportResult.AutomateFloRecognized(
                     inspection = inspection,
-                    originalBase64 = Base64.getEncoder().encodeToString(bytes)
+                    originalBase64 = Base64.getEncoder().encodeToString(bytes),
+                    decodedFlow = decoded
                 )
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")

@@ -84,32 +84,42 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.AutomateFloRecognized -> {
-                            val flow = AutomationFlow(
-                                name = filename.removeSuffix(".flo"),
+                            val archiveMetadata = mapOf(
+                                "rawBase64" to result.originalBase64,
+                                "blockCount" to result.header.topLevelObjectCount.toString(),
+                                "automateVersion" to result.header.version.toString(),
+                                "compatibilityLevel" to result.inspection.versionProfile.compatibilityLevel.name,
+                                "versionProfile" to result.inspection.versionProfile.envelopeDescription,
+                                "nextStatementId" to result.header.nextStatementId.toString(),
+                                "inspectionSummary" to result.inspection.summary,
+                                "sha256" to result.inspection.sha256,
+                                "byteSize" to result.inspection.byteSize.toString(),
+                                "printableTextFragments" to result.inspection.printableTextFragmentCount.toString(),
+                                "textPreview" to result.inspection.printableTextPreview.joinToString("\n")
+                            )
+                            val flow = result.decodedFlow?.let { decoded ->
+                                decoded.copy(nodes = decoded.nodes.mapIndexed { index, node ->
+                                    if (index == 0) node.copy(config = node.config + archiveMetadata) else node
+                                })
+                            } ?: AutomationFlow(
+                                name = filename.substringBeforeLast('.', filename),
                                 nodes = listOf(
                                     AutomationNode(
                                         type = AutomationBlockType.OPAQUE_IMPORTED,
-                                        title = "Automate v${result.header.version} · ${result.header.topLevelObjectCount} objects",
-                                        config = mapOf(
-                                            "rawBase64" to result.originalBase64,
-                                            "blockCount" to result.header.topLevelObjectCount.toString(),
-                                            "automateVersion" to result.header.version.toString(),
-                                            "compatibilityLevel" to result.inspection.versionProfile.compatibilityLevel.name,
-                                            "versionProfile" to result.inspection.versionProfile.envelopeDescription,
-                                            "nextStatementId" to result.header.nextStatementId.toString(),
-                                            "inspectionSummary" to result.inspection.summary,
-                                            "sha256" to result.inspection.sha256,
-                                            "byteSize" to result.inspection.byteSize.toString(),
-                                            "printableTextFragments" to result.inspection.printableTextFragmentCount.toString(),
-                                            "textPreview" to result.inspection.printableTextPreview.joinToString("\n")
-                                        )
+                                        title = "Automate v${result.header.version} · ${result.header.topLevelObjectCount} top-level objects",
+                                        config = archiveMetadata
                                     )
                                 ),
                                 sourceFormat = "LLAMALAB_FLO_OPAQUE",
                                 sourceVersion = result.header.version.toString()
                             )
                             workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                            val status = if (result.decodedFlow != null) {
+                                "Automate v${result.header.version} imported: verified block subset decoded; original .flo archived."
+                            } else {
+                                "Automate .flo preserved as opaque: no complete verified schema for this file."
+                            }
+                            Toast.makeText(this@MainActivity, status, Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
