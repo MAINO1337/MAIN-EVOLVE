@@ -29,7 +29,7 @@ class AutomateFloInspectorTest {
         assertEquals(bytes.size, result.byteSize)
         assertTrue(result.sha256.matches(Regex("[0-9a-f]{64}")))
         assertTrue(result.printableTextFragmentCount >= 1)
-        assertEquals(0, result.payloadByteCount)
+        assertEquals(bytes.size - result.header.payloadOffset, result.payloadByteCount)
         assertFalse(result.graphDecoded)
         assertTrue(result.graphCompatibilitySummary.contains("block schemas are not verified"))
     }
