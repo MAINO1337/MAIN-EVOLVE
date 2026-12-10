@@ -6,11 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AutomateFloVersionRegistryTest {
-    @Test fun version114IsEnvelopeOnly() {
+    @Test fun version114ExposesVerifiedPartialBlockSchemas() {
         val profile = AutomateFloVersionRegistry.profile(114)
-        assertEquals(AutomateFloCompatibilityLevel.VERIFIED_ENVELOPE_ONLY, profile.compatibilityLevel)
-        assertFalse(profile.canDecodeGraph)
-        assertFalse(profile.blockSchemasAvailable)
+        assertEquals(AutomateFloCompatibilityLevel.VERIFIED_PARTIAL_BLOCK_SCHEMAS, profile.compatibilityLevel)
+        assertTrue(profile.canDecodeGraph)
+        assertTrue(profile.blockSchemasAvailable)
     }
 
     @Test fun version115IsConfirmedOnlyAgainstSuppliedSample() {
