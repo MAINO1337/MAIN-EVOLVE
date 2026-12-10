@@ -20,7 +20,7 @@ object AutomationImportService {
         if (bytes.size > 5 * 1024 * 1024) {
             return AutomationImportResult.Unsupported("Import is limited to 5 MB per file.")
         }
-        if (filename.endsWith(".flo", ignoreCase = true)) {
+        if (filename.endsWith(".flo", ignoreCase = true) || hasAutomateFloMagic(bytes)) {
             return try {
                 val inspection = AutomateFloInspector.inspect(bytes)
                 AutomationImportResult.AutomateFloRecognized(
@@ -48,4 +48,11 @@ object AutomationImportService {
             AutomationImportResult.Unsupported("This file is not a supported MAINO EVOLVE or MacroDroid-style JSON export.")
         }
     }
+
+    private fun hasAutomateFloMagic(bytes: ByteArray): Boolean =
+        bytes.size >= 4 &&
+            bytes[0] == 0x4C.toByte() &&
+            bytes[1] == 0x41.toByte() &&
+            bytes[2] == 0x46.toByte() &&
+            bytes[3] == 0x6C.toByte()
 }

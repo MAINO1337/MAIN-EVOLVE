@@ -28,6 +28,18 @@ class AutomationImportServiceTest {
         assertTrue(result is AutomationImportResult.Unsupported)
     }
 
+    @Test fun recognizesFloByMagicEvenWhenExtensionIsMissing() {
+        val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 114, 10, 1)
+        val result = AutomationImportService.import("download", bytes)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+    }
+
+    @Test fun recognizesFloByMagicEvenWhenExtensionIsMisleading() {
+        val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 114, 10, 1)
+        val result = AutomationImportService.import("download.bin", bytes)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+    }
+
     @Test fun preservesUnknownNativeBlockTypeAsOpaque() {
         val json = """{"format":"MAINO_FLOW","version":1,"id":"f","name":"unknown","nodes":[{"id":"n","type":"FUTURE_BLOCK_999","title":"Future","config":{"x":"1"}}],"connections":[]}"""
         val flow = AutomationFlowCodec.decode(json)
