@@ -22,6 +22,12 @@ class AutomateFloHeaderReaderTest {
         assertEquals(115, result.version)
         assertEquals(5L, result.nextStatementId)
         assertEquals(1, result.topLevelObjectCount)
+        assertEquals(8, result.payloadOffset)
+    }
+
+    @Test fun reportsVariableLengthHeaderOffset() {
+        val result = AutomateFloHeaderReader.read(header(nextIdEncoded = byteArrayOf(0xAC.toByte(), 0x01)))
+        assertEquals(9, result.payloadOffset)
     }
 
     @Test fun decodesNegativeStatementId() {

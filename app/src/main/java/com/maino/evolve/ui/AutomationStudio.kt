@@ -273,6 +273,18 @@ fun AutomationStudio(
                         node.config["graphCompatibilitySummary"]?.let { compatibility ->
                             Text(compatibility, color = Color(0xFFE6C27A), fontSize = 10.sp)
                         }
+                        node.config["sourceFilename"]?.let { source ->
+                            Text("SOURCE FILE: " + source, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
+                        node.config["detectionMethod"]?.let { method ->
+                            Text("DETECTED BY: " + method, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
+                        node.config["filenameExtensionMismatch"]?.takeIf { it == "true" }?.let {
+                            Text("FILE NAME WARNING: content is Automate .flo but extension is not .flo", color = Color(0xFFE6C27A), fontSize = 9.sp)
+                        }
+                        node.config["payloadByteCount"]?.let { payload ->
+                            Text("OPAQUE PAYLOAD: " + payload + " bytes (not decoded)", color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
                         node.config["versionProfile"]?.let { profile ->
                             Text(profile, color = Color(0xFF91A3AE), fontSize = 9.sp)
                         }

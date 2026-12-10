@@ -32,12 +32,24 @@ class AutomationImportServiceTest {
         val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 114, 10, 1)
         val result = AutomationImportService.import("download", bytes)
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val imported = result as AutomationImportResult.AutomateFloRecognized
+        assertEquals("BINARY_SIGNATURE", imported.detectionMethod)
+        assertFalse(imported.filenameExtensionMismatch)
     }
 
     @Test fun recognizesFloByMagicEvenWhenExtensionIsMisleading() {
         val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 114, 10, 1)
         val result = AutomationImportService.import("download.bin", bytes)
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val imported = result as AutomationImportResult.AutomateFloRecognized
+        assertEquals("BINARY_SIGNATURE", imported.detectionMethod)
+        assertTrue(imported.filenameExtensionMismatch)
+        assertEquals("download.bin", imported.sourceFilename)
+    }
+
+    @Test fun extensionOnlyClaimWithInvalidSignatureIsRejected() {
+        val result = AutomationImportService.import("not-really-a-flow.flo", byteArrayOf(1, 2, 3, 4))
+        assertTrue(result is AutomationImportResult.Unsupported)
     }
 
 

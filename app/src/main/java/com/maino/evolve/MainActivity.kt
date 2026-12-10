@@ -86,6 +86,10 @@ class MainActivity : ComponentActivity() {
                         is AutomationImportResult.AutomateFloRecognized -> {
                             val archiveMetadata = mapOf(
                                 "rawBase64" to result.originalBase64,
+                                "sourceFilename" to result.sourceFilename,
+                                "detectionMethod" to result.detectionMethod,
+                                "filenameExtensionMismatch" to result.filenameExtensionMismatch.toString(),
+                                "payloadByteCount" to result.inspection.payloadByteCount.toString(),
                                 "blockCount" to result.header.topLevelObjectCount.toString(),
                                 "automateVersion" to result.header.version.toString(),
                                 "compatibilityLevel" to result.inspection.versionProfile.compatibilityLevel.name,
