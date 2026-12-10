@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.ui.AutomateThisPanel
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
@@ -109,6 +110,8 @@ fun EvolveDashboard(
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
             MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
         }
+
+        AutomateThisPanel(onSave = onSaveAutomationFlow)
 
         Text("AUTO-DISCOVERED OPPORTUNITIES", style = MaterialTheme.typography.titleMedium)
         if (opportunities.isEmpty()) {
