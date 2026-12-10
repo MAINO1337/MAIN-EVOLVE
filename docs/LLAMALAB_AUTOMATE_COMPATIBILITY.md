@@ -66,3 +66,15 @@ MAINO EVOLVE must therefore show the actual execution identity and permission st
 - Community reverse-engineering research: [stevendejongnl/automate-flo](https://github.com/stevendejongnl/automate-flo)
 
 Official LlamaLab documentation is authoritative for Automate's documented behavior. The binary serialization observations are reverse-engineered and version-sensitive.
+
+## Binary reader foundation
+
+MAINO EVOLVE now has a separate bounds-checked primitive reader for the observed Automate binary envelope:
+
+- unsigned LEB128 values with 64-bit overflow checks;
+- signed zig-zag LEB128 values;
+- length-prefixed modified UTF-8 strings;
+- object null/new-object/back-reference tokens;
+- bounded byte reads and explicit trailing-data checks.
+
+This is intentionally not described as a complete graph decoder. The reader does not skip unknown block payloads or invent field layouts. Object references are validated separately from object construction so block schemas can be added incrementally and safely.
