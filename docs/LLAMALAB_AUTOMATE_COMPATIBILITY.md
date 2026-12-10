@@ -2,6 +2,8 @@
 
 ## Current integration status
 
+The import preview now displays the detected version, declared object count, file size, readable-text-fragment count, and a shortened SHA-256 fingerprint in Automation Studio.
+
 MAINO EVOLVE currently recognizes the binary `.flo` envelope and preserves the original bytes. The import path is intentionally non-destructive. The current phase adds file inspection metadata (format version, declared top-level object count, byte size, SHA-256 fingerprint, and a count of printable text fragments).
 
 **It does not yet decode the Automate statement graph into editable MAINO nodes, nor does it write native `.flo` files.** A file being recognized is not the same as being fully compatible.
