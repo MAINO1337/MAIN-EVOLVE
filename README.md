@@ -38,6 +38,6 @@ A local-first Android automation research and creation environment.
 
 ## Verification
 
-GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. The emulator job uses software CPU emulation when hardware acceleration is unavailable. APK assembly is intentionally deferred.
+GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint on Ubuntu 24.04 with software GPU emulation. Emulator infrastructure failures are tracked separately from application test failures. APK assembly is intentionally deferred.
 
 See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md) and [architecture](docs/ARCHITECTURE.md).

@@ -110,7 +110,6 @@ object AutomateThisStore {
     private fun detectPassiveMatches(context: Context) {
         val events = decode(readArray(context, PASSIVE_EVENTS))
         if (events.isEmpty()) return
-        val keys = events.map { AutomateThisSequenceMatcher.eventKey(it) }
         val history = readArray(context, HISTORY)
         val matches = readArray(context, PASSIVE_MATCHES)
         val last = events.last()
@@ -119,7 +118,7 @@ object AutomateThisStore {
             val template = history.optJSONObject(i) ?: continue
             val seq = template.optJSONArray("sequence") ?: continue
             val sequence = (0 until seq.length()).map { seq.optString(it) }
-            if (!AutomateThisSequenceMatcher.matchesTrailingSequence(keys, sequence)) continue
+            if (!AutomateThisSequenceMatcher.matchesRecentSequence(events, sequence)) continue
             val fingerprint = template.optString("fingerprint")
             val duplicate = (0 until matches.length()).any { j ->
                 val m = matches.optJSONObject(j)

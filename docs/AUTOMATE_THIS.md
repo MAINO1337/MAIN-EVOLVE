@@ -12,7 +12,7 @@
 - Purpose is a hypothesis derived from semantic view/resource identifiers; unknown identifiers produce an explicit uncertainty statement.
 - Confidence is displayed and never treated as proof of intent.
 - Recurrence is estimated only from matching task fingerprints across prior demonstrations. One demonstration is insufficient; observed intervals are estimates, not guarantees.
-- A later passive, user-authorized recurrence learner is required to recognise future repetitions without manually starting another demonstration. The current observer captures only during a user-started session.
+- A separate passive recurrence learner can be explicitly enabled after the user enables Android accessibility access. It records only structural UI metadata and compares later events with saved demonstrations; see the passive-learning section below.
 
 ## Platform requirements and limitations
 - The user must manually enable the accessibility service in Android Settings. MAINO EVOLVE cannot grant this permission silently.
@@ -28,4 +28,4 @@ The dashboard includes a separate, off-by-default **Passive recurrence learning*
 
 Passive metadata is bounded to 1,000 events and expires after the configured retention window (default 7 days; supported range 1–30 days). The dashboard shows the current event count and provides a delete action. Turning the switch off stops new passive capture; it does not delete previously collected metadata. Deletion clears passive observations and demonstration fingerprint history, but leaves saved automation drafts intact.
 
-**Matching limitation:** passive mode compares the trailing event sequence with saved demonstrations using exact app-package, event-type and UI-control metadata. It can miss a task if an app changes its resource IDs, emits different accessibility events, or inserts extra steps; it can also match a coincidentally identical sequence. A match is only a recurrence signal, not proof of purpose. It does not infer a reliable schedule from passive data and never triggers or executes workflows.
+**Matching limitation:** passive mode compares a saved event sequence with recent events using exact app-package, event-type and UI-control metadata. It tolerates up to two unrelated accessibility events between demonstrated steps, with no more than 30 seconds between matched steps. This can still miss a task if an app changes resource IDs or emits different accessibility events, and can match a coincidentally identical sequence. A match is only a recurrence signal, not proof of purpose. It does not infer a reliable schedule from passive data and never triggers or executes workflows.
