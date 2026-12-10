@@ -40,6 +40,18 @@ class AutomationImportServiceTest {
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)
     }
 
+
+    @Test fun v114EnvelopeWithUnvalidatedPayloadRemainsRecognizedAndBytePreserved() {
+        // A valid outer header is not proof that the nested block payload is understood.
+        val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 114, 10, 1)
+        val result = AutomationImportService.import("unverified-v114.flo", bytes)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val imported = result as AutomationImportResult.AutomateFloRecognized
+        assertNull(imported.decodedFlow)
+        assertFalse(imported.inspection.graphDecoded)
+        assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), imported.originalBase64)
+    }
+
     @Test fun version115IsPreservedWithoutAttemptingGraphDecode() {
         val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 115, 10, 1)
         val result = AutomationImportService.import("sample-v115.flo", bytes)
