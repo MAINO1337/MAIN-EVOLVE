@@ -255,7 +255,7 @@ fun AutomationStudio(
                         }
                         node.config["textPreview"]?.takeIf { it.isNotBlank() }?.let { preview ->
                             Text("RAW PRINTABLE TEXT PREVIEW (not decoded fields)", color = Color(0xFFE6C27A), fontSize = 9.sp)
-                            preview.split("\\n").take(20).forEach { fragment ->
+                            preview.split("\n").take(20).forEach { fragment ->
                                 Text(fragment, color = Color(0xFF91A3AE), fontSize = 10.sp)
                             }
                         }
