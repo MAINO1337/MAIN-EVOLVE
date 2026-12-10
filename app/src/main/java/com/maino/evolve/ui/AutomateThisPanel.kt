@@ -17,6 +17,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +49,9 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
     var passiveEnabled by remember { mutableStateOf(AutomateThisStore.isPassiveLearningEnabled(context)) }
     var passiveCount by remember { mutableStateOf(AutomateThisStore.passiveObservationCount(context)) }
     var showDeletePassive by remember { mutableStateOf(false) }
+    var retentionMenu by remember { mutableStateOf(false) }
+    var retentionDays by remember { mutableStateOf(AutomateThisStore.retentionDays(context)) }
+    var passiveMatches by remember { mutableStateOf(AutomateThisStore.passiveMatches(context)) }
 
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,18 +173,58 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
                     passiveCount = AutomateThisStore.passiveObservationCount(context)
                 }, enabled = accessibilityEnabled)
             }
-            Text("Passive metadata stored: $passiveCount events · retention: ${AutomateThisStore.retentionDays(context)} days · maximum: 1,000 events", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            Text("Passive metadata stored: $passiveCount events · maximum: 1,000 events", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("DATA RETENTION: $retentionDays DAYS", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                androidx.compose.material3.Box {
+                    TextButton(onClick = { retentionMenu = true }) { Text("CHANGE") }
+                    DropdownMenu(expanded = retentionMenu, onDismissRequest = { retentionMenu = false }) {
+                        listOf(1, 7, 14, 30).forEach { days ->
+                            DropdownMenuItem(text = { Text("$days days") }, onClick = {
+                                AutomateThisStore.setRetentionDays(context, days)
+                                retentionDays = days
+                                passiveCount = AutomateThisStore.passiveObservationCount(context)
+                                passiveMatches = AutomateThisStore.passiveMatches(context)
+                                retentionMenu = false
+                            })
+                        }
+                    }
+                }
+            }
+            Text("MATCHED TASK RECURRENCES: ${passiveMatches.size}", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            passiveMatches.firstOrNull()?.let { match ->
+                Text("Latest exact sequence match: ${match.appPackage.substringAfterLast('.')} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(match.timestamp))}", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            }
+            Text("Matches require the same ordered app/control metadata as a saved demonstration. This is exact matching, not semantic understanding.", color = Color(0xFF91A3AE), fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    passiveCount = AutomateThisStore.passiveObservationCount(context)
+                    passiveMatches = AutomateThisStore.passiveMatches(context)
+                }, modifier = Modifier.weight(1f)) { Text("REFRESH") }
                 OutlinedButton(onClick = { showDeletePassive = true }, modifier = Modifier.weight(1f)) { Text("DELETE PASSIVE DATA") }
                 TextButton(onClick = { showPrivacy = true }) { Text("PRIVACY DETAILS") }
             }
         }
     }
-    if (showDeletePassive) {\n        AlertDialog(\n            onDismissRequest = { showDeletePassive = false },\n            title = { Text("Delete passive learning data?") },\n            text = { Text("This deletes stored passive UI metadata and learned demonstration fingerprints. It does not delete saved automation drafts.") },\n            confirmButton = { TextButton(onClick = {\n                AutomateThisStore.clearPassiveHistory(context)\n                passiveCount = 0\n                showDeletePassive = false\n            }) { Text("DELETE") } },\n            dismissButton = { TextButton(onClick = { showDeletePassive = false }) { Text("CANCEL") } }\n        )\n    }\n    if (showPrivacy) {
+    if (showDeletePassive) {
+        AlertDialog(
+            onDismissRequest = { showDeletePassive = false },
+            title = { Text("Delete passive learning data?") },
+            text = { Text("This deletes stored passive UI metadata and learned demonstration fingerprints. It does not delete saved automation drafts.") },
+            confirmButton = { TextButton(onClick = {
+                AutomateThisStore.clearPassiveHistory(context)
+                passiveCount = 0
+                passiveMatches = emptyList()
+                showDeletePassive = false
+            }) { Text("DELETE") } },
+            dismissButton = { TextButton(onClick = { showDeletePassive = false }) { Text("CANCEL") } }
+        )
+    }
+    if (showPrivacy) {
         AlertDialog(
             onDismissRequest = { showPrivacy = false },
             title = { Text("Automate This privacy") },
-            text = { Text("During a session you explicitly start, the accessibility service records app package names, screen transitions, UI control class names and resource IDs. It does not read typed text, passwords, clipboard contents, screenshots or message contents. Capture stops when you end the session. If you separately enable passive recurrence learning, structural metadata collection continues while the accessibility service is enabled, until you switch it off. Passive data is kept for up to ${AutomateThisStore.retentionDays(context)} days (maximum 1,000 events) and can be deleted here. Android accessibility access must be enabled by you in Settings.") },
+            text = { Text("During a session you explicitly start, the accessibility service records app package names, screen transitions, UI control class names and resource IDs. It does not read typed text, passwords, clipboard contents, screenshots or message contents. Capture stops when you end the session. If you separately enable passive recurrence learning, structural metadata collection continues while the accessibility service is enabled, until you switch it off. Passive data is kept for up to ${AutomateThisStore.retentionDays(context)} days (maximum 1,000 events). A saved demonstration is matched against the trailing passive event sequence using exact app, event-type and UI-control metadata; a match is not proof of intent and never launches an automation. Passive data can be deleted here. Android accessibility access must be enabled by you in Settings.") },
             confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text("CLOSE") } }
         )
     }
