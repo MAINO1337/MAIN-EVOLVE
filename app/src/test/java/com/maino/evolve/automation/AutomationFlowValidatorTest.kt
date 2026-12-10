@@ -29,7 +29,11 @@ class AutomationFlowValidatorTest {
     @Test fun rejectsUnboundedLoops() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val loop = AutomationNode(type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "0"))
-        val flow = AutomationFlow(name = "Loop", nodes = listOf(trigger, loop))
+        val flow = AutomationFlow(
+            name = "Loop",
+            nodes = listOf(trigger, loop),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", loop.id))
+        )
         assertTrue(validator.validate(flow).issues.any { it.code == "UNBOUNDED_LOOP" })
     }
 
@@ -43,5 +47,52 @@ class AutomationFlowValidatorTest {
         val codes = validator.validate(flow).issues.map { it.code }
         assertTrue("DANGLING_EDGE" in codes)
         assertTrue("INVALID_PORT" in codes)
+    }
+
+    @Test fun rejectsBlocksNotReachableFromATrigger() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val first = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val orphan = AutomationNode(type = AutomationBlockType.SHOW_NOTIFICATION)
+        val flow = AutomationFlow(
+            name = "Disconnected",
+            nodes = listOf(trigger, first, orphan),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", first.id))
+        )
+        val issue = validator.validate(flow).issues.firstOrNull { it.code == "UNREACHABLE_BLOCK" }
+        assertEquals(orphan.id, issue?.nodeId)
+    }
+
+    @Test fun rejectsOutputPortsNotProvidedByBlockType() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val action = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val flow = AutomationFlow(
+            name = "Wrong connector",
+            nodes = listOf(trigger, action),
+            connections = listOf(AutomationConnection(trigger.id, "YES", action.id))
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "INVALID_PORT" })
+    }
+
+    @Test fun rejectsOutgoingConnectionFromEndBlock() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val action = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val flow = AutomationFlow(
+            name = "End has output",
+            nodes = listOf(trigger, end, action),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", end.id),
+                AutomationConnection(end.id, "NEXT", action.id)
+            )
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "INVALID_PORT" })
+    }
+
+    @Test fun rejectsDuplicateEdges() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val action = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val edge = AutomationConnection(trigger.id, "NEXT", action.id)
+        val flow = AutomationFlow(name = "Duplicate", nodes = listOf(trigger, action), connections = listOf(edge, edge))
+        assertTrue(validator.validate(flow).issues.any { it.code == "DUPLICATE_EDGE" })
     }
 }

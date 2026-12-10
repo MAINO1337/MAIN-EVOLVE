@@ -36,6 +36,7 @@ import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.AutomationSimulationResult
 import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
+import java.util.UUID
 
 @Composable
 fun AutomationStudio(
@@ -47,6 +48,7 @@ fun AutomationStudio(
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
+    var draftId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     val selectedRecord = workflows.firstOrNull { it.id == selectedId }
     val loadedFlow = remember(selectedRecord?.id, selectedRecord?.steps) {
         selectedRecord?.let { runCatching { AutomationFlowCodec.decode(it.steps) }.getOrNull() }
@@ -66,7 +68,7 @@ fun AutomationStudio(
     val validator = remember { AutomationFlowValidator() }
     val simulator = remember { AutomationFlowSimulator() }
     val currentFlow = AutomationFlow(
-        id = selectedRecord?.id ?: "draft-" + name.hashCode(),
+        id = selectedRecord?.id ?: draftId,
         name = name,
         nodes = nodes,
         connections = edges,
@@ -94,6 +96,18 @@ fun AutomationStudio(
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
+        OutlinedButton(
+            onClick = {
+                selectedId = null
+                draftId = UUID.randomUUID().toString()
+                name = "New automation"
+                nodes = listOf(AutomationNode(type = AutomationBlockType.TRIGGER))
+                edges = emptyList()
+                simulationResult = null
+                status = "NEW FLOW CREATED"
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("＋ NEW FLOW") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onImport, modifier = Modifier.weight(1f)) { Text("IMPORT FILE") }
             OutlinedButton(onClick = { onExport(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT EVOLVE JSON") }
