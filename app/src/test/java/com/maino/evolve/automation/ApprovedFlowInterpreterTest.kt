@@ -1,6 +1,7 @@
 package com.maino.evolve.automation
 
 import kotlinx.coroutines.runBlocking
+import com.maino.evolve.engine.WorkflowApprovalEngine
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -23,7 +24,7 @@ class ApprovedFlowInterpreterTest {
         val end = AutomationNode(id = "e", type = AutomationBlockType.END)
         val messages = mutableListOf<String>()
         val result = ApprovedFlowInterpreter(onLocalLog = { messages += it })
-            .execute(linear(trigger, set, log, end), "t")
+            .execute(linear(trigger, set, log, end), "t", WorkflowApprovalEngine().approve(linear(trigger, set, log, end), true).getOrThrow())
         assertTrue(result.completed)
         assertEquals("true", result.variables["seen"])
         assertEquals(listOf("observed"), messages)
@@ -31,10 +32,12 @@ class ApprovedFlowInterpreterTest {
 
     @Test fun blocksExternalActions() = runBlocking {
         val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
-        val action = AutomationNode(id = "a", type = AutomationBlockType.OPEN_APP,
-            config = mapOf("packageName" to "com.example.app"))
+        val action = AutomationNode(id = "a", type = AutomationBlockType.SHOW_NOTIFICATION,
+            config = mapOf("message" to "hello"))
         val end = AutomationNode(id = "e", type = AutomationBlockType.END)
-        val result = ApprovedFlowInterpreter().execute(linear(trigger, action, end), "t")
+        val flow = linear(trigger, action, end)
+        val receipt = WorkflowApprovalEngine().approve(flow, true).getOrThrow()
+        val result = ApprovedFlowInterpreter().execute(flow, "t", receipt)
         assertFalse(result.completed)
         assertTrue(result.blockedReason.orEmpty().contains("not supported"))
     }
@@ -56,7 +59,8 @@ class ApprovedFlowInterpreterTest {
                 AutomationConnection("n", "NEXT", "e")
             )
         )
-        val result = ApprovedFlowInterpreter().execute(flow, "t")
+        val receipt = WorkflowApprovalEngine().approve(flow, true).getOrThrow()
+        val result = ApprovedFlowInterpreter().execute(flow, "t", receipt)
         assertFalse(result.completed)
         assertTrue(result.blockedReason.orEmpty().contains("unavailable"))
     }
@@ -83,7 +87,8 @@ class ApprovedFlowInterpreterTest {
             )
         )
         val logged = mutableListOf<String>()
-        val result = ApprovedFlowInterpreter(onLocalLog = { logged += it }).execute(flow, "t")
+        val receipt = WorkflowApprovalEngine().approve(flow, true).getOrThrow()
+        val result = ApprovedFlowInterpreter(onLocalLog = { logged += it }).execute(flow, "t", receipt)
         assertTrue(result.completed)
         assertEquals(listOf("yes"), logged)
     }

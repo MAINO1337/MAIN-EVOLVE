@@ -1,6 +1,8 @@
 package com.maino.evolve.automation
 
 import kotlinx.coroutines.delay
+import com.maino.evolve.engine.WorkflowApprovalEngine
+import com.maino.evolve.engine.WorkflowApprovalReceipt
 
 data class RuntimeDeviceSnapshot(
     val networkAvailable: Boolean? = null,
@@ -27,8 +29,12 @@ class ApprovedFlowInterpreter(
     suspend fun execute(
         flow: AutomationFlow,
         matchedTriggerNodeId: String,
+        approvalReceipt: WorkflowApprovalReceipt,
         snapshot: RuntimeDeviceSnapshot = RuntimeDeviceSnapshot()
     ): RuntimeExecutionResult {
+        if (!WorkflowApprovalEngine().isCurrent(flow, approvalReceipt)) {
+            return blocked("Approval is missing, stale or does not match this workflow scope.", emptyMap())
+        }
         val validation = validator.validate(flow)
         if (!validation.valid) return blocked(
             "Workflow validation failed: " + validation.issues.joinToString { it.message },
