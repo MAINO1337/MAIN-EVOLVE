@@ -87,4 +87,48 @@ class AutomationFlowSimulatorTest {
         )
         assertFalse(simulator.run(flow, "WIFI_DISCONNECTED").completed)
     }
+
+    @Test fun evaluatesStringEqualityInBranchExpression() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "network == WIFI"))
+        val yes = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val no = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Expression equality",
+            nodes = listOf(trigger, branch, yes, no),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", branch.id),
+                AutomationConnection(branch.id, "YES", yes.id),
+                AutomationConnection(branch.id, "NO", no.id),
+                AutomationConnection(yes.id, "NEXT", no.id)
+            )
+        )
+        val result = simulator.run(flow, "MANUAL", VirtualDeviceState(variables = mapOf("network" to "WIFI")))
+        assertTrue(result.completed)
+        assertEquals(1, result.finalState.simulatedLogEntries)
+    }
+
+    @Test fun evaluatesNumericThresholdInBranchExpression() {
+        assertTrue(AutomationExpressionEvaluator.evaluate("battery <= 20", mapOf("battery" to "15"))!!)
+        assertFalse(AutomationExpressionEvaluator.evaluate("battery > 20", mapOf("battery" to "15"))!!)
+    }
+
+    @Test fun unresolvedBranchVariableFailsClosed() {
+        assertNull(AutomationExpressionEvaluator.evaluate("missing == WIFI", emptyMap()))
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "missing == WIFI"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Unresolved condition",
+            nodes = listOf(trigger, branch, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", branch.id),
+                AutomationConnection(branch.id, "YES", end.id),
+                AutomationConnection(branch.id, "NO", end.id)
+            )
+        )
+        val result = simulator.run(flow, "MANUAL")
+        assertFalse(result.completed)
+        assertEquals("Condition could not be evaluated safely.", result.blockedReason)
+    }
 }
