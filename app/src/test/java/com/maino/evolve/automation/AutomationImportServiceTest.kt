@@ -47,14 +47,27 @@ class AutomationImportServiceTest {
         assertEquals("download.bin", imported.sourceFilename)
     }
 
+    @Test fun recognizesFloExtensionCaseInsensitively() {
+        val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 114, 10, 1)
+        val imported = AutomationImportService.import("CAPTIVE-PORTAL.FLO", bytes)
+            as AutomationImportResult.AutomateFloRecognized
+        assertEquals("EXTENSION_AND_SIGNATURE", imported.detectionMethod)
+        assertFalse(imported.filenameExtensionMismatch)
+    }
+
+    @Test fun rejectsFilesOverFiveMegabytesBeforeParsing() {
+        val bytes = ByteArray(5 * 1024 * 1024 + 1)
+        val result = AutomationImportService.import("oversized.flo", bytes)
+        assertTrue(result is AutomationImportResult.Unsupported)
+        assertEquals("Import is limited to 5 MB per file.", (result as AutomationImportResult.Unsupported).message)
+    }
+
     @Test fun extensionOnlyClaimWithInvalidSignatureIsRejected() {
         val result = AutomationImportService.import("not-really-a-flow.flo", byteArrayOf(1, 2, 3, 4))
         assertTrue(result is AutomationImportResult.Unsupported)
     }
 
-
     @Test fun v114EnvelopeWithUnvalidatedPayloadRemainsRecognizedAndBytePreserved() {
-        // A valid outer header is not proof that the nested block payload is understood.
         val bytes = byteArrayOf(0x4C, 0x41, 0x46, 0x6C, 0, 114, 10, 1)
         val result = AutomationImportService.import("unverified-v114.flo", bytes)
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)

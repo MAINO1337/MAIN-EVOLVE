@@ -174,6 +174,8 @@ fun AutomationStudio(
         }
         if (nodes.isEmpty()) Text("No blocks yet. Add a trigger to begin.", color = Color(0xFF91A3AE))
         nodes.forEachIndexed { index, node ->
+            val isOpaqueArchive = node.type == AutomationBlockType.OPAQUE_IMPORTED &&
+                !node.config["rawBase64"].isNullOrBlank()
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -181,43 +183,45 @@ fun AutomationStudio(
                         Text(node.type.name, color = Color(0xFF91A3AE), fontSize = 9.sp)
                     }
                     Text(node.title, color = Color(0xFFD7E2E8))
-                    val parameterKey = when (node.type) {
-                        AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
-                        AutomationBlockType.CHECK_WIFI_SSID -> "ssid"
-                        AutomationBlockType.BATTERY_CHANGED, AutomationBlockType.CHECK_BATTERY -> "thresholdPercent"
-                        AutomationBlockType.TIME_OF_DAY, AutomationBlockType.CHECK_TIME_RANGE -> "time"
-                        AutomationBlockType.APP_FOREGROUND, AutomationBlockType.OPEN_APP,
-                        AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
-                        AutomationBlockType.WAIT, AutomationBlockType.DELAY_UNTIL -> "durationMs"
-                        AutomationBlockType.SET_VARIABLE -> "value"
-                        AutomationBlockType.SHOW_NOTIFICATION, AutomationBlockType.LOG_EVENT -> "message"
-                        AutomationBlockType.HTTP_REQUEST -> "url"
-                        AutomationBlockType.SHELL_COMMAND -> "command"
-                        AutomationBlockType.LOOP -> "maxIterations"
-                        AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
-                        else -> "filter"
-                    }
-                    if (node.type == AutomationBlockType.SET_VARIABLE) {
+                    if (!isOpaqueArchive) {
+                        val parameterKey = when (node.type) {
+                            AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
+                            AutomationBlockType.CHECK_WIFI_SSID -> "ssid"
+                            AutomationBlockType.BATTERY_CHANGED, AutomationBlockType.CHECK_BATTERY -> "thresholdPercent"
+                            AutomationBlockType.TIME_OF_DAY, AutomationBlockType.CHECK_TIME_RANGE -> "time"
+                            AutomationBlockType.APP_FOREGROUND, AutomationBlockType.OPEN_APP,
+                            AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
+                            AutomationBlockType.WAIT, AutomationBlockType.DELAY_UNTIL -> "durationMs"
+                            AutomationBlockType.SET_VARIABLE -> "value"
+                            AutomationBlockType.SHOW_NOTIFICATION, AutomationBlockType.LOG_EVENT -> "message"
+                            AutomationBlockType.HTTP_REQUEST -> "url"
+                            AutomationBlockType.SHELL_COMMAND -> "command"
+                            AutomationBlockType.LOOP -> "maxIterations"
+                            AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
+                            else -> "filter"
+                        }
+                        if (node.type == AutomationBlockType.SET_VARIABLE) {
+                            OutlinedTextField(
+                                value = node.config["name"] ?: "",
+                                onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("name" to value)) else it } },
+                                label = { Text("variable name") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
                         OutlinedTextField(
-                            value = node.config["name"] ?: "",
-                            onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("name" to value)) else it } },
-                            label = { Text("variable name") },
+                            value = node.config[parameterKey] ?: "",
+                            onValueChange = { value ->
+                                nodes = nodes.map { current ->
+                                    if (current.id == node.id) current.copy(config = current.config + (parameterKey to value))
+                                    else current
+                                }
+                            },
+                            label = { Text(parameterKey) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
                     }
-                    OutlinedTextField(
-                        value = node.config[parameterKey] ?: "",
-                        onValueChange = { value ->
-                            nodes = nodes.map { current ->
-                                if (current.id == node.id) current.copy(config = current.config + (parameterKey to value))
-                                else current
-                            }
-                        },
-                        label = { Text(parameterKey) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
                     val ports = when (node.type) {
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION,
                         AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
@@ -300,11 +304,16 @@ fun AutomationStudio(
                         Text("Graph decoder: not yet available. Original .flo bytes remain preserved.",
                             color = Color(0xFFE6C27A), fontSize = 9.sp)
                     }
-                    OutlinedButton(onClick = {
-                        nodes = nodes.filterNot { it.id == node.id }
-                        edges = edges.filterNot { it.fromNodeId == node.id || it.toNodeId == node.id }
-                        simulationResult = null
-                    }) { Text("REMOVE BLOCK") }
+                    if (!isOpaqueArchive) {
+                        OutlinedButton(onClick = {
+                            nodes = nodes.filterNot { it.id == node.id }
+                            edges = edges.filterNot { it.fromNodeId == node.id || it.toNodeId == node.id }
+                            simulationResult = null
+                        }) { Text("REMOVE BLOCK") }
+                    } else {
+                        Text("ARCHIVE RECORD LOCKED — create a new flow to edit or experiment without changing the preserved source.",
+                            color = Color(0xFF8DE6C5), fontSize = 9.sp)
+                    }
                 }
             }
         }

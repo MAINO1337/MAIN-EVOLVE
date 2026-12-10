@@ -34,6 +34,8 @@ object AutomationImportService {
                         AutomateFloGraphDecoder.decode(bytes, filename.substringBeforeLast('.', filename))
                     }.getOrNull()
                 } else null
+                val hasNonFloExtension = filename.substringAfterLast('.', missingDelimiterValue = "")
+                    .isNotEmpty() && !extensionClaimsFlo
                 AutomationImportResult.AutomateFloRecognized(
                     inspection = inspection.copy(graphDecoded = decoded != null),
                     originalBase64 = Base64.getEncoder().encodeToString(bytes),
@@ -44,7 +46,9 @@ object AutomationImportService {
                         signatureMatches -> "BINARY_SIGNATURE"
                         else -> "FILENAME_EXTENSION"
                     },
-                    filenameExtensionMismatch = signatureMatches && !extensionClaimsFlo
+                    // A missing extension is not a misleading extension. Only flag an
+                    // actual, non-empty suffix that conflicts with the Automate signature.
+                    filenameExtensionMismatch = signatureMatches && hasNonFloExtension
                 )
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")
