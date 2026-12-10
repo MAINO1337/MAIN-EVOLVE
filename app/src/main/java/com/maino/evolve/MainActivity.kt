@@ -90,7 +90,8 @@ class MainActivity : ComponentActivity() {
                                         config = mapOf(
                                             "rawBase64" to result.originalBase64,
                                             "blockCount" to result.header.topLevelObjectCount.toString(),
-                                            "automateVersion" to result.header.version.toString(),\n                                            "compatibilityLevel" to result.inspection.versionProfile.compatibilityLevel.name,\n                                            "versionProfile" to result.inspection.versionProfile.envelopeDescription,
+                                            "automateVersion" to result.header.version.toString(),
+                                            "compatibilityLevel" to result.inspection.versionProfile.compatibilityLevel.name,\n                                            "versionProfile" to result.inspection.versionProfile.envelopeDescription,
                                             "nextStatementId" to result.header.nextStatementId.toString(),
                                             "inspectionSummary" to result.inspection.summary,
                                             "sha256" to result.inspection.sha256,
