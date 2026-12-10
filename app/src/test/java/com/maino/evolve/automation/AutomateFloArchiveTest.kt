@@ -91,6 +91,20 @@ class AutomateFloArchiveTest {
         assertArrayEquals(original, AutomateFloArchive.restoreOriginalBytes(reloaded))
     }
 
+    @Test fun compatibilityDiagnosticsDoNotBreakOriginalArchiveRoundTrip() {
+        val original = sampleFlo()
+        val imported = importedFlow(original)
+        val node = imported.nodes.single()
+        val diagnosed = imported.copy(nodes = listOf(node.copy(config = node.config + mapOf(
+            "compatibilityLevel" to "SAMPLE_CONFIRMED_ENVELOPE_ONLY",
+            "graphDecodeStatus" to "NOT DECODED — ORIGINAL BYTES PRESERVED",
+            "graphCompatibilitySummary" to "Envelope confirmed; graph not decoded."
+        ))))
+        val reloaded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(diagnosed))
+        assertEquals(diagnosed, reloaded)
+        assertArrayEquals(original, AutomateFloArchive.restoreOriginalBytes(reloaded))
+    }
+
     @Test fun decodedGraphCanRetainAndExportItsOriginalArchive() {
         val original = sampleFlo()
         val imported = importedFlow(original)

@@ -5,13 +5,14 @@ import java.nio.ByteOrder
 import java.util.IdentityHashMap
 
 /**
- * Conservative Automate 1.53.2 / .flo v114 graph decoder.
+ * Experimental, isolated decoder prototype for exploring a subset of v114 objects.
  *
- * Only block serializers whose field order has been independently documented
- * are enabled. Unknown type IDs fail closed; callers can still preserve the
- * original binary archive without losing data.
+ * This implementation is NOT enabled by the production import registry. Its
+ * synthetic unit fixtures do not establish compatibility with authentic
+ * Automate-generated files. Do not call it from production import paths until
+ * every supported serializer is verified against real fixtures.
  */
-object AutomateFloGraphDecoder {
+internal object AutomateFloGraphDecoder {
     private const val VERSION = 114
     private const val MAX_OBJECTS = 10_000
     private const val MAX_GRAPH_DEPTH = 512

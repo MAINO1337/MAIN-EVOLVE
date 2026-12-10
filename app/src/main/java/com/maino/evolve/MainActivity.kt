@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
                                 "automateVersion" to result.header.version.toString(),
                                 "compatibilityLevel" to result.inspection.versionProfile.compatibilityLevel.name,
                                 "graphDecodeStatus" to if (result.inspection.graphDecoded) "DECODED" else "NOT DECODED — ORIGINAL BYTES PRESERVED",
+                                "graphCompatibilitySummary" to result.inspection.graphCompatibilitySummary,
                                 "versionProfile" to result.inspection.versionProfile.envelopeDescription,
                                 "nextStatementId" to result.header.nextStatementId.toString(),
                                 "inspectionSummary" to result.inspection.summary,
@@ -115,11 +116,7 @@ class MainActivity : ComponentActivity() {
                                 sourceVersion = result.header.version.toString()
                             )
                             workflowRepository.saveFlow(flow)
-                            val status = if (result.decodedFlow != null) {
-                                "Automate v${result.header.version} imported: verified block subset decoded; original .flo archived."
-                            } else {
-                                "Automate .flo preserved as opaque: no complete verified schema for this file."
-                            }
+                            val status = result.message
                             Toast.makeText(this@MainActivity, status, Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.Unsupported -> {

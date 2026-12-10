@@ -19,6 +19,20 @@ data class AutomateFloInspection(
 ) {
     val summary: String
         get() = "Automate .flo v${header.version} • ${header.topLevelObjectCount} top-level objects • ${byteSize} bytes • ${printableTextFragmentCount} readable text fragments"
+
+    val graphCompatibilitySummary: String
+        get() = if (graphDecoded) {
+            "Graph decoded using an enabled version profile; original bytes remain available."
+        } else when (versionProfile.compatibilityLevel) {
+            AutomateFloCompatibilityLevel.VERIFIED_ENVELOPE_ONLY ->
+                "Envelope recognised; block schemas are not verified. Graph not decoded; original bytes preserved."
+            AutomateFloCompatibilityLevel.SAMPLE_CONFIRMED_ENVELOPE_ONLY ->
+                "Envelope matched the supplied sample; block schemas are not verified. Graph not decoded; original bytes preserved."
+            AutomateFloCompatibilityLevel.VERIFIED_PARTIAL_BLOCK_SCHEMAS ->
+                "Verified partial block schemas available; unsupported objects remain opaque."
+            AutomateFloCompatibilityLevel.UNKNOWN_VERSION ->
+                "Unknown format version; graph decoding disabled. Original bytes preserved."
+        }
 }
 
 object AutomateFloInspector {

@@ -270,6 +270,9 @@ fun AutomationStudio(
                         node.config["graphDecodeStatus"]?.let { graphStatus ->
                             Text("GRAPH STATUS: " + graphStatus, color = Color(0xFFE6C27A), fontSize = 9.sp)
                         }
+                        node.config["graphCompatibilitySummary"]?.let { compatibility ->
+                            Text(compatibility, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        }
                         node.config["versionProfile"]?.let { profile ->
                             Text(profile, color = Color(0xFF91A3AE), fontSize = 9.sp)
                         }

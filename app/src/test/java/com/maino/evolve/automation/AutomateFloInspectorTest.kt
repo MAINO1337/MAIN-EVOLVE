@@ -8,10 +8,10 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
 class AutomateFloInspectorTest {
-    private fun minimalFlo(): ByteArray = ByteArrayOutputStream().also { buffer ->
+    private fun minimalFlo(version: Int = 115): ByteArray = ByteArrayOutputStream().also { buffer ->
         DataOutputStream(buffer).use { out ->
             out.writeInt(0x4C41466C)
-            out.writeShort(115)
+            out.writeShort(version)
             out.writeByte(10) // zig-zag encoded next statement id = 5
             out.writeByte(1)  // one top-level object
             out.writeBytes("Flow title")
@@ -30,6 +30,19 @@ class AutomateFloInspectorTest {
         assertTrue(result.sha256.matches(Regex("[0-9a-f]{64}")))
         assertTrue(result.printableTextFragmentCount >= 1)
         assertFalse(result.graphDecoded)
+        assertTrue(result.graphCompatibilitySummary.contains("block schemas are not verified"))
+    }
+
+    @Test fun v114ReportDoesNotClaimBlockSchemaCompatibility() {
+        val result = AutomateFloInspector.inspect(minimalFlo(114))
+        assertTrue(result.graphCompatibilitySummary.contains("Graph not decoded"))
+        assertTrue(result.graphCompatibilitySummary.contains("original bytes preserved"))
+    }
+
+    @Test fun unknownVersionReportExplainsSafeFallback() {
+        val result = AutomateFloInspector.inspect(minimalFlo(116))
+        assertTrue(result.graphCompatibilitySummary.contains("Unknown format version"))
+        assertTrue(result.graphCompatibilitySummary.contains("decoding disabled"))
     }
 
     @Test fun rejectsOversizedFilesBeforeScanning() {
