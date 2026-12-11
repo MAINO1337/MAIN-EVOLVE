@@ -111,10 +111,11 @@ fun EvolveDashboard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("DEVICE OBSERVATION", color = Color(0xFF39D5C8), fontSize = 12.sp)
-                Text(if (observationEnabled) "Background observation active — persistent notification" else "Observation paused", color = Color(0xFF91A3AE), fontSize = 11.sp)
+                Text(if (observationEnabled) "Background observation active — persistent notification" else "Observation paused (off by default)", color = Color(0xFF91A3AE), fontSize = 11.sp)
             }
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
+        Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))

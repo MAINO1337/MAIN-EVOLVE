@@ -1,6 +1,8 @@
 package com.maino.evolve
 
 import android.os.Bundle
+import android.Manifest
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import java.io.ByteArrayOutputStream
@@ -41,18 +43,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    private var observationEnabled by mutableStateOf(true)
+    private var observationEnabled by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
     private var rishReady by mutableStateOf(false)
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (observationEnabled) {
+            if (!granted) Toast.makeText(this, "Notifications are disabled. Observation can still be stopped from the app switch.", Toast.LENGTH_LONG).show()
+            startObservationService()
+        }
+    }
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", true)
+        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -239,15 +247,27 @@ class MainActivity : ComponentActivity() {
         rishReady = RishBridge.isReady(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
             .getBoolean("observation_enabled", true)
-        if (observationEnabled) startObservationService()
+        if (observationEnabled) requestNotificationPermissionAndStart()
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
         observationEnabled = enabled
         getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
             .putBoolean("observation_enabled", enabled).apply()
-        if (enabled) startObservationService()
+        if (enabled) requestNotificationPermissionAndStart()
         else stopService(Intent(this, DeviceObservationService::class.java))
+    }
+
+    private fun requestNotificationPermissionAndStart() {
+        val preferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
+        val permissionMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (permissionMissing && !preferences.getBoolean("notification_permission_prompted", false)) {
+            preferences.edit().putBoolean("notification_permission_prompted", true).apply()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            startObservationService()
+        }
     }
 
     private fun startObservationService() {
