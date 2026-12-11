@@ -6,6 +6,8 @@ import org.json.JSONObject
 object AutomationFlowCodec {
     const val FORMAT = "MAINO_FLOW"
     const val VERSION = 1
+    const val MAX_BLOCKS = 250
+    const val MAX_CONNECTIONS = 750
 
     fun encode(flow: AutomationFlow): String {
         val root = JSONObject()
@@ -92,10 +94,6 @@ object AutomationFlowCodec {
         )
     }
 
-    companion object {
-        const val MAX_BLOCKS = 250
-        const val MAX_CONNECTIONS = 750
-    }
 
     fun fromLegacySteps(raw: String): AutomationFlow {
         val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
