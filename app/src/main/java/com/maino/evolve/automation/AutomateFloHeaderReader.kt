@@ -18,6 +18,7 @@ object AutomateFloHeaderReader {
         val nextId = decodeZigZag(readUnsignedVarInt(input))
         val count = readUnsignedVarInt(input)
         require(count in 1L..MAX_OBJECTS.toLong()) { "Automate flow declares an invalid block count." }
+        require(input.available() > 0) { "Automate .flo header has no serialized block payload." }
         return AutomateFloHeader(version, nextId, count.toInt())
     }
 
@@ -26,6 +27,9 @@ object AutomateFloHeaderReader {
         var shift = 0
         while (shift < 64) {
             val byte = input.readUnsignedByte()
+            if (shift == 63 && byte != 0x01) {
+                throw IllegalArgumentException("Automate .flo variable-length integer exceeds 64 bits.")
+            }
             result = result or ((byte and 0x7F).toLong() shl shift)
             if ((byte and 0x80) == 0) return result
             shift += 7
