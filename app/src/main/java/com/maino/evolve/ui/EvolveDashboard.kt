@@ -344,7 +344,7 @@ fun EvolveDashboard(
                     }
                     val trigger = flow?.nodes?.firstOrNull { it.type.family == "TRIGGER" }
                     val triggerKey = trigger?.let {
-                        it.config["event"] ?: it.config["filter"] ?: it.type.name
+                        it.config["event"] ?: it.config["eventType"] ?: it.config["event_type"] ?: it.config["filter"] ?: it.type.name
                     } ?: "UNRESOLVED"
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
