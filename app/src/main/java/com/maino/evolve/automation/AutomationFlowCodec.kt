@@ -50,6 +50,7 @@ object AutomationFlowCodec {
         require(root.optString("format") == FORMAT) { "Unsupported native flow format." }
         require(root.optInt("version", -1) in 1..VERSION) { "Unsupported MAINO flow version." }
         val nodesJson = root.optJSONArray("nodes") ?: JSONArray()
+        require(nodesJson.length() in 1..MAX_BLOCKS) { "A flow must contain 1–250 blocks." }
         val nodes = (0 until nodesJson.length()).map { index ->
             val item = nodesJson.getJSONObject(index)
             val rawType = item.optString("type", "UNKNOWN")
@@ -68,13 +69,16 @@ object AutomationFlowCodec {
             )
         }
         val edgesJson = root.optJSONArray("connections") ?: JSONArray()
+        require(edgesJson.length() <= MAX_CONNECTIONS) { "A flow cannot contain more than 750 connections." }
         val edges = (0 until edgesJson.length()).map { index ->
             val item = edgesJson.getJSONObject(index)
             AutomationConnection(item.getString("from"), item.optString("port", "NEXT"), item.getString("to"))
         }
         val variablesJson = root.optJSONObject("variables") ?: JSONObject()
+        require(variablesJson.length() <= MAX_BLOCKS) { "A flow cannot contain more than 250 variables." }
         val variables = variablesJson.keys().asSequence().associateWith { variablesJson.optString(it) }
         val constraintsJson = root.optJSONArray("constraints") ?: JSONArray()
+        require(constraintsJson.length() <= MAX_BLOCKS) { "A flow cannot contain more than 250 constraints." }
         val constraints = (0 until constraintsJson.length()).map { constraintsJson.getString(it) }
         return AutomationFlow(
             id = root.optString("id"),
@@ -86,6 +90,11 @@ object AutomationFlowCodec {
             sourceFormat = root.optString("sourceFormat", FORMAT),
             sourceVersion = root.optString("sourceVersion", VERSION.toString())
         )
+    }
+
+    companion object {
+        const val MAX_BLOCKS = 250
+        const val MAX_CONNECTIONS = 750
     }
 
     fun fromLegacySteps(raw: String): AutomationFlow {
