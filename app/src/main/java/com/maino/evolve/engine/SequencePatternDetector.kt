@@ -28,7 +28,7 @@ class SequencePatternDetector {
         require(minimumOccurrences >= 2) { "minimumOccurrences must be at least 2" }
         require(maximumGapMillis > 0L) { "maximumGapMillis must be positive" }
 
-        val ordered = events.sortedBy { it.timestamp }
+        // Reject malformed records before sorting so negative/future-corrupt timestamps\n        // cannot create overflowed gaps or meaningless event signatures.\n        val ordered = events\n            .filter { it.timestamp > 0L && it.type.isNotBlank() }\n            .sortedWith(compareBy<DeviceEvent> { it.timestamp }.thenBy { it.id })
         val transitions = ordered.zipWithNext().filter { (first, second) ->
             val gap = second.timestamp - first.timestamp
             gap >= 0L && gap <= maximumGapMillis
