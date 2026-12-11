@@ -74,7 +74,7 @@ fun EvolveDashboard(
     }
     val learningReport by produceState(
         initialValue = AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList()),
-        learningEvents
+        key1 = learningEvents
     ) {
         value = withContext(Dispatchers.Default) { AutomateThisLearningEngine().analyse(learningEvents) }
     }
