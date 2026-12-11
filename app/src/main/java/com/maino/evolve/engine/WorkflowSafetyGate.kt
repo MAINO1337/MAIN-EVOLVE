@@ -6,6 +6,8 @@ data class WorkflowSafetyResult(
     val allowedInSandbox: Boolean,
     val requiresUserApproval: Boolean,
     val executableInCurrentBuild: Boolean,
+    /** True only when a real, enforced approval workflow exists in this build. */
+    val approvalPathAvailable: Boolean = false,
     val risk: WorkflowRisk,
     val reason: String
 )
