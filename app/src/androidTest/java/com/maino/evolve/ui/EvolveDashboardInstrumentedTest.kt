@@ -26,6 +26,10 @@ class EvolveDashboardInstrumentedTest {
                     onEvolve = {},
                     observationEnabled = true,
                     onObservationToggle = {},
+                    appActivityObservationEnabled = false,
+                    usageAccessGranted = false,
+                    onAppActivityObservationToggle = {},
+                    onRequestUsageAccess = {},
                     onCreateWorkflow = {},
                     onSaveOpportunity = { _, _ -> },
                     onSaveAutomationFlow = {},
@@ -52,6 +56,6 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
         composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
-        composeRule.onNodeWithText("No device events recorded yet. Keep the app open to observe network and system signals.").assertExists()
+        composeRule.onNodeWithText("No device events recorded yet. Enable observation to collect local network and system signals.").assertExists()
     }
 }

@@ -12,7 +12,7 @@ data class AutomationOpportunity(
 class OpportunityEngine {
     private val supportedTriggers = setOf(
         "NETWORK_AVAILABLE", "NETWORK_LOST", "POWER_CONNECTED", "POWER_DISCONNECTED",
-        "SCREEN_ON", "SCREEN_OFF", "BATTERY_STATE"
+        "SCREEN_ON", "SCREEN_OFF", "BATTERY_STATE", "APP_FOREGROUND"
     )
 
     fun suggest(patterns: List<PatternSequence>): List<AutomationOpportunity> =

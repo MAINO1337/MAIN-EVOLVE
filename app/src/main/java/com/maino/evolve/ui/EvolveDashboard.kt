@@ -45,6 +45,10 @@ fun EvolveDashboard(
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
+    appActivityObservationEnabled: Boolean,
+    usageAccessGranted: Boolean,
+    onAppActivityObservationToggle: (Boolean) -> Unit,
+    onRequestUsageAccess: () -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
@@ -116,6 +120,27 @@ fun EvolveDashboard(
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
         Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("OPTIONAL APP ACTIVITY CONTEXT", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text(if (usageAccessGranted) "Usage Access: granted" else "Usage Access: not granted",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text("Records app package names when apps enter the foreground. It does not read screen text, activity names, notifications, keystrokes or messages. Data stays on this device and is used only while device observation is active.",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (appActivityObservationEnabled) "App context enabled" else "App context disabled",
+                        color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                    Switch(
+                        checked = appActivityObservationEnabled,
+                        onCheckedChange = onAppActivityObservationToggle,
+                        enabled = usageAccessGranted
+                    )
+                }
+                Button(onClick = onRequestUsageAccess, enabled = !usageAccessGranted) {
+                    Text(if (usageAccessGranted) "USAGE ACCESS GRANTED" else "GRANT USAGE ACCESS")
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))

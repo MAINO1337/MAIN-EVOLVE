@@ -8,6 +8,7 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +35,7 @@ import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
+import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -44,6 +46,8 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var appActivityObservationEnabled by mutableStateOf(false)
+    private var usageAccessGranted by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -60,7 +64,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
+        val settingsPreferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
+        observationEnabled = settingsPreferences.getBoolean("observation_enabled", false)
+        appActivityObservationEnabled = settingsPreferences.getBoolean("app_activity_observation_enabled", false)
+        usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -179,6 +186,10 @@ class MainActivity : ComponentActivity() {
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                    appActivityObservationEnabled = appActivityObservationEnabled,
+                    usageAccessGranted = usageAccessGranted,
+                    onAppActivityObservationToggle = { enabled -> updateAppActivityObservation(enabled) },
+                    onRequestUsageAccess = { requestUsageAccess() },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -245,8 +256,10 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
-        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
-            .getBoolean("observation_enabled", false)
+        val preferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
+        observationEnabled = preferences.getBoolean("observation_enabled", false)
+        appActivityObservationEnabled = preferences.getBoolean("app_activity_observation_enabled", false)
+        usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         if (observationEnabled) requestNotificationPermissionAndStart()
     }
 
@@ -256,6 +269,23 @@ class MainActivity : ComponentActivity() {
             .putBoolean("observation_enabled", enabled).apply()
         if (enabled) requestNotificationPermissionAndStart()
         else stopService(Intent(this, DeviceObservationService::class.java))
+    }
+
+    private fun updateAppActivityObservation(enabled: Boolean) {
+        if (enabled && !usageAccessGranted) {
+            Toast.makeText(this, "Grant Usage Access in Android Settings first.", Toast.LENGTH_LONG).show()
+            requestUsageAccess()
+            return
+        }
+        appActivityObservationEnabled = enabled
+        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
+            .putBoolean("app_activity_observation_enabled", enabled).apply()
+        if (observationEnabled) startObservationService()
+    }
+
+    private fun requestUsageAccess() {
+        runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            .onFailure { Toast.makeText(this, "Unable to open Usage Access settings: " + it.message, Toast.LENGTH_LONG).show() }
     }
 
     private fun requestNotificationPermissionAndStart() {
