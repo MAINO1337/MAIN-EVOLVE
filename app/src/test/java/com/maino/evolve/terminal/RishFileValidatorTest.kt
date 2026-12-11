@@ -24,3 +24,9 @@ class RishFileValidatorTest {
         assertFalse(RishFileValidator.isValidDex(byteArrayOf(0x64, 0x65, 0x78)))
     }
 }
+
+    @Test fun rejectsScriptsWithNullBytesAndOversizedPayloads() {
+        val withNull = "#!/system/bin/sh\\n# rish_shizuku.dex\\n\\u0000".toByteArray()
+        assertFalse(RishFileValidator.isValidScript(withNull))
+        assertFalse(RishFileValidator.isValidScript(ByteArray(8 * 1024 * 1024 + 1)))
+    }
