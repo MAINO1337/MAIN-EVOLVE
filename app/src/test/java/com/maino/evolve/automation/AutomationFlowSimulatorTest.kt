@@ -60,6 +60,23 @@ class AutomationFlowSimulatorTest {
         assertNotNull(result.blockedReason)
     }
 
+    @Test fun blocksGenericActionWithoutKnownSimulationSemantics() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val action = AutomationNode(type = AutomationBlockType.ACTION, title = "Unclassified action")
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Unknown action",
+            nodes = listOf(trigger, action, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", action.id),
+                AutomationConnection(action.id, "NEXT", end.id)
+            )
+        )
+        val result = simulator.run(flow, "MANUAL")
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("no explicitly supported simulator implementation"))
+    }
+
     @Test fun rejectsTriggerMismatch() {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)
