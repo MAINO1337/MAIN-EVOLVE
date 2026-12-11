@@ -50,6 +50,14 @@ class AutomationFlowValidator {
             if (limit !in 1..100) issues += FlowValidationIssue(
                 "UNBOUNDED_LOOP", "Loops must declare a maximum of 1–100 iterations.", node.id
             )
+            val ports = flow.connections.filter { it.fromNodeId == node.id }.map { it.fromPort }.toSet()
+            if (!ports.containsAll(setOf("NEXT", "ERROR"))) {
+                issues += FlowValidationIssue(
+                    "LOOP_OUTPUT_MISSING",
+                    "Loop blocks require both NEXT (repeat body) and ERROR (exit) connections.",
+                    node.id
+                )
+            }
         }
 
         flow.nodes.forEach { node ->
