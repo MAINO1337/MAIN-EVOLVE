@@ -146,4 +146,40 @@ class AutomationFlowValidatorTest {
         )
         assertTrue(validator.validate(flow).issues.any { it.code == "CONDITION_EXPRESSION_REQUIRED" })
     }
+
+    @Test fun rejectsLoopWithoutBothRepeatAndExitPaths() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
+        val loop = AutomationNode(id = "loop", type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "5"))
+        val body = AutomationNode(id = "body", type = AutomationBlockType.LOG_EVENT)
+        val flow = AutomationFlow(
+            name = "Loop without exit",
+            nodes = listOf(trigger, loop, body),
+            connections = listOf(
+                AutomationConnection("t", "NEXT", "loop"),
+                AutomationConnection("loop", "NEXT", "body"),
+                AutomationConnection("body", "NEXT", "loop")
+            )
+        )
+        val issue = validator.validate(flow).issues.firstOrNull { it.code == "LOOP_OUTPUT_MISSING" }
+        assertEquals("loop", issue?.nodeId)
+    }
+
+    @Test fun acceptsLoopWithExplicitBoundedExitPath() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
+        val loop = AutomationNode(id = "loop", type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "5"))
+        val body = AutomationNode(id = "body", type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(id = "end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Loop with exit",
+            nodes = listOf(trigger, loop, body, end),
+            connections = listOf(
+                AutomationConnection("t", "NEXT", "loop"),
+                AutomationConnection("loop", "NEXT", "body"),
+                AutomationConnection("body", "NEXT", "loop"),
+                AutomationConnection("loop", "ERROR", "end")
+            )
+        )
+        assertTrue(validator.validate(flow).valid)
+    }
+
 }
