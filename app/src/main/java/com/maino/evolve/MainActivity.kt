@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
+            val learningEvents by eventRepository.observeLearningEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity() {
             )) {
                 EvolveDashboard(
                     events = events,
+                    learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
                     workflows = workflows,
                     genomes = genomes,
