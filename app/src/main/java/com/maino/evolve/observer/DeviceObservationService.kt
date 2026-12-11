@@ -100,7 +100,7 @@ class DeviceObservationService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("MAINO EVOLVE observation active")
-            .setContentText("Local network, power and display signals only. Tap Stop to pause.")
+            .setContentText("Device signals and optional app-package context. Tap Stop to pause.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
                 "MAINO EVOLVE records local device signals. If the optional Usage Access feature is enabled, it also records app package names on foreground resume. It does not capture screen content, activity names, keystrokes, notifications or messages."
             ))
