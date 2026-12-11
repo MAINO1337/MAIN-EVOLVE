@@ -41,6 +41,25 @@ class RecurringTaskPatternAnalyzerTest {
         )).isEmpty())
     }
 
+    @Test fun acceptsSmallTimingJitterButRejectsHighVariance() {
+        val day = 86_400_000L
+        val stable = analyzer.analyse(listOf(
+            session(1_000_000L),
+            session(1_000_000L + day),
+            session(1_000_000L + 2 * day + day / 10)
+        ))
+        assertEquals(1, stable.size)
+        assertTrue(stable.single().intervalDeviationRatio <=
+            RecurringTaskPatternAnalyzer.MAX_INTERVAL_DEVIATION_RATIO)
+
+        val unstable = analyzer.analyse(listOf(
+            session(1_000_000L),
+            session(1_000_000L + day),
+            session(1_000_000L + 20 * day)
+        ))
+        assertTrue(unstable.isEmpty())
+    }
+
     @Test fun rejectsLatestStaleGapAndInvalidBounds() {
         val day = 86_400_000L
         assertTrue(analyzer.analyse(listOf(
