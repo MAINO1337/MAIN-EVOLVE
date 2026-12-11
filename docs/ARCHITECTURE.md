@@ -3,7 +3,7 @@
 ## Current components
 - Compose dashboard and Automation Studio.
 - Room-backed observation, workflow, and genome repositories.
-- App-active network, battery, power, and display observers.
+- User-controlled foreground service for local network, battery, power, and display observation.
 - Offline pattern detection, opportunity generation, and genome evolution.
 - Typed AutomationFlow graph with block IDs, connectors, variables, constraints, and source-format metadata.
 - JSON codec and legacy line-list migration.
@@ -29,7 +29,7 @@ The app declares the Shizuku provider and checks binder availability and permiss
 - Interactive Rish setup/import and Shizuku UserService integration.
 - Full drag/drop canvas, branch editor, loop builder, and runtime scheduling.
 - Real action adapters with explicit per-action consent, Android permission checks, audit logs, cancellation, and rollback where possible.
-- Persistent background observation using compliant foreground-service UX.
+- HONOR GFY-LX2 validation of the user-enabled special-use foreground observation service, notification controls, Doze behavior, and OEM battery restrictions. The special-use subtype requires Play Console review if distributed through Google Play.
 - Full device compatibility testing on HONOR GFY-LX2 / Android 14, battery and lifecycle tests, accessibility and performance profiling.
 - Expand unit, instrumentation, import round-trip, and real-device tests.
 - Release signing, packaging, and APK generation only after feature freeze and passing verification.
@@ -46,7 +46,7 @@ The first learning pipeline now combines two separate evidence streams:
 The pipeline returns a report containing analysed-event count, recurring sequences, recurrence estimates, and safe draft opportunities. Confidence is a conservative heuristic, not a calibrated probability. The predicted next timestamp is informational only: no alarm, schedule, background action, or device change is created. Draft opportunities remain non-executing and require later review.
 
 ## Automate This: task-session reconstruction
-The learning report also groups supported local signals into short temporal sessions. Events are ordered by timestamp and a new session begins only when the idle gap exceeds 15 minutes by default. Sessions retain their event types and a deterministic context fingerprint built only from an explicit allow-list (source, Wi-Fi, validated-network state, charging state, and coarse battery band). Unknown attributes are ignored. This grouping is a temporal heuristic, not proof of user intent; it does not infer a task's purpose or trigger an automation. The current observers still run only while the app process is active in the foreground lifecycle, so this is not continuous background observation.
+The learning report also groups supported local signals into short temporal sessions. Events are ordered by timestamp and a new session begins only when the idle gap exceeds 15 minutes by default. Sessions retain their event types and a deterministic context fingerprint built only from an explicit allow-list (source, Wi-Fi, validated-network state, charging state, and coarse battery band). Unknown attributes are ignored. This grouping is a temporal heuristic, not proof of user intent; it does not infer a task's purpose or trigger an automation. The observers now run inside a user-enabled Android foreground service with a persistent notification and a Stop action. This keeps the process eligible for ongoing observation but does not guarantee survival against force-stop, OEM task killing, or device-specific battery controls. The service uses Android 14 specialUse because no standard foreground-service category accurately describes local device-state observation; Google Play distribution requires review of the declared subtype.
 The dashboard now analyses a bounded window of up to 5,000 persisted events, separately from the 100-event recent-activity display. Analysis runs on a background dispatcher rather than the Compose UI thread. Session counts, coarse context fingerprints, and recurrence estimates are informational outputs; they do not establish intent or activate workflows.
 
 ## Automate This: evidence-based activity inference

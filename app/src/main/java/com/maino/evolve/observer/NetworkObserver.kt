@@ -11,7 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Observes the default network only while the app process is active in v0.1. */
+/** Observes the default network while the user-enabled observation service is running. */
 class NetworkObserver(context: Context, private val repository: EventRepository) {
  private val manager = context.getSystemService(ConnectivityManager::class.java)
  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

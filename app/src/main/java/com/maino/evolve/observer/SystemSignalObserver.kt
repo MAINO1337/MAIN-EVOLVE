@@ -12,7 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Collects basic power/display signals only while the app is active. */
+/** Collects basic power/display signals while the user-enabled observation service is running. */
 class SystemSignalObserver(context: Context, private val repository: EventRepository) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

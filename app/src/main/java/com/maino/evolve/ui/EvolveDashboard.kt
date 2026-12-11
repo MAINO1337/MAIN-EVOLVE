@@ -101,7 +101,8 @@ fun EvolveDashboard(
                 Text("EVOLUTION TERMINAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Network + power/display observers: app-active", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> User-controlled background observation service", color = Color(0xFF8DE6C5), fontSize = 12.sp)
+                Text("> Local signals only; no screen content or messages", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Sequence learning: local event history", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Workflow storage: local Room database", color = Color(0xFF8DE6C5), fontSize = 12.sp)
                 Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
@@ -110,7 +111,7 @@ fun EvolveDashboard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("DEVICE OBSERVATION", color = Color(0xFF39D5C8), fontSize = 12.sp)
-                Text(if (observationEnabled) "Collecting while app is active" else "Observation paused", color = Color(0xFF91A3AE), fontSize = 11.sp)
+                Text(if (observationEnabled) "Background observation active — persistent notification" else "Observation paused", color = Color(0xFF91A3AE), fontSize = 11.sp)
             }
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
