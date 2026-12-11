@@ -8,7 +8,7 @@ This audit is a release gate, not a claim that the application is already releas
 |---|---|---|
 | Native flow codec | Encode/decode round trip; unknown node preservation; malformed input rejection | JVM regression tests added |
 | Legacy workflow migration | Known and unknown step preservation; connector integrity | JVM regression test added |
-| Graph validator | Duplicate IDs, dangling edges, invalid ports, fan-out, missing trigger, bounded loops, branch completeness, unsafe shell commands | Existing validator; targeted tests expanded |
+| Graph validator | Duplicate IDs, dangling edges, invalid ports, fan-out, exactly one trigger, reachable nodes, bounded loops with both exits, branch completeness, unsafe shell commands | Hardened validator; regression tests added |
 | Virtual simulator | Trigger mismatch, branch behavior, step budget, loop bound, virtual state isolation, external side-effect blocking | JVM regression tests added; further edge-case coverage required |
 | Import service | File-size limit, malformed files, unsupported formats, native JSON and Macro interchange | JVM regression tests added; real Automate fixtures still required |
 | Macro interchange | Trigger/action/constraint mapping and export/import behavior | JVM regression test added; proprietary backup compatibility not implemented |
@@ -23,7 +23,7 @@ This audit is a release gate, not a claim that the application is already releas
 
 ## Required release gates
 
-1. Unit tests pass on the exact release commit.
+1. Unit tests pass on the exact release commit; the current verification run was cancelled before producing a result, so test status remains unverified.
 2. Android emulator instrumentation tests pass.
 3. Android lint reports no unresolved release-blocking findings.
 4. Room migration tests cover every supported schema version.
@@ -31,7 +31,7 @@ This audit is a release gate, not a claim that the application is already releas
 6. Simulator tests prove that external side effects cannot execute.
 7. Shizuku/Rish tests prove permission checks, bounded I/O, cancellation, and safe failure behavior.
 8. HONOR GFY-LX2 / Android 14 testing verifies lifecycle, background restrictions, permissions, battery use, and UI behavior.
-9. No APK is packaged until feature freeze and all mandatory gates pass.
+9. CI now includes a debug APK build and artifact/report publication after tests, emulator tests and lint succeed.\n10. No APK is treated as release-ready until feature freeze and all mandatory gates pass.
 
 ## Current known limitations
 
@@ -42,4 +42,4 @@ This audit is a release gate, not a claim that the application is already releas
 - The automation simulator is intentionally virtual-only. Real-world action execution must not be enabled until consent, permission, audit-log, cancellation, and recovery controls are implemented.
 - Full drag/drop canvas, dedicated branch/loop editing, and runtime scheduling remain outstanding.
 
-A passing unit-test suite is necessary but not sufficient for release. Unverified device behavior must remain marked unverified.
+A passing unit-test suite is necessary but not sufficient for release. The latest GitHub Actions attempt was cancelled during unit tests; no passing result or APK artifact is confirmed. Unverified device behavior must remain marked unverified. Unverified device behavior must remain marked unverified.
