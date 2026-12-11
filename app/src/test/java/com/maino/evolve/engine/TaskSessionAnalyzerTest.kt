@@ -32,7 +32,8 @@ class TaskSessionAnalyzerTest {
         val sessions = analyzer.analyse(listOf(
             event("1", "SCREEN_ON", 1_000L),
             event("2", "SCREEN_OFF", 1_000L + gap),
-            event("3", "SCREEN_ON", 2_000L + gap * 2)
+            event("3", "SCREEN_ON", 2_000L + gap * 2),
+            event("4", "SCREEN_OFF", 3_000L + gap * 2)
         ))
         assertEquals(2, sessions.size)
         assertEquals(2, sessions.first().events.size)
