@@ -1,5 +1,8 @@
 package com.maino.evolve.engine
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +64,28 @@ class WorkflowExecutionGuardTest {
         guard.recordExecution("wifi", 20_000L)
         assertFalse(guard.authorizeAndRecord("wifi", 0L, false, 19_000L).allowed)
         assertTrue(guard.authorizeAndRecord("other", 0L, false, 20_001L).allowed)
+    }
+
+    @Test fun concurrentAtomicAdmissionsCannotBothPassSameCooldownWindow() {
+        val guard = WorkflowExecutionGuard()
+        val executor = Executors.newFixedThreadPool(2)
+        val ready = CountDownLatch(2)
+        val start = CountDownLatch(1)
+        try {
+            val attempts = (1..2).map {
+                executor.submit<Boolean> {
+                    ready.countDown()
+                    start.await()
+                    guard.authorizeAndRecord("shared-workflow", 10_000L, false, 50_000L).allowed
+                }
+            }
+            ready.await()
+            start.countDown()
+            val allowedCount = attempts.count { it.get() }
+            assertEquals(1, allowedCount)
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test fun invalidInputsAreRejected() {
