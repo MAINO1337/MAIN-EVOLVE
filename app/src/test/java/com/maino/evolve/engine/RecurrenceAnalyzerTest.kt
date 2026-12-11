@@ -53,6 +53,16 @@ class RecurrenceAnalyzerTest {
         assertTrue(RecurrenceAnalyzer().analyze(events).isEmpty())
     }
 
+    @Test fun doesNotPredictFromStaleHistoryAfterLongGap() {
+        val events = listOf(
+            event("1", "APP_OPEN", 1_000_000L),
+            event("2", "APP_OPEN", 1_000_000L + DAY),
+            event("3", "APP_OPEN", 1_000_000L + 2 * DAY),
+            event("4", "APP_OPEN", 1_000_000L + 200 * DAY)
+        )
+        assertTrue(RecurrenceAnalyzer().analyze(events).isEmpty())
+    }
+
     @Test fun rejectsInvalidConfiguration() {
         try {
             RecurrenceAnalyzer().analyze(emptyList(), minimumObservations = 2)
