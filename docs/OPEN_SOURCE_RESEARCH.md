@@ -20,7 +20,7 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 - Project: https://github.com/Shishir-ip/AutoMatrix
 - Licence: MIT (verified in repository metadata and LICENSE).
 - Reviewed source areas: automation engine, conflict manager, state-restoration manager, event receivers and scheduler.
-- Useful engineering patterns: cooldowns, bounded trigger-loop detection, event debouncing, routine indexing, explicit state snapshots for reversible operations, and separation of conditions from action execution.
+- Useful engineering patterns: cooldowns, bounded trigger-loop detection, event debouncing, routine indexing, explicit state snapshots for reversible operations, and separation of conditions from action execution. Source review also found unsafe assumptions in its state-restoration implementation (for example, flashlight state is defaulted to false rather than captured, and several restore failures are swallowed). EVOLVE deliberately does not copy that restoration code.
 - Integration: EVOLVE now has an independently implemented, platform-neutral WorkflowExecutionGuard with injected timestamps, cooldown checks, bounded loop history and unit tests. This is not a copy of AutoMatrix's Android action executor. The guard is not wired to real-world execution because EVOLVE's workflow runtime remains sandbox-only.
 - Compatibility warning: permission-sensitive accessibility, notification, settings and device-control components are not imported wholesale. Each future action adapter must be individually permission-gated and reviewed.
 
@@ -42,7 +42,7 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 ### automate-flo
 
 - Project: https://github.com/stevendejongnl/automate-flo
-- Research finding: reverse-engineered reader/writer for LlamaLab Automate .flo files. Its README describes a binary envelope with big-endian magic/version, signed and unsigned LEB128 varints, object references/back-references, and per-block serializers. The project reports 90 of 423 block types supported and fixture-based import validation against a real Automate installation.
+- Research finding: reverse-engineered reader/writer for LlamaLab Automate .flo files. Its README describes a binary envelope with big-endian magic/version, signed and unsigned LEB128 varints, object references/back-references, and per-block serializers. The repository README and wiki currently disagree on block coverage (README reports 90 of 423; the wiki reports 123 of 423). Both describe fixture-based byte-round-trip tests and real Automate import verification. Treat the discrepancy as a documentation freshness issue and verify exact supported block fixtures before claiming compatibility.
 - Licence status: no repository licence was declared in GitHub repository metadata at review time. EVOLVE therefore does not copy or vendor its source code.
 - Integration decision: use its public format research as a lead for an independently implemented parser, then validate every supported block with real .flo fixtures and round-trip tests. Current EVOLVE support remains header recognition and opaque-byte preservation only. Do not claim full .flo compatibility.
 - Important distinction: the .flo format is undocumented and reverse-engineered; parser self-consistency is not sufficient. Real Automate import acceptance is the strongest compatibility test.
@@ -51,7 +51,7 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 
 - UsageStats API: https://developer.android.com/reference/android/app/usage/UsageStatsManager
 - Google Play AccessibilityService policy: https://support.google.com/googleplay/android-developer/answer/10964491
-- UsageStats provides app-usage history/events but requires the user to grant Usage Access through Android Settings. This is a suitable optional source for coarse foreground-app context if the user explicitly enables it and the data remains local.
+- UsageStats provides app-usage history/events but requires the user to grant Usage Access through Android Settings. EVOLVE now implements an optional observer for foreground-resume package names only, with a separate in-app toggle, deterministic event IDs, a 30-second polling interval and no activity-class/UI-content capture. This context can improve session grouping but does not establish user purpose.
 - Google Play policy restricts general automation apps from using AccessibilityService to autonomously initiate, plan and execute actions. Deterministic user-authored scripts are treated differently. EVOLVE's learning engine must therefore generate reviewable suggestions, not autonomously decide and carry out UI actions. Accessibility must not be treated as a general-purpose invisible observation channel.
 - Integration decision: Usage Access remains a future opt-in observer; AccessibilityService is not adopted as the default engine.
 
