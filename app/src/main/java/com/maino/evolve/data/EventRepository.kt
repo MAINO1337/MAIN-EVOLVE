@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 
 class EventRepository(private val dao: EventDao) {
     fun observeRecentEvents(): Flow<List<DeviceEvent>> = dao.observeRecent()
+    fun observeLearningEvents(): Flow<List<DeviceEvent>> = dao.observeLearningEvents()
     fun observeEventCount(): Flow<Int> = dao.observeCount()
 
     suspend fun record(type: String, source: String, summary: String, attributes: String = "") {
