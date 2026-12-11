@@ -20,3 +20,5 @@ Observation records are held in an app-private local Room database. No analytics
 - Dry-run trace and rollback plan for supported reversible actions.
 - Explicit approval immediately before any external side effect.
 - Kill switch and auditable execution log.
+## Approval is not execution permission
+A safety decision may mark an operation as requiring user approval, but that flag is descriptive only. It does not represent a functioning approval dialog, grant Android permissions, or authorize execution. `approvalPathAvailable` remains false until a dedicated approval workflow is implemented and enforced at the execution boundary. `allowedInSandbox` and `executableInCurrentBuild` are independent: an operation admitted for simulation is never thereby executable on the device. Unknown operations remain rejected by default.
