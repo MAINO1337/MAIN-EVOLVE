@@ -150,4 +150,20 @@ class AutomationFlowSimulatorTest {
         assertEquals(1, result.finalState.simulatedLogEntries)
     }
 
+    @Test fun matchesTriggerUsingEventTypeConfigFromNativeFlows() {
+        val trigger = AutomationNode(
+            id = "t",
+            type = AutomationBlockType.TRIGGER,
+            config = mapOf("eventType" to "NETWORK_LOST")
+        )
+        val end = AutomationNode(id = "e", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Event type trigger",
+            nodes = listOf(trigger, end),
+            connections = listOf(AutomationConnection("t", "NEXT", "e"))
+        )
+        assertTrue(simulator.run(flow, "NETWORK_LOST").completed)
+        assertFalse(simulator.run(flow, "POWER_CONNECTED").completed)
+    }
+
 }
