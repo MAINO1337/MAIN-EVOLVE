@@ -13,38 +13,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  JAVA_VERSION: "17"
+  GRADLE_VERSION: "8.9"
+
 jobs:
   unit-tests:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: JVM unit tests
-        run: gradle --no-daemon testDebugUnitTest
-
-  android-lint:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Android lint
-        run: gradle --no-daemon lintDebug
-
-  instrumentation:
+    name: JVM unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -52,16 +27,94 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: ${{ env.JAVA_VERSION }}
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: Run complete JVM test suite
+        run: gradle --no-daemon --max-workers=2 testDebugUnitTest
+      - name: Upload JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+
+  android-lint:
+    name: Android lint and manifest analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: Run Android lint (retry transient repository throttling)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --max-workers=2 lintDebug; then
+              exit 0
+            fi
+            status=$?
+            if [ "$attempt" -lt 3 ]; then
+              echo "Lint attempt $attempt failed; waiting before retry."
+              sleep $((attempt * 20))
+            fi
+          done
+          exit "${status:-1}"
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-reports
+          path: app/build/reports/
+          if-no-files-found: warn
+
+  debug-build:
+    name: Debug variant compilation and packaging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: Compile and package debug variant
+        run: gradle --no-daemon --max-workers=2 assembleDebug
+
+  instrumentation:
+    name: Android emulator tests (API ${{ matrix.api-level }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [29, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
       - name: Android emulator tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: yes
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           disable-animations: true
@@ -71,16 +124,19 @@ jobs:
             mkdir -p app/build/diagnostics
             adb logcat -c
             set +e
-            gradle --no-daemon connectedDebugAndroidTest
+            gradle --no-daemon --max-workers=2 connectedDebugAndroidTest
             test_status=$?
             adb logcat -d -v threadtime > app/build/diagnostics/emulator-logcat.txt
             adb shell dumpsys activity processes > app/build/diagnostics/activity-processes.txt 2>&1 || true
             adb shell dumpsys meminfo > app/build/diagnostics/memory-info.txt 2>&1 || true
             exit "$test_status"
-      - name: Upload emulator diagnostics
+      - name: Upload emulator test reports and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-diagnostics
-          path: app/build/diagnostics/
+          name: emulator-api-${{ matrix.api-level }}-reports
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            app/build/diagnostics/
           if-no-files-found: warn
