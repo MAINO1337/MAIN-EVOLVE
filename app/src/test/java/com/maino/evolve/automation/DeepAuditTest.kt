@@ -193,4 +193,54 @@ class DeepAuditTest {
         assertEquals("WIFI_CONNECTED", imported.nodes.first().config["sourceTrigger"])
         assertEquals("Record event", imported.nodes.first { it.type == AutomationBlockType.ACTION }.title)
     }
+    @Test fun validatorRejectsMultipleEntryTriggers() {
+        val first = trigger()
+        val second = trigger()
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val candidate = flow(
+            first, second, end,
+            edges = listOf(
+                AutomationConnection(first.id, "NEXT", end.id),
+                AutomationConnection(second.id, "NEXT", end.id)
+            )
+        )
+
+        val result = AutomationFlowValidator().validate(candidate)
+
+        assertFalse(result.valid)
+        assertTrue(result.issues.any { it.code == "MULTIPLE_TRIGGERS" })
+    }
+
+    @Test fun validatorRejectsUnreachableBlocks() {
+        val start = trigger()
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val orphan = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val candidate = flow(
+            start, end, orphan,
+            edges = listOf(AutomationConnection(start.id, "NEXT", end.id))
+        )
+
+        val result = AutomationFlowValidator().validate(candidate)
+
+        assertFalse(result.valid)
+        assertTrue(result.issues.any { it.code == "UNREACHABLE_BLOCKS" })
+    }
+
+    @Test fun validatorRequiresBothLoopExitConnections() {
+        val start = trigger()
+        val loop = AutomationNode(type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "3"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val candidate = flow(
+            start, loop, end,
+            edges = listOf(
+                AutomationConnection(start.id, "NEXT", loop.id),
+                AutomationConnection(loop.id, "NEXT", end.id)
+            )
+        )
+
+        val result = AutomationFlowValidator().validate(candidate)
+
+        assertFalse(result.valid)
+        assertTrue(result.issues.any { it.code == "LOOP_OUTPUT_MISSING" })
+    }
 }
