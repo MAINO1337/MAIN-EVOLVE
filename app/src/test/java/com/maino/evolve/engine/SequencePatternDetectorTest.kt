@@ -50,6 +50,33 @@ class SequencePatternDetectorTest {
         assertEquals(10_000L, pattern.medianRecurrenceMillis)
     }
 
+    @Test fun ignoresTransitionsSeparatedByUnrelatedLongGaps() {
+        val events = listOf(
+            DeviceEvent("a1", "SCREEN_ON", "test", 1_000L, ""),
+            DeviceEvent("a2", "SCREEN_OFF", "test", 2_000L, ""),
+            DeviceEvent("b1", "SCREEN_ON", "test", 4_000_000L, ""),
+            DeviceEvent("b2", "SCREEN_OFF", "test", 4_001_000L, "")
+        )
+        assertTrue(SequencePatternDetector().detect(events).isEmpty())
+    }
+
+    @Test fun acceptsTransitionExactlyAtMaximumGap() {
+        val events = listOf(
+            DeviceEvent("a1", "POWER_CONNECTED", "test", 1_000L, ""),
+            DeviceEvent("a2", "SCREEN_ON", "test", 31_000L, ""),
+            DeviceEvent("b1", "POWER_CONNECTED", "test", 50_000L, ""),
+            DeviceEvent("b2", "SCREEN_ON", "test", 80_000L, "")
+        )
+        val result = SequencePatternDetector().detect(events, maximumGapMillis = 30_000L)
+        assertEquals(1, result.size)
+        assertEquals(2, result.single().occurrences)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonPositiveMaximumGap() {
+        SequencePatternDetector().detect(emptyList(), maximumGapMillis = 0L)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMinimumBelowTwo() {
         SequencePatternDetector().detect(emptyList(), 1)
