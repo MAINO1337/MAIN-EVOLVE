@@ -21,6 +21,7 @@ import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.WorkflowApprovalRecord
+import com.maino.evolve.data.WorkflowExecutionRecord
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.automation.AutomationFlowSimulator
 import com.maino.evolve.automation.AutomationSimulationResult
@@ -41,6 +42,7 @@ fun EvolveDashboard(
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
     approvals: List<WorkflowApprovalRecord>,
+    executions: List<WorkflowExecutionRecord>,
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
@@ -122,6 +124,37 @@ fun EvolveDashboard(
         }
 
         AutomateThisPanel(onSave = onSaveAutomationFlow)
+
+        Text("EXECUTION JOURNAL", style = MaterialTheme.typography.titleMedium)
+        Text("Persistent history of approved workflow runs. Duplicate event claims are suppressed.",
+            color = Color(0xFF91A3AE), fontSize = 11.sp)
+        if (executions.isEmpty()) {
+            Text("No automation executions recorded yet.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        } else {
+            LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(executions, key = { it.executionId }) { execution ->
+                    val elapsed = execution.finishedAt?.let { ((it - execution.startedAt).coerceAtLeast(0L) / 1000L).toString() + "s" } ?: "in progress"
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(execution.status, color = when (execution.status) {
+                                    "COMPLETED" -> Color(0xFF8DE6C5)
+                                    "FAILED", "INTERRUPTED" -> Color(0xFFE6C27A)
+                                    else -> Color(0xFF64B5F6)
+                                }, fontSize = 11.sp)
+                                Text(elapsed, color = Color(0xFF82949F), fontSize = 10.sp)
+                            }
+                            Text("Workflow: ${execution.workflowId.take(12)} · Trigger: ${execution.triggerNodeId.take(18)}",
+                                color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                            Text("Event: ${execution.eventId.take(24)}", color = Color(0xFF82949F), fontSize = 9.sp)
+                            if (execution.outcome.isNotBlank()) {
+                                Text(execution.outcome, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         Text("PASSIVE HABIT DISCOVERY", style = MaterialTheme.typography.titleMedium)
         Text("Patterns are inferred from repeated local signals. Purpose is a hypothesis, not an observed fact.",
