@@ -131,4 +131,23 @@ class AutomationFlowSimulatorTest {
         assertFalse(result.completed)
         assertEquals("Condition could not be evaluated safely.", result.blockedReason)
     }
+    @Test fun simulatesDecodedNativeGraphInsteadOfSerializedJsonLines() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.WIFI_DISCONNECTED)
+        val log = AutomationNode(id = "l", type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(id = "e", type = AutomationBlockType.END)
+        val original = AutomationFlow(
+            id = "native-offline",
+            name = "Native offline flow",
+            nodes = listOf(trigger, log, end),
+            connections = listOf(
+                AutomationConnection("t", "NEXT", "l"),
+                AutomationConnection("l", "NEXT", "e")
+            )
+        )
+        val decoded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(original))
+        val result = simulator.run(decoded, "WIFI_DISCONNECTED")
+        assertTrue(result.completed)
+        assertEquals(1, result.finalState.simulatedLogEntries)
+    }
+
 }
