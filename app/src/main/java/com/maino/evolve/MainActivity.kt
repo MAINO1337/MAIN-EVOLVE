@@ -1,6 +1,8 @@
 package com.maino.evolve
 
 import android.os.Bundle
+import android.net.Uri
+import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -68,13 +70,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) lifecycleScope.launch {
-                    val (filename, bytes) = withContext(Dispatchers.IO) {
-                        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                            ?: "imported-automation"
-                        val data = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
-                        name to data
+                    val imported = runCatching {
+                        withContext(Dispatchers.IO) {
+                            val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                                ?: "imported-automation"
+                            name to readBoundedImport(uri)
+                        }
                     }
+                    if (imported.isFailure) {
+                        Toast.makeText(this@MainActivity, "Import failed: ${imported.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    val (filename, bytes) = imported.getOrThrow()
                     when (val result = AutomationImportService.import(filename, bytes)) {
                         is AutomationImportResult.NativeFlow -> {
                             workflowRepository.saveFlow(result.flow)
@@ -261,5 +269,22 @@ class MainActivity : ComponentActivity() {
         systemSignalObserver.stop()
         networkObserver.stop()
         super.onStop()
+    }
+
+    private fun readBoundedImport(uri: Uri): ByteArray {
+        val input = contentResolver.openInputStream(uri) ?: error("Unable to open selected file.")
+        input.use { source ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8_192)
+            var total = 0
+            while (true) {
+                val count = source.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= 5 * 1024 * 1024) { "Import is limited to 5 MB per file." }
+                output.write(buffer, 0, count)
+            }
+            return output.toByteArray()
+        }
     }
 }
