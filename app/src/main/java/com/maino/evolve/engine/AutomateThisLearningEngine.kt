@@ -6,6 +6,7 @@ data class AutomateThisLearningReport(
     val analysedEventCount: Int,
     val sequences: List<PatternSequence>,
     val recurrencePredictions: List<RecurrencePrediction>,
+    val taskSessions: List<TaskSession>,
     val draftOpportunities: List<AutomationOpportunity>
 )
 
@@ -18,7 +19,8 @@ data class AutomateThisLearningReport(
 class AutomateThisLearningEngine(
     private val sequenceDetector: SequencePatternDetector = SequencePatternDetector(),
     private val recurrenceAnalyzer: RecurrenceAnalyzer = RecurrenceAnalyzer(),
-    private val opportunityEngine: OpportunityEngine = OpportunityEngine()
+    private val opportunityEngine: OpportunityEngine = OpportunityEngine(),
+    private val taskSessionAnalyzer: TaskSessionAnalyzer = TaskSessionAnalyzer()
 ) {
     fun analyse(
         events: List<DeviceEvent>,
@@ -32,6 +34,7 @@ class AutomateThisLearningEngine(
             minimumOccurrences = minimumSequenceOccurrences,
             maximumGapMillis = maximumSequenceGapMillis
         )
+        val sessions = taskSessionAnalyzer.analyse(validEvents)
         val recurrence = recurrenceAnalyzer.analyze(
             validEvents,
             minimumObservations = minimumRecurrenceObservations
@@ -40,6 +43,7 @@ class AutomateThisLearningEngine(
             analysedEventCount = validEvents.size,
             sequences = sequences,
             recurrencePredictions = recurrence,
+            taskSessions = sessions,
             draftOpportunities = opportunityEngine.suggest(sequences)
         )
     }
