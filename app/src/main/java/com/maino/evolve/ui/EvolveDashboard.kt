@@ -33,7 +33,6 @@ import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SequencePatternDetector
 import com.maino.evolve.engine.HabitDiscoveryEngine
 import com.maino.evolve.engine.HabitOpportunityEngine
-import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
 
 @Composable
