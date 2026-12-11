@@ -50,6 +50,31 @@ class SequencePatternDetectorTest {
         assertTrue(pattern.confidence in 0.0..0.9)
     }
 
+    @Test fun ignoresMalformedTimestampsAndBlankEventTypes() {
+        val events = listOf(
+            DeviceEvent("negative", "A", "test", -10L, ""),
+            DeviceEvent("zero", "B", "test", 0L, ""),
+            DeviceEvent("blank", " ", "test", 1_000L, ""),
+            DeviceEvent("valid1", "A", "test", 2_000L, ""),
+            DeviceEvent("valid2", "B", "test", 3_000L, ""),
+            DeviceEvent("valid3", "A", "test", 4_000L, ""),
+            DeviceEvent("valid4", "B", "test", 5_000L, "")
+        )
+        val result = SequencePatternDetector().detect(events)
+        assertEquals(1, result.size)
+        assertEquals("A", result.single().firstEventType)
+        assertEquals("B", result.single().secondEventType)
+        assertEquals(2, result.single().occurrences)
+    }
+
+    @Test fun returnsEmptyForOnlyMalformedEvents() {
+        val events = listOf(
+            DeviceEvent("negative", "A", "test", -1L, ""),
+            DeviceEvent("blank", " ", "test", 1_000L, "")
+        )
+        assertTrue(SequencePatternDetector().detect(events).isEmpty())
+    }
+
     @Test fun acceptsTransitionExactlyAtMaximumGap() {
         val events = listOf(
             DeviceEvent("a1", "POWER_CONNECTED", "test", 1_000L, ""),
