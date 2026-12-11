@@ -28,6 +28,8 @@ class WorkflowRepository(
     }
 
     suspend fun saveFlow(flow: AutomationFlow) {
+        // Editing a flow invalidates prior consent before the new draft is persisted.
+        approvalDao?.delete(flow.id)
         dao.upsert(
             WorkflowRecord(
                 id = flow.id,
