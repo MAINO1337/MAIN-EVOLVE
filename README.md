@@ -17,20 +17,23 @@ A local-first Android automation research and creation environment.
 - Automation Studio with a native typed flow graph, block palette, editable parameters, sequential connectors, saved-flow selection, structural validation, and JSON import/export.
 - MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
 - Initial LlamaLab Automate .flo signature/header reader. Valid .flo files can be retained as opaque source attachments; full block graph decoding and round-trip writing are not yet implemented.
-- Shizuku provider integration, permission-state reporting, and a guarded diagnostic shell terminal. Commands are limited to an explicit read-only allow-list.
+- Shizuku provider integration, permission-state reporting, a read-only allow-listed diagnostic terminal, and an optional Rish script/DEX install path with bounded command execution and per-command confirmation.
 
 ## Important compatibility boundaries
 
 - This is not a full reimplementation of LlamaLab Automate's hundreds of block types. Current .flo support recognises the binary envelope and preserves the original bytes; it does not yet decode or execute imported Automate blocks.
 - MacroDroid-style triggers/actions/constraints are available in EVOLVE's native editor. The proprietary/encrypted MacroDroid full-backup format is not yet imported or exported.
 - The Shizuku terminal requires Shizuku to be installed, running, and explicitly authorised. ADB-level Shizuku access is not root. EVOLVE cannot grant itself system privileges.
-- Rish executable installation and interactive Rish terminal compatibility are not yet implemented. Current terminal commands use the Shizuku API process bridge.
+- Rish script and DEX files can be installed into app-private storage. The current checks validate basic file structure, not cryptographic authenticity; use files obtained from a trusted official Shizuku distribution. Rish commands require individual confirmation and are not restricted to the diagnostic allow-list.
+- The Rish process bridge has a 15-second timeout and a 12,000-character output cap. UserService migration and device-specific compatibility verification remain outstanding.
 - Real-world workflow execution is not enabled. The simulator operates only on in-memory virtual state and rejects external side effects.
 
 ## Safety and privacy
 
-- Observation data and workflows are stored locally.
-- Observation stops when the app leaves the foreground or the user pauses it.
+- Observation data and workflows are stored locally. The user-enabled foreground service displays an ongoing notification with a Stop action.
+- The current observer set records network, battery, power and display state only; it does not capture screen contents, keystrokes or message contents.
+- Android/OEM process management, force-stop and battery controls can still interrupt observation. HONOR GFY-LX2 validation remains outstanding.
+- The Android 14 `specialUse` foreground-service declaration is documented in the manifest. Google Play distribution requires review and acceptance of the declared use case.
 - No cloud sync or analytics are configured.
 - Unknown workflow blocks remain opaque and cannot execute.
 - Shell commands are allow-listed; shell operators and unapproved commands are rejected.
