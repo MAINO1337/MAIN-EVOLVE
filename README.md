@@ -4,7 +4,7 @@ A local-first Android automation research and creation environment.
 
 ## Current development status
 
-**Active development — not release-ready.** APK packaging remains deliberately disabled until feature development and verification are complete.
+**Active development — not release-ready.** Release builds remain blocked until feature development and verification are complete. CI assembles a debug APK only after unit tests, emulator tests, and lint pass.
 
 ## Implemented
 
@@ -38,6 +38,6 @@ A local-first Android automation research and creation environment.
 
 ## Verification
 
-GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. The emulator job uses software CPU emulation when hardware acceleration is unavailable. APK assembly is intentionally deferred.
+GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. The emulator job uses software CPU emulation when hardware acceleration is unavailable. A debug APK artifact is assembled and uploaded only if all verification jobs pass; this is not a signed release build.
 
 See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md) and [architecture](docs/ARCHITECTURE.md).
