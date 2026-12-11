@@ -33,3 +33,6 @@ The app declares the Shizuku provider and checks binder availability and permiss
 - Full device compatibility testing on HONOR GFY-LX2 / Android 14, battery and lifecycle tests, accessibility and performance profiling.
 - Expand unit, instrumentation, import round-trip, and real-device tests.
 - Release signing, packaging, and APK generation only after feature freeze and passing verification.
+
+## Event sequence learning guardrails
+Sequence mining sorts locally stored events by timestamp and only pairs adjacent signals within a configurable time window (30 minutes by default). This avoids inventing a causal relationship between unrelated events separated by long periods with no recorded signal. The window is a task-adjacency heuristic, not a prediction that the user intends an automation. Repeated patterns remain reviewable draft suggestions; they do not execute. Recurrence prediction and intent inference require separate evidence and confidence calibration.
