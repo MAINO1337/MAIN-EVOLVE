@@ -38,5 +38,12 @@ class WorkflowSafetyGate {
     }
 
     private fun result(allowed: Boolean, approval: Boolean, risk: WorkflowRisk, reason: String) =
-        WorkflowSafetyResult(allowed, approval, false, risk, reason)
+        WorkflowSafetyResult(
+            allowedInSandbox = allowed,
+            requiresUserApproval = approval,
+            executableInCurrentBuild = false,
+            approvalPathAvailable = false,
+            risk = risk,
+            reason = reason
+        )
 }
