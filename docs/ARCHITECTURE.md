@@ -54,3 +54,5 @@ The learning report now derives conservative activity classes from paired event 
 
 ## Automate This: recurring task-shape analysis
 Separate reconstructed sessions are now grouped by their normalized event-type signature. A recurrence candidate requires at least three sessions and at least two valid consecutive intervals; the latest interval must also be within the configured 1-minute to 90-day range. Median interval, median absolute deviation, a conservative capped heuristic evidence score, and a next-occurrence estimate are recorded. Context fingerprints are shown as supporting context only and are not treated as proof of purpose. The estimate is informational and does not schedule or execute an automation.
+### Simulator fail-closed rule
+A generic `ACTION` node has no defined semantics and is blocked by the simulator. Only explicitly implemented virtual operations may advance a simulated flow. Imported, generic, privileged, or external operations must not be treated as successful merely because their node can be traversed. This prevents an unknown action from receiving a misleading successful simulation trace.
