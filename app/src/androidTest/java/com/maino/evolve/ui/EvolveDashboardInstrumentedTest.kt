@@ -1,7 +1,6 @@
 package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,6 +19,7 @@ class EvolveDashboardInstrumentedTest {
             MaterialTheme {
                 EvolveDashboard(
                     events = emptyList<DeviceEvent>(),
+                    learningEvents = emptyList(),
                     totalEventCount = 0,
                     workflows = emptyList(),
                     genomes = emptyList(),

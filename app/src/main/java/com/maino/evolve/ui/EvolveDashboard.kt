@@ -358,7 +358,7 @@ fun EvolveDashboard(
             )
         }
         if (events.isEmpty()) {
-            Text("No device events recorded yet. Keep the app open to observe network and system signals.", color = Color(0xFF91A3AE))
+            Text("No device events recorded yet. Enable observation to collect local network and system signals.", color = Color(0xFF91A3AE))
         } else {
             events.take(30).forEach { event ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
