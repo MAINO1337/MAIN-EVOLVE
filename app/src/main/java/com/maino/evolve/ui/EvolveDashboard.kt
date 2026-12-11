@@ -22,13 +22,13 @@ import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.WorkflowApprovalRecord
 import com.maino.evolve.automation.AutomationFlowCodec
+import com.maino.evolve.automation.AutomationFlowSimulator
+import com.maino.evolve.automation.AutomationSimulationResult
+import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.engine.WorkflowApprovalEngine
 import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.engine.OpportunityEngine
 import com.maino.evolve.engine.PatternDetector
-import com.maino.evolve.engine.SandboxSimulator
-import com.maino.evolve.engine.SimulationResult
-import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.SequencePatternDetector
 import com.maino.evolve.engine.HabitDiscoveryEngine
 import com.maino.evolve.engine.HabitOpportunityEngine
@@ -84,9 +84,8 @@ fun EvolveDashboard(
     val habits = remember(events) { HabitDiscoveryEngine().discover(events) }
     val habitProposals = remember(habits) { HabitOpportunityEngine().propose(habits) }
     val opportunities = remember(sequences) { OpportunityEngine().suggest(sequences) }
-    val safetyGate = remember { WorkflowSafetyGate() }
-    val simulator = remember { SandboxSimulator(safetyGate) }
-    var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
+    val graphSimulator = remember { AutomationFlowSimulator() }
+    var graphSimulationResults by remember(workflows) { mutableStateOf(emptyMap<String, AutomationSimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
     var pendingApprovalId by remember { mutableStateOf<String?>(null) }
 
@@ -308,36 +307,50 @@ fun EvolveDashboard(
         } else {
             LazyColumn(Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(workflows, key = { it.id }) { workflow ->
-                    val steps = workflow.steps.lines()
-                    val rejected = steps.map { safetyGate.evaluate(it) }.firstOrNull { !it.allowedInSandbox }
+                    val flow = remember(workflow.id, workflow.steps) {
+                        runCatching { AutomationFlowCodec.decode(workflow.steps).copy(id = workflow.id) }.getOrNull()
+                    }
+                    val trigger = flow?.nodes?.firstOrNull { it.type.family == "TRIGGER" }
+                    val triggerKey = trigger?.let {
+                        it.config["event"] ?: it.config["filter"] ?: it.type.name
+                    } ?: "UNRESOLVED"
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(workflow.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                                 Text(workflow.status, color = Color(0xFF91A3AE), fontSize = 10.sp)
                             }
-                            steps.forEach { step ->
-                                val decision = safetyGate.evaluate(step)
-                                Text(
-                                    (if (decision.allowedInSandbox) "[SAFE] " else "[BLOCKED] ") + step,
-                                    color = if (decision.allowedInSandbox) Color(0xFF8DE6C5) else Color(0xFFE6C27A),
-                                    fontSize = 11.sp
-                                )
+                            Text("NATIVE FLOW GRAPH · ${flow?.nodes?.size ?: 0} BLOCKS · ${flow?.connections?.size ?: 0} CONNECTORS",
+                                color = Color(0xFF64B5F6), fontSize = 10.sp)
+                            if (flow == null) {
+                                Text("BLOCKED: workflow could not be decoded. No text-only simulation fallback is allowed.",
+                                    color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            } else {
+                                flow.nodes.forEachIndexed { index, node ->
+                                    val restricted = node.type.name in setOf("OPAQUE_IMPORTED", "OPEN_APP", "HTTP_REQUEST", "SHELL_COMMAND", "SHOW_NOTIFICATION", "ACTION")
+                                    Text("${index + 1}. [${node.type.name}] ${node.title}",
+                                        color = if (restricted) Color(0xFFE6C27A) else Color(0xFF8DE6C5),
+                                        fontSize = 11.sp)
+                                }
+                                flow.connections.forEach { edge ->
+                                    Text("${edge.fromNodeId} --${edge.fromPort}--> ${edge.toNodeId}",
+                                        color = Color(0xFF82949F), fontSize = 9.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        graphSimulationResults = graphSimulationResults + (workflow.id to
+                                            graphSimulator.run(flow, triggerKey, VirtualDeviceState()))
+                                    },
+                                    enabled = trigger != null
+                                ) { Text("SIMULATE NATIVE GRAPH") }
                             }
-                            if (rejected != null) Text(rejected.reason, color = Color(0xFFE6C27A), fontSize = 10.sp)
-                            OutlinedButton(onClick = {
-                                val trigger = steps.firstOrNull()?.removePrefix("TRIGGER:") ?: ""
-                                simulationResults = simulationResults + (workflow.id to simulator.run(
-                                    WorkflowCandidate(workflow.id, workflow.name, steps, 0),
-                                    trigger
-                                ))
-                            }) { Text("RUN VIRTUAL SIMULATION") }
-                            simulationResults[workflow.id]?.let { result ->
-                                Text(if (result.completed) "SIMULATION PASSED" else "SIMULATION BLOCKED",
+                            graphSimulationResults[workflow.id]?.let { result ->
+                                Text(if (result.completed) "GRAPH SIMULATION PASSED" else "GRAPH SIMULATION BLOCKED",
                                     color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
                                 result.trace.forEach { line ->
                                     Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp)
                                 }
+                                result.blockedReason?.let { Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp) }
                             }
                             val approval = approvals.firstOrNull { it.workflowId == workflow.id && it.status == "ACTIVE" }
                             val approvalAssessment = remember(workflow.steps) {
