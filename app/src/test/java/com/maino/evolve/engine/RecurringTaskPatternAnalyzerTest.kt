@@ -12,9 +12,9 @@ class RecurringTaskPatternAnalyzerTest {
     private fun session(start: Long, suffix: String = "", fingerprint: String = ""): TaskSession {
         val events = listOf(
             DeviceEvent("on$suffix", "SCREEN_ON", "test", start, ""),
-            DeviceEvent("off$suffix", "SCREEN_OFF", "test", start + 1_000L, "")
+            DeviceEvent("off$suffix", "SCREEN_OFF", "test", start, "")
         )
-        return TaskSession(start, start + 1_000L, events, listOf("SCREEN_ON", "SCREEN_OFF"), fingerprint)
+        return TaskSession(start, start, events, listOf("SCREEN_ON", "SCREEN_OFF"), fingerprint)
     }
 
     @Test fun detectsRepeatedSessionShapeAndPredictsNextOccurrence() {
@@ -54,7 +54,7 @@ class RecurringTaskPatternAnalyzerTest {
 
     @Test fun doesNotOverflowNextPrediction() {
         val interval = 86_400_000L
-        val base = Long.MAX_VALUE - interval
+        val base = Long.MAX_VALUE - interval + 1L
         val result = analyzer.analyse(listOf(
             session(base - interval * 2), session(base - interval), session(base)
         ))
