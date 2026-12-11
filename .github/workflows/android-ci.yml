@@ -1,10 +1,9 @@
 name: Android Verification
 
+# Verification is intentionally dispatched after each five-batch development cycle.
+# Do not restore push/PR triggers: they run expensive tests after every development session.
 on:
-  push:
-    branches: [ main, "feature/**" ]
-  pull_request:
-    branches: [ main ]
+  workflow_dispatch:
 
 concurrency:
   group: android-ci-${{ github.ref }}
