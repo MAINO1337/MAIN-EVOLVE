@@ -13,7 +13,9 @@ data class RecurrencePrediction(
 )
 
 /**
- * Estimates recurrence from timestamps of the same event type. App foreground\n * signals are handled by package-aware session patterns instead, so unrelated\n * apps are never combined into one generic app-launch prediction.
+ * Estimates recurrence from timestamps of the same event type. App foreground
+ * signals are handled by package-aware session patterns instead, so unrelated
+ * apps are never combined into one generic app-launch prediction.
  *
  * This is a statistical estimate only. It does not schedule or execute
  * automations, and it deliberately requires at least three observations.

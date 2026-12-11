@@ -6,7 +6,10 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
 import com.maino.evolve.data.EventRepository
-import kotlinx.coroutines.CoroutineStart\nimport kotlinx.coroutines.currentCoroutineContext\nimport kotlinx.coroutines.job\nimport kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -44,7 +47,10 @@ class UsageActivityObserver(context: Context, private val repository: EventRepos
             try {
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    if (cursor <= 0L || cursor > now) {\n                        cursor = now\n                        preferences.edit().putLong(LAST_READ_KEY, cursor).apply()\n                    }
+                    if (cursor <= 0L || cursor > now) {
+                        cursor = now
+                        preferences.edit().putLong(LAST_READ_KEY, cursor).apply()
+                    }
                     if (now > cursor) {
                         try {
                             val events = manager.queryEvents(cursor, now)
