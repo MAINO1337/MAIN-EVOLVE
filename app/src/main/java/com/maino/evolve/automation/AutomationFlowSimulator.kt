@@ -21,11 +21,23 @@ class AutomationFlowSimulator(
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500
 ) {
+    init {
+        require(maxSteps in 1..5_000) { "maxSteps must be between 1 and 5000." }
+    }
+
     fun run(
         flow: AutomationFlow,
         trigger: String,
         initialState: VirtualDeviceState = VirtualDeviceState()
     ): AutomationSimulationResult {
+        if (initialState.batteryPercent !in 0..100 || initialState.simulatedLogEntries < 0) {
+            return AutomationSimulationResult(
+                false,
+                listOf("BLOCKED: invalid virtual device state."),
+                initialState,
+                "Virtual battery percentage must be 0–100 and simulated log count cannot be negative."
+            )
+        }
         val validation = validator.validate(flow)
         if (!validation.valid) {
             return AutomationSimulationResult(
