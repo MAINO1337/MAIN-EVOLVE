@@ -38,7 +38,11 @@ class RecurrenceAnalyzer {
                 val timestamps = matching.map { it.timestamp }.distinct().sorted()
                 if (timestamps.size < minimumObservations) return@mapNotNull null
 
-                val intervals = timestamps.zipWithNext { earlier, later -> later - earlier }
+                val allIntervals = timestamps.zipWithNext { earlier, later -> later - earlier }
+                // Do not anchor a next-occurrence estimate after a stale or implausibly long gap.
+                val latestInterval = allIntervals.lastOrNull() ?: return@mapNotNull null
+                if (latestInterval !in minimumIntervalMillis..maximumIntervalMillis) return@mapNotNull null
+                val intervals = allIntervals
                     .filter { it in minimumIntervalMillis..maximumIntervalMillis }
                     .sorted()
                 if (intervals.size < minimumObservations - 1) return@mapNotNull null
