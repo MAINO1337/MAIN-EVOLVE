@@ -243,4 +243,27 @@ class DeepAuditTest {
         assertFalse(result.valid)
         assertTrue(result.issues.any { it.code == "LOOP_OUTPUT_MISSING" })
     }
+    @Test fun simulatorExitsLoopAtConfiguredIterationLimit() {
+        val start = trigger()
+        val loop = AutomationNode(
+            type = AutomationBlockType.LOOP,
+            title = "Bounded loop",
+            config = mapOf("maxIterations" to "3")
+        )
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val candidate = flow(
+            start, loop, end,
+            edges = listOf(
+                AutomationConnection(start.id, "NEXT", loop.id),
+                AutomationConnection(loop.id, "NEXT", loop.id),
+                AutomationConnection(loop.id, "ERROR", end.id)
+            )
+        )
+
+        val result = AutomationFlowSimulator().run(candidate, "MANUAL")
+
+        assertTrue(result.completed)
+        assertTrue(result.trace.any { it.contains("iteration 3 / 3") })
+        assertEquals("FLOW END", result.trace.last())
+    }
 }
