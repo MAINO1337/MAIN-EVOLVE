@@ -13,7 +13,7 @@ data class RecurrencePrediction(
 )
 
 /**
- * Estimates recurrence from timestamps of the same event type.
+ * Estimates recurrence from timestamps of the same event type. App foreground\n * signals are handled by package-aware session patterns instead, so unrelated\n * apps are never combined into one generic app-launch prediction.
  *
  * This is a statistical estimate only. It does not schedule or execute
  * automations, and it deliberately requires at least three observations.
@@ -32,7 +32,7 @@ class RecurrenceAnalyzer {
         }
 
         return events.asSequence()
-            .filter { it.timestamp > 0L && it.type.isNotBlank() }
+            .filter { it.timestamp > 0L && it.type.isNotBlank() && it.type != "APP_FOREGROUND" }
             .groupBy { it.type }
             .mapNotNull { (type, matching) ->
                 val timestamps = matching.map { it.timestamp }.distinct().sorted()

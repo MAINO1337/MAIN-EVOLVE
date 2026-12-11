@@ -41,6 +41,16 @@ class AutomateThisLearningEngineTest {
         })
     }
 
+    @Test fun appForegroundEventsDoNotCreateGenericCrossAppRecurrencePredictions() {
+        val events = listOf(
+            event("a1", "APP_FOREGROUND", 1_000L).copy(attributes = "package=com.example.alpha"),
+            event("b1", "APP_FOREGROUND", 86_401_000L).copy(attributes = "package=com.example.beta"),
+            event("a2", "APP_FOREGROUND", 172_801_000L).copy(attributes = "package=com.example.alpha")
+        )
+        val report = AutomateThisLearningEngine().analyse(events)
+        assertTrue(report.recurrencePredictions.none { it.eventType == "APP_FOREGROUND" })
+    }
+
     @Test fun rejectsInvalidSequenceConfiguration() {
         try {
             AutomateThisLearningEngine().analyse(emptyList(), minimumSequenceOccurrences = 1)
