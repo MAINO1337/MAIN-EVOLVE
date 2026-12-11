@@ -58,16 +58,17 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            if gradle --no-daemon --max-workers=2 lintDebug; then
+            gradle --no-daemon --max-workers=2 lintDebug
+            status=$?
+            if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            status=$?
             if [ "$attempt" -lt 3 ]; then
               echo "Lint attempt $attempt failed; waiting before retry."
               sleep $((attempt * 20))
             fi
           done
-          exit "${status:-1}"
+          exit "$status"
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
