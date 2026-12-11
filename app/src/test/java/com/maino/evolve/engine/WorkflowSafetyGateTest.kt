@@ -21,6 +21,15 @@ class WorkflowSafetyGateTest {
         val decision = gate.evaluate("SEND_MESSAGE")
         assertFalse(decision.allowedInSandbox)
         assertTrue(decision.requiresUserApproval)
+        assertFalse(decision.approvalPathAvailable)
+        assertFalse(decision.executableInCurrentBuild)
+    }
+
+    @Test fun approvalRequirementDoesNotImplyAnApprovalMechanismExists() {
+        val decision = gate.evaluate("EXTERNAL:CHANGE_SETTING")
+        assertTrue(decision.requiresUserApproval)
+        assertFalse(decision.approvalPathAvailable)
+        assertFalse(decision.allowedInSandbox)
         assertFalse(decision.executableInCurrentBuild)
     }
 
