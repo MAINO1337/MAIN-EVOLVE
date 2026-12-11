@@ -40,3 +40,23 @@ jobs:
           script: gradle --no-daemon connectedDebugAndroidTest
       - name: Android lint
         run: gradle --no-daemon lintDebug
+      - name: Assemble debug APK
+        run: gradle --no-daemon assembleDebug
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maino-evolve-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-verification-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/reports/lint-results*
+          if-no-files-found: ignore
+          retention-days: 7
