@@ -13,6 +13,7 @@ class AutomationImportServiceTest {
                 out.writeShort(114)
                 out.writeByte(10)
                 out.writeByte(1)
+                out.writeByte(0)
             }
         }.toByteArray()
         val result = AutomationImportService.import("my-flow.flo", bytes)
