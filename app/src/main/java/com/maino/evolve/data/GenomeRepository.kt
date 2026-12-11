@@ -1,5 +1,7 @@
 package com.maino.evolve.data
 
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.engine.AutomationGene
 import com.maino.evolve.engine.EvolutionEngine
 import com.maino.evolve.engine.Genome
@@ -23,15 +25,8 @@ class GenomeRepository(
                 generation = record.generation
             )
         }
-        val seedPopulation = if (previousPopulation.isNotEmpty()) previousPopulation else drafts.map { draft ->
-            Genome(
-                id = draft.id,
-                genes = draft.steps.lines().filter { it.isNotBlank() }
-                    .map { AutomationGene(operation = it.trim()) },
-                parentIds = draft.parentIds.split(",").filter { it.isNotBlank() },
-                generation = draft.generation
-            )
-        }
+        // Include new drafts even when a saved population already exists.
+        val seedPopulation = mergeGenomeSeeds(previousPopulation, drafts)
         val evolved = evolutionEngine.evolve(seedPopulation, targetPopulation)
         val records = evolved.map { genome ->
             val evaluation = evolutionEngine.evaluate(genome)
@@ -47,4 +42,36 @@ class GenomeRepository(
         records.forEach { dao.upsert(it) }
         return records
     }
+
+    suspend fun saveFlow(flow: AutomationFlow) {
+        dao.upsert(
+            WorkflowRecord(
+                id = flow.id,
+                name = flow.name.take(80),
+                steps = AutomationFlowCodec.encode(flow),
+                createdAt = System.currentTimeMillis(),
+                status = "DRAFT"
+            )
+        )
+    }
+
+    suspend fun delete(id: String) = dao.deleteById(id)
+}
+
+/** Native graph JSON is intentionally not flattened into a linear genome. */
+internal fun mergeGenomeSeeds(
+    previousPopulation: List<Genome>,
+    drafts: List<WorkflowRecord>
+): List<Genome> {
+    val draftSeeds = drafts.mapNotNull { draft ->
+        val lines = draft.steps.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+        if (lines.isEmpty() || lines.first().startsWith("{")) return@mapNotNull null
+        Genome(
+            id = draft.id,
+            genes = lines.map { AutomationGene(operation = it) },
+            parentIds = draft.parentIds.split(",").filter(String::isNotBlank),
+            generation = draft.generation
+        )
+    }
+    return (previousPopulation + draftSeeds).distinctBy { it.id }
 }

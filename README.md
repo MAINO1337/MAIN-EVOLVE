@@ -36,11 +36,11 @@ A local-first Android automation research and creation environment.
 - The Android 14 `specialUse` foreground-service declaration is documented in the manifest. Google Play distribution requires review and acceptance of the declared use case.
 - No cloud sync or analytics are configured.
 - Unknown workflow blocks remain opaque and cannot execute.
-- Shell commands are allow-listed; shell operators and unapproved commands are rejected.
+- The read-only diagnostic terminal uses a strict allow-list. The separate Rish command path accepts user-entered commands only after per-command confirmation; it is not restricted to that diagnostic allow-list and can have side effects.
 - No workflow can grant itself Android permissions or Shizuku access.
 
 ## Verification
 
 GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. The emulator job uses software CPU emulation when hardware acceleration is unavailable. A debug APK artifact is assembled and uploaded only if all verification jobs pass; this is not a signed release build.
 
-See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md) and [architecture](docs/ARCHITECTURE.md).
+See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md), [architecture](docs/ARCHITECTURE.md), and [open-source research and integration policy](docs/OPEN_SOURCE_RESEARCH.md).

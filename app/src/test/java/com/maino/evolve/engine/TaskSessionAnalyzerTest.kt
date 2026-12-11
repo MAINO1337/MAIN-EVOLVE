@@ -73,6 +73,25 @@ class TaskSessionAnalyzerTest {
         assertEquals(2_000L, sessions.single().endTimestamp)
     }
 
+    @Test fun capsMaximumSessionDurationEvenWhenEventsStayClose() {
+        val sessions = analyzer.analyse(
+            listOf(
+                event("1", "SCREEN_ON", 1_000L),
+                event("2", "SCREEN_OFF", 20_000L),
+                event("3", "SCREEN_ON", 40_000L),
+                event("4", "SCREEN_OFF", 60_000L),
+                event("5", "SCREEN_ON", 80_000L)
+            ),
+            maximumSessionDurationMillis = 30_000L
+        )
+        assertEquals(2, sessions.size)
+        assertTrue(sessions.all { it.durationMillis <= 30_000L })
+    }
+
+    @Test fun rejectsInvalidMaximumSessionDuration() {
+        assertTrue(runCatching { analyzer.analyse(emptyList(), maximumSessionDurationMillis = 0L) }.isFailure)
+    }
+
     @Test fun omitsSingleSignalFragmentsByDefault() {
         assertTrue(analyzer.analyse(listOf(event("1", "SCREEN_ON", 1_000L))).isEmpty())
     }

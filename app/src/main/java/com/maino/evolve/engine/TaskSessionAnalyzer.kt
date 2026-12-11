@@ -12,31 +12,33 @@ data class TaskSession(
     val durationMillis: Long get() = (endTimestamp - startTimestamp).coerceAtLeast(0L)
 }
 
-/**
- * Reconstructs short activity sessions from locally recorded signals.
- * This is temporal grouping, not proof of user intent or a claim that every
- * grouped event belongs to one human task.
- */
+/** Bounded temporal grouping, not proof of user intent or task purpose. */
 class TaskSessionAnalyzer {
     fun analyse(
         events: List<DeviceEvent>,
         maximumIdleGapMillis: Long = DEFAULT_MAXIMUM_IDLE_GAP_MILLIS,
-        minimumEvents: Int = 2
+        minimumEvents: Int = 2,
+        maximumSessionDurationMillis: Long = DEFAULT_MAXIMUM_SESSION_DURATION_MILLIS
     ): List<TaskSession> {
         require(maximumIdleGapMillis > 0L) { "maximumIdleGapMillis must be positive." }
         require(minimumEvents >= 1) { "minimumEvents must be at least one." }
+        require(maximumSessionDurationMillis > 0L) { "maximumSessionDurationMillis must be positive." }
 
         val ordered = events
             .filter { it.timestamp > 0L && it.type in RELEVANT_EVENT_TYPES }
             .sortedWith(compareBy<DeviceEvent> { it.timestamp }.thenBy { it.id })
-
         if (ordered.isEmpty()) return emptyList()
 
         val groups = mutableListOf<MutableList<DeviceEvent>>()
         var current = mutableListOf<DeviceEvent>()
         for (event in ordered) {
+            val first = current.firstOrNull()
             val previous = current.lastOrNull()
-            if (previous != null && event.timestamp - previous.timestamp > maximumIdleGapMillis) {
+            val idleGapExceeded = previous != null &&
+                event.timestamp - previous.timestamp > maximumIdleGapMillis
+            val durationExceeded = first != null &&
+                event.timestamp - first.timestamp > maximumSessionDurationMillis
+            if (idleGapExceeded || durationExceeded) {
                 groups += current
                 current = mutableListOf()
             }
@@ -44,17 +46,15 @@ class TaskSessionAnalyzer {
         }
         if (current.isNotEmpty()) groups += current
 
-        return groups
-            .filter { it.size >= minimumEvents }
-            .map { group ->
-                TaskSession(
-                    startTimestamp = group.first().timestamp,
-                    endTimestamp = group.last().timestamp,
-                    events = group.toList(),
-                    eventTypes = group.map { it.type }.distinct(),
-                    contextFingerprint = fingerprint(group)
-                )
-            }
+        return groups.filter { it.size >= minimumEvents }.map { group ->
+            TaskSession(
+                startTimestamp = group.first().timestamp,
+                endTimestamp = group.last().timestamp,
+                events = group.toList(),
+                eventTypes = group.map { it.type }.distinct(),
+                contextFingerprint = fingerprint(group)
+            )
+        }
     }
 
     private fun fingerprint(events: List<DeviceEvent>): String {
@@ -81,6 +81,7 @@ class TaskSessionAnalyzer {
 
     companion object {
         const val DEFAULT_MAXIMUM_IDLE_GAP_MILLIS = 15L * 60L * 1000L
+        const val DEFAULT_MAXIMUM_SESSION_DURATION_MILLIS = 60L * 60L * 1000L
         private val RELEVANT_EVENT_TYPES = setOf(
             "NETWORK_AVAILABLE", "NETWORK_LOST", "NETWORK_CAPABILITIES",
             "BATTERY_STATE", "POWER_CONNECTED", "POWER_DISCONNECTED",

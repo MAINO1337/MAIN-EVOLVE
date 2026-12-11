@@ -1,0 +1,50 @@
+package com.maino.evolve.engine
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorkflowExecutionGuardTest {
+    @Test fun enforcesCooldownForAutomaticRuns() {
+        val guard = WorkflowExecutionGuard()
+        guard.recordExecution("wifi-recovery", 10_000L)
+        assertFalse(guard.canExecute("wifi-recovery", 5_000L, false, 14_999L).allowed)
+        assertTrue(guard.canExecute("wifi-recovery", 5_000L, false, 15_000L).allowed)
+    }
+
+    @Test fun manualInvocationBypassesAutomaticCooldown() {
+        val guard = WorkflowExecutionGuard()
+        guard.recordExecution("routine", 10_000L)
+        assertTrue(guard.canExecute("routine", 60_000L, true, 10_001L).allowed)
+    }
+
+    @Test fun blocksRapidRepeatedAutomaticExecutions() {
+        val guard = WorkflowExecutionGuard()
+        guard.recordExecution("routine", 10_000L)
+        guard.recordExecution("routine", 11_000L)
+        guard.recordExecution("routine", 12_000L)
+        assertFalse(guard.canExecute("routine", 0L, false, 13_000L).allowed)
+    }
+
+    @Test fun blocksLongTriggerChainsAcrossDifferentWorkflows() {
+        val guard = WorkflowExecutionGuard(maximumChainSize = 3)
+        guard.recordExecution("a", 10_000L)
+        guard.recordExecution("b", 10_100L)
+        guard.recordExecution("c", 10_200L)
+        assertFalse(guard.canExecute("d", 0L, false, 10_300L).allowed)
+    }
+
+    @Test fun staleClockDoesNotAllowAutomaticExecution() {
+        val guard = WorkflowExecutionGuard()
+        guard.recordExecution("routine", 20_000L)
+        assertFalse(guard.canExecute("routine", 0L, false, 19_000L).allowed)
+        assertTrue(runCatching { guard.recordExecution("another", 19_000L) }.isFailure)
+    }
+
+    @Test fun invalidInputsAreRejected() {
+        val guard = WorkflowExecutionGuard()
+        assertFalse(guard.canExecute("", 0L, false, 1L).allowed)
+        assertFalse(guard.canExecute("routine", -1L, false, 1L).allowed)
+        assertTrue(runCatching { guard.recordExecution(" ", 1L) }.isFailure)
+    }
+}
