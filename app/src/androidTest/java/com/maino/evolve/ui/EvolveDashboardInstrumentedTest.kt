@@ -22,6 +22,7 @@ class EvolveDashboardInstrumentedTest {
                     totalEventCount = 0,
                     workflows = emptyList(),
                     approvals = emptyList(),
+                    executions = emptyList(),
                     genomes = emptyList(),
                     onEvolve = {},
                     observationEnabled = true,
