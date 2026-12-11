@@ -22,6 +22,26 @@ class AutomationImportServiceTest {
         assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), imported.originalBase64)
     }
 
+    @Test fun rejectsNativeFlowWithoutValidTriggerGraph() {
+        val json = """{"format":"MAINO_FLOW","version":1,"id":"bad","name":"no trigger","nodes":[{"id":"n1","type":"LOG_EVENT","title":"Log"}],"connections":[]}"""
+        val result = AutomationImportService.import("bad.maino.json", json.toByteArray())
+        assertTrue(result is AutomationImportResult.Unsupported)
+        assertTrue((result as AutomationImportResult.Unsupported).message.contains("trigger", ignoreCase = true))
+    }
+
+    @Test fun acceptsValidatedNativeFlow() {
+        val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(name = "valid", nodes = listOf(trigger, end), connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id)))
+        val result = AutomationImportService.import("valid.maino.json", AutomationFlowCodec.encode(flow).toByteArray())
+        assertTrue(result is AutomationImportResult.NativeFlow)
+    }
+
+    @Test fun rejectsFilesOverFiveMegabytes() {
+        val result = AutomationImportService.import("large.json", ByteArray(5 * 1024 * 1024 + 1))
+        assertTrue(result is AutomationImportResult.Unsupported)
+    }
+
     @Test fun rejectsInvalidFloFile() {
         val result = AutomationImportService.import("broken.flo", byteArrayOf(1, 2, 3, 4))
         assertTrue(result is AutomationImportResult.Unsupported)
