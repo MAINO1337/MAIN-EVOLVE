@@ -45,6 +45,31 @@ class WorkflowExecutionGuard(
         return ExecutionGuardDecision(true, "Automatic invocation passed throttle checks.")
     }
 
+    /**
+     * Checks and records an invocation under one monitor, preventing two callers from
+     * both passing the throttle before either records its execution.
+     *
+     * Call this at the final in-process admission boundary. It does not grant Android
+     * permissions or replace the separate approval/execution safety gate.
+     */
+    @Synchronized
+    fun authorizeAndRecord(
+        workflowId: String,
+        cooldownMillis: Long,
+        manualRun: Boolean,
+        nowMillis: Long
+    ): ExecutionGuardDecision {
+        val decision = canExecute(workflowId, cooldownMillis, manualRun, nowMillis)
+        if (!decision.allowed) return decision
+
+        return try {
+            recordExecution(workflowId, nowMillis)
+            decision
+        } catch (exception: IllegalArgumentException) {
+            ExecutionGuardDecision(false, exception.message ?: "Execution timestamp rejected.")
+        }
+    }
+
     @Synchronized
     fun recordExecution(workflowId: String, nowMillis: Long) {
         require(workflowId.isNotBlank()) { "workflowId must not be blank." }
