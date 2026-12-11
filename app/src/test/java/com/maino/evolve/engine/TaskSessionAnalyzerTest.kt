@@ -63,6 +63,20 @@ class TaskSessionAnalyzerTest {
         assertTrue(!fingerprint.contains("private"))
     }
 
+    @Test fun sortsOutOfOrderInputBeforeGrouping() {
+        val sessions = analyzer.analyse(listOf(
+            event("2", "SCREEN_OFF", 2_000L),
+            event("1", "SCREEN_ON", 1_000L)
+        ))
+        assertEquals(1, sessions.size)
+        assertEquals(1_000L, sessions.single().startTimestamp)
+        assertEquals(2_000L, sessions.single().endTimestamp)
+    }
+
+    @Test fun omitsSingleSignalFragmentsByDefault() {
+        assertTrue(analyzer.analyse(listOf(event("1", "SCREEN_ON", 1_000L))).isEmpty())
+    }
+
     @Test fun enforcesInputBounds() {
         assertTrue(runCatching { analyzer.analyse(emptyList(), maximumIdleGapMillis = 0L) }.isFailure)
         assertTrue(runCatching { analyzer.analyse(emptyList(), minimumEvents = 0) }.isFailure)
