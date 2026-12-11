@@ -251,8 +251,7 @@ fun EvolveDashboard(
             AlertDialog(
                 onDismissRequest = { pendingRishCommand = null },
                 title = { Text("Run privileged shell command?") },
-                text = { Text("This command will run through Rish using the current Shizuku privilege level. Review it carefully:
-" + pendingRishCommand) },
+                text = { Text("This command will run through Rish using the current Shizuku privilege level. Review it carefully:\n" + pendingRishCommand) },
                 confirmButton = {
                     TextButton(onClick = {
                         val command = pendingRishCommand.orEmpty()
