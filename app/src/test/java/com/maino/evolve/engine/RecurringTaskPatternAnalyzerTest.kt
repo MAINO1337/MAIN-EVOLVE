@@ -1,0 +1,63 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.data.DeviceEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RecurringTaskPatternAnalyzerTest {
+    private val analyzer = RecurringTaskPatternAnalyzer()
+
+    private fun session(start: Long, suffix: String = "", fingerprint: String = ""): TaskSession {
+        val events = listOf(
+            DeviceEvent("on$suffix", "SCREEN_ON", "test", start, ""),
+            DeviceEvent("off$suffix", "SCREEN_OFF", "test", start + 1_000L, "")
+        )
+        return TaskSession(start, start + 1_000L, events, listOf("SCREEN_ON", "SCREEN_OFF"), fingerprint)
+    }
+
+    @Test fun detectsRepeatedSessionShapeAndPredictsNextOccurrence() {
+        val day = 86_400_000L
+        val result = analyzer.analyse(listOf(
+            session(1_000_000L, "a", "wifi=true"),
+            session(1_000_000L + day, "b", "wifi=true"),
+            session(1_000_000L + 2 * day, "c", "wifi=false")
+        ))
+        assertEquals(1, result.size)
+        assertEquals(3, result.single().sessionCount)
+        assertEquals(day, result.single().medianIntervalMillis)
+        assertEquals(1_000_000L + 3 * day, result.single().nextExpectedTimestamp)
+        assertFalse(result.single().userPurposeKnown)
+        assertEquals(2, result.single().contextFingerprints.size)
+    }
+
+    @Test fun requiresThreeSessionsAndStableIntervals() {
+        val day = 86_400_000L
+        assertTrue(analyzer.analyse(listOf(session(1_000_000L), session(1_000_000L + day))).isEmpty())
+        assertTrue(analyzer.analyse(listOf(
+            session(1_000_000L), session(1_000_000L + day),
+            session(1_000_000L + 20 * day)
+        )).isEmpty())
+    }
+
+    @Test fun rejectsLatestStaleGapAndInvalidBounds() {
+        val day = 86_400_000L
+        assertTrue(analyzer.analyse(listOf(
+            session(1_000_000L), session(1_000_000L + day),
+            session(1_000_000L + 2 * day), session(1_000_000L + 200 * day)
+        )).isEmpty())
+        assertTrue(runCatching {
+            analyzer.analyse(emptyList(), minimumIntervalMillis = 0L)
+        }.isFailure)
+    }
+
+    @Test fun doesNotOverflowNextPrediction() {
+        val interval = 86_400_000L
+        val base = Long.MAX_VALUE - interval
+        val result = analyzer.analyse(listOf(
+            session(base - interval * 2), session(base - interval), session(base)
+        ))
+        assertTrue(result.isEmpty())
+    }
+}
