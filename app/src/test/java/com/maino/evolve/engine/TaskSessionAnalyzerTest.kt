@@ -1,0 +1,69 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.data.DeviceEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TaskSessionAnalyzerTest {
+    private val analyzer = TaskSessionAnalyzer()
+
+    private fun event(
+        id: String,
+        type: String,
+        timestamp: Long,
+        source: String = "AndroidSystemBroadcast",
+        attributes: String = ""
+    ) = DeviceEvent(id, type, source, timestamp, type, attributes)
+
+    @Test fun groupsNearbySignalsIntoOneSession() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "SCREEN_ON", 1_000L),
+            event("2", "NETWORK_AVAILABLE", 20_000L, "ConnectivityManager"),
+            event("3", "POWER_CONNECTED", 40_000L)
+        ))
+        assertEquals(1, sessions.size)
+        assertEquals(3, sessions.single().events.size)
+        assertEquals(39_000L, sessions.single().durationMillis)
+    }
+
+    @Test fun splitsSessionsOnlyWhenIdleGapExceedsBoundary() {
+        val gap = TaskSessionAnalyzer.DEFAULT_MAXIMUM_IDLE_GAP_MILLIS
+        val sessions = analyzer.analyse(listOf(
+            event("1", "SCREEN_ON", 1_000L),
+            event("2", "SCREEN_OFF", 1_000L + gap),
+            event("3", "SCREEN_ON", 2_000L + gap * 2)
+        ))
+        assertEquals(2, sessions.size)
+        assertEquals(2, sessions.first().events.size)
+    }
+
+    @Test fun ignoresInvalidAndNonSignalEvents() {
+        val sessions = analyzer.analyse(listOf(
+            event("bad", "SCREEN_ON", 0L),
+            event("noise", "OBSERVER_STARTED", 2_000L),
+            event("good", "SCREEN_ON", 3_000L),
+            event("good2", "SCREEN_OFF", 4_000L)
+        ))
+        assertEquals(1, sessions.size)
+        assertEquals(2, sessions.single().events.size)
+    }
+
+    @Test fun fingerprintUsesOnlyAllowlistedAndValidatedAttributes() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "BATTERY_STATE", 1_000L, attributes = "percent=15;plugged=false;secret=private"),
+            event("2", "NETWORK_CAPABILITIES", 2_000L, "ConnectivityManager", "wifi=true;validated=true")
+        ))
+        val fingerprint = sessions.single().contextFingerprint
+        assertTrue(fingerprint.contains("battery=low"))
+        assertTrue(fingerprint.contains("plugged=false"))
+        assertTrue(fingerprint.contains("wifi=true"))
+        assertTrue(fingerprint.contains("validated=true"))
+        assertTrue(!fingerprint.contains("private"))
+    }
+
+    @Test fun enforcesInputBounds() {
+        assertTrue(runCatching { analyzer.analyse(emptyList(), maximumIdleGapMillis = 0L) }.isFailure)
+        assertTrue(runCatching { analyzer.analyse(emptyList(), minimumEvents = 0) }.isFailure)
+    }
+}
