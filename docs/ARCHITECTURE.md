@@ -36,3 +36,11 @@ The app declares the Shizuku provider and checks binder availability and permiss
 
 ## Event sequence learning guardrails
 Sequence mining sorts locally stored events by timestamp and only pairs adjacent signals within a configurable time window (30 minutes by default). This avoids inventing a causal relationship between unrelated events separated by long periods with no recorded signal. The window is a task-adjacency heuristic, not a prediction that the user intends an automation. Repeated patterns remain reviewable draft suggestions; they do not execute. Recurrence prediction and intent inference require separate evidence and confidence calibration.
+
+## Automate This: offline learning pipeline
+The first learning pipeline now combines two separate evidence streams:
+
+- Sequence evidence: adjacent events are paired only when their timestamps are within the configured task-adjacency window (30 minutes by default).
+- Recurrence evidence: repeated events of the same type are analysed using the median interval and median absolute deviation. At least three distinct, valid observations are required; intervals outside the configured one-minute to 90-day bounds are excluded.
+
+The pipeline returns a report containing analysed-event count, recurring sequences, recurrence estimates, and safe draft opportunities. Confidence is a conservative heuristic, not a calibrated probability. The predicted next timestamp is informational only: no alarm, schedule, background action, or device change is created. Draft opportunities remain non-executing and require later review.
