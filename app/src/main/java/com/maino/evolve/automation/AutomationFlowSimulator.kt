@@ -40,7 +40,7 @@ class AutomationFlowSimulator(
             return AutomationSimulationResult(false, listOf("BLOCKED: no trigger"), initialState, "No trigger.")
         }
         fun acceptsTrigger(node: AutomationNode): Boolean {
-            val expected = node.config["event"] ?: node.config["filter"] ?: node.type.name
+            val expected = node.config["event"] ?: node.config["eventType"] ?: node.config["event_type"] ?: node.config["filter"] ?: node.type.name
             return trigger == expected || trigger == node.type.name ||
                 (node.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
         }
