@@ -101,26 +101,55 @@ class WorkflowApprovalEngine(
     }
 
     private fun fingerprint(flow: AutomationFlow): String {
+        // Length-prefix every field so user-controlled delimiters/newlines cannot
+        // make two different workflow definitions share the same canonical form.
         val canonical = buildString {
-            append(flow.id).append('|').append(flow.name).append('|')
-            append(flow.sourceFormat).append('|').append(flow.sourceVersion).append('\n')
+            fun field(value: String) {
+                append(value.length).append(':').append(value)
+            }
+            fun recordEnd() = append(';')
+
+            field("flow")
+            field(flow.id)
+            field(flow.name)
+            field(flow.sourceFormat)
+            field(flow.sourceVersion)
+            recordEnd()
+
             flow.nodes.sortedBy { it.id }.forEach { node ->
-                append(node.id).append('|').append(node.type.name).append('|').append(node.title).append('\n')
+                field("node")
+                field(node.id)
+                field(node.type.name)
+                field(node.title)
                 node.config.toSortedMap().forEach { (key, value) ->
-                    append(key).append('=').append(value).append('\n')
+                    field("config")
+                    field(key)
+                    field(value)
                 }
+                field("end-node")
+                recordEnd()
             }
             flow.connections.sortedWith(
                 compareBy<com.maino.evolve.automation.AutomationConnection> { it.fromNodeId }
                     .thenBy { it.fromPort }.thenBy { it.toNodeId }
             ).forEach { edge ->
-                append(edge.fromNodeId).append('|').append(edge.fromPort).append('|')
-                    .append(edge.toNodeId).append('\n')
+                field("edge")
+                field(edge.fromNodeId)
+                field(edge.fromPort)
+                field(edge.toNodeId)
+                recordEnd()
             }
             flow.variables.toSortedMap().forEach { (key, value) ->
-                append("var:").append(key).append('=').append(value).append('\n')
+                field("variable")
+                field(key)
+                field(value)
+                recordEnd()
             }
-            flow.constraints.sorted().forEach { append("constraint:").append(it).append('\n') }
+            flow.constraints.sorted().forEach {
+                field("constraint")
+                field(it)
+                recordEnd()
+            }
         }
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
