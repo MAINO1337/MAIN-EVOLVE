@@ -21,6 +21,20 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).valid)
     }
 
+    @Test fun rejectsBlankBlockIdentifiers() {
+        val trigger = AutomationNode(id = "", type = AutomationBlockType.TRIGGER)
+        val result = validator.validate(AutomationFlow(name = "bad id", nodes = listOf(trigger)))
+        assertTrue(result.issues.any { it.code == "EMPTY_BLOCK_ID" })
+    }
+
+    @Test fun rejectsGraphsWithTooManyConnections() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val edges = (0..750).map { AutomationConnection(trigger.id, "NEXT", end.id) }
+        val result = validator.validate(AutomationFlow(name = "large graph", nodes = listOf(trigger, end), connections = edges))
+        assertTrue(result.issues.any { it.code == "TOO_MANY_CONNECTIONS" })
+    }
+
     @Test fun rejectsFlowWithoutTrigger() {
         val flow = AutomationFlow(name = "No trigger", nodes = listOf(AutomationNode(type = AutomationBlockType.LOG_EVENT)))
         assertTrue(validator.validate(flow).issues.any { it.code == "NO_TRIGGER" })
