@@ -34,16 +34,23 @@ object AutomationImportService {
         return runCatching {
             val root = JSONObject(text)
             when (root.optString("format")) {
-                "MAINO_MACRO_INTERCHANGE" -> AutomationImportResult.NativeFlow(
-                    MacroDroidStyleAdapter.importMacroJson(text)
-                )
-                AutomationFlowCodec.FORMAT -> AutomationImportResult.NativeFlow(AutomationFlowCodec.decode(text))
+                "MAINO_MACRO_INTERCHANGE" -> validateImportedFlow(MacroDroidStyleAdapter.importMacroJson(text))
+                AutomationFlowCodec.FORMAT -> validateImportedFlow(AutomationFlowCodec.decode(text))
                 else -> if (root.has("trigger") && root.has("actions")) {
-                    AutomationImportResult.NativeFlow(MacroDroidStyleAdapter.importMacroJson(text))
+                    validateImportedFlow(MacroDroidStyleAdapter.importMacroJson(text))
                 } else AutomationImportResult.Unsupported("Unsupported automation JSON format.")
             }
         }.getOrElse {
-            AutomationImportResult.Unsupported("This file is not a supported MAINO EVOLVE or MacroDroid-style JSON export.")
+            AutomationImportResult.Unsupported("Import rejected: " + (it.message ?: "invalid automation data."))
         }
+    }
+
+    private fun validateImportedFlow(flow: AutomationFlow): AutomationImportResult {
+        val validation = AutomationFlowValidator().validate(flow)
+        if (!validation.valid) {
+            val reasons = validation.issues.take(4).joinToString("; ") { it.message }
+            return AutomationImportResult.Unsupported("Flow failed validation: $reasons")
+        }
+        return AutomationImportResult.NativeFlow(flow)
     }
 }
