@@ -61,9 +61,9 @@ class TaskSessionAnalyzer {
         val facts = sortedSetOf<String>()
         events.forEach { event ->
             if (event.source.isNotBlank()) facts += "source=${event.source}"
-            event.attributes.split(';').forEach { raw ->
+            event.attributes.split(';').forEach attributeLoop@ { raw ->
                 val parts = raw.trim().split('=', limit = 2)
-                if (parts.size != 2) return@forEach
+                if (parts.size != 2) return@attributeLoop
                 val key = parts[0].trim().lowercase()
                 val value = parts[1].trim().lowercase()
                 when (key) {
