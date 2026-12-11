@@ -44,6 +44,7 @@ class RecurringTaskPatternAnalyzer {
                 val deviations = validIntervals.map { kotlin.math.abs(it - median) }
                 val mad = median(deviations)
                 val deviationRatio = mad.toDouble() / median.toDouble()
+                if (deviationRatio > MAX_INTERVAL_DEVIATION_RATIO) return@mapNotNull null
                 val score = (0.45 + (ordered.size - minimumSessions).coerceAtMost(4) * 0.05 +
                     (1.0 - deviationRatio.coerceIn(0.0, 1.0)) * 0.15).coerceAtMost(MAX_HEURISTIC_SCORE)
                 val next = if (Long.MAX_VALUE - ordered.last().startTimestamp < median) return@mapNotNull null
@@ -75,6 +76,7 @@ class RecurringTaskPatternAnalyzer {
     companion object {
         const val DEFAULT_MINIMUM_INTERVAL_MILLIS = 60_000L
         const val DEFAULT_MAXIMUM_INTERVAL_MILLIS = 90L * 24L * 60L * 60L * 1000L
+        const val MAX_INTERVAL_DEVIATION_RATIO = 0.35
         const val MAX_HEURISTIC_SCORE = 0.85
     }
 }
