@@ -23,6 +23,8 @@ class AutomateThisLearningEngineTest {
         assertEquals(1, report.sequences.size)
         assertEquals("SCREEN_ON", report.sequences.single().firstEventType)
         assertEquals("SCREEN_OFF", report.sequences.single().secondEventType)
+        assertEquals(3, report.taskSessions.size)
+        assertTrue(report.taskSessions.all { it.events.size == 2 })
         assertEquals(2, report.recurrencePredictions.size)
         assertTrue(report.recurrencePredictions.any { it.eventType == "SCREEN_ON" })
         assertTrue(report.recurrencePredictions.any { it.eventType == "SCREEN_OFF" })
