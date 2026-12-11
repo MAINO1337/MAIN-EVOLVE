@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AutomationFlowCodecTest {
+    @Test fun legacyStepDecodingUsesStableNodeIds() {
+        val first = AutomationFlowCodec.fromLegacySteps("TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nRECORD_EVENT\nEND")
+        val second = AutomationFlowCodec.fromLegacySteps("TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nRECORD_EVENT\nEND")
+        assertEquals(first.nodes.map { it.id }, second.nodes.map { it.id })
+        assertEquals(first.connections, second.connections)
+    }
+
     @Test fun roundTripsNativeFlow() {
         val start = AutomationNode(type = AutomationBlockType.WIFI_DISCONNECTED)
         val wait = AutomationNode(type = AutomationBlockType.WAIT, config = mapOf("durationMs" to "1000"))

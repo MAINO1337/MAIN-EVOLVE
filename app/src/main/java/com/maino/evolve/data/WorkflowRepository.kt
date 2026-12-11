@@ -5,7 +5,10 @@ import com.maino.evolve.automation.AutomationFlowCodec
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
-class WorkflowRepository(private val dao: WorkflowDao) {
+class WorkflowRepository(
+    private val dao: WorkflowDao,
+    private val approvalDao: WorkflowApprovalDao? = null
+) {
     fun observeWorkflows(): Flow<List<WorkflowRecord>> = dao.observeAll()
 
     suspend fun createStarterWorkflow() {
@@ -25,6 +28,8 @@ class WorkflowRepository(private val dao: WorkflowDao) {
     }
 
     suspend fun saveFlow(flow: AutomationFlow) {
+        // Editing a flow invalidates prior consent before the new draft is persisted.
+        approvalDao?.delete(flow.id)
         dao.upsert(
             WorkflowRecord(
                 id = flow.id,
@@ -36,5 +41,8 @@ class WorkflowRepository(private val dao: WorkflowDao) {
         )
     }
 
-    suspend fun delete(id: String) = dao.deleteById(id)
+    suspend fun delete(id: String) {
+        approvalDao?.delete(id)
+        dao.deleteById(id)
+    }
 }

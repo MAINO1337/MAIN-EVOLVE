@@ -1,7 +1,6 @@
 package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,18 +21,23 @@ class EvolveDashboardInstrumentedTest {
                     events = emptyList<DeviceEvent>(),
                     totalEventCount = 0,
                     workflows = emptyList(),
+                    approvals = emptyList(),
+                    executions = emptyList(),
                     genomes = emptyList(),
                     onEvolve = {},
                     observationEnabled = true,
                     onObservationToggle = {},
                     onCreateWorkflow = {},
                     onSaveOpportunity = { _, _ -> },
+                    onClearHistory = {},
+                    onDeleteWorkflow = {},
+                    onApproveWorkflow = {},
+                    onRevokeWorkflow = {},
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
+                    onExportAutomateFlo = {},
                     onExportMacroFlow = {},
-                    onClearHistory = {},
-                    onDeleteWorkflow = {},
                     shizukuTerminalState = "NOT_RUNNING",
                     terminalOutput = "No terminal command executed.",
                     rishReady = false,
@@ -47,11 +51,11 @@ class EvolveDashboardInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertExists()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
-        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
-        composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
-        composeRule.onNodeWithText("No device events recorded yet. Keep the app open to observe network and system signals.").assertExists()
+        composeRule.onNodeWithText("MAINO EVOLVE").fetchSemanticsNode()
+        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").fetchSemanticsNode()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").fetchSemanticsNode()
+        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").fetchSemanticsNode()
+        composeRule.onNodeWithText("CLEAR HISTORY").fetchSemanticsNode()
+        composeRule.onNodeWithText("No device events recorded yet. Keep the app open to observe network and system signals.").fetchSemanticsNode()
     }
 }

@@ -35,15 +35,22 @@ class AutomationFlowSimulator(
         }
 
         val byId = flow.nodes.associateBy { it.id }
-        val start = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
-            ?: return AutomationSimulationResult(false, listOf("BLOCKED: no trigger"), initialState, "No trigger.")
-        val expected = start.config["event"] ?: start.config["filter"] ?: start.type.name
-        if (trigger != expected && trigger != start.type.name && !(start.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")) {
-            return AutomationSimulationResult(
-                false, listOf("TRIGGER MISMATCH: expected " + expected + ", received " + trigger),
-                initialState, "Trigger did not match."
-            )
+        val triggerNodes = flow.nodes.filter { it.type.family == "TRIGGER" }
+        if (triggerNodes.isEmpty()) {
+            return AutomationSimulationResult(false, listOf("BLOCKED: no trigger"), initialState, "No trigger.")
         }
+        fun acceptsTrigger(node: AutomationNode): Boolean {
+            val expected = node.config["event"] ?: node.config["eventType"] ?: node.config["event_type"] ?: node.config["filter"] ?: node.type.name
+            return trigger == expected || trigger == node.type.name ||
+                (node.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
+        }
+        val start = triggerNodes.firstOrNull(::acceptsTrigger)
+            ?: return AutomationSimulationResult(
+                false,
+                listOf("TRIGGER MISMATCH: expected one of " + triggerNodes.joinToString { it.config["event"] ?: it.config["filter"] ?: it.type.name } + ", received " + trigger),
+                initialState,
+                "Trigger did not match."
+            )
 
         var state = initialState
         var currentId = flow.connections.firstOrNull { it.fromNodeId == start.id && it.fromPort == "NEXT" }?.toNodeId
@@ -92,7 +99,11 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> {
                     val expression = node.config["expression"].orEmpty()
-                    val passed = state.variables[expression] == "true" || expression.equals("true", true)
+                    val passed = AutomationExpressionEvaluator.evaluate(expression, state.variables)
+                        ?: return AutomationSimulationResult(
+                            false, trace + "BLOCKED: invalid or unresolved condition: " + expression,
+                            state, "Condition could not be evaluated safely."
+                        )
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
                 }

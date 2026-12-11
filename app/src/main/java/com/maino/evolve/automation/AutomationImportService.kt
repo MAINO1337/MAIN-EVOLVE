@@ -6,10 +6,16 @@ import org.json.JSONObject
 sealed class AutomationImportResult {
     data class NativeFlow(val flow: AutomationFlow) : AutomationImportResult()
     data class AutomateFloRecognized(
-        val header: AutomateFloHeader,
+        val inspection: AutomateFloInspection,
         val originalBase64: String,
-        val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
-    ) : AutomationImportResult()
+        val decodedFlow: AutomationFlow? = null,
+        val sourceFilename: String,
+        val detectionMethod: String,
+        val filenameExtensionMismatch: Boolean,
+        val message: String = if (decodedFlow == null) "Automate file recognised and preserved. Its graph was not decoded because verified block schemas are unavailable." else "Automate graph decoded using the currently enabled version profile; original bytes are also preserved."
+    ) : AutomationImportResult() {
+        val header: AutomateFloHeader get() = inspection.header
+    }
     data class Unsupported(val message: String) : AutomationImportResult()
 }
 
@@ -18,12 +24,31 @@ object AutomationImportService {
         if (bytes.size > 5 * 1024 * 1024) {
             return AutomationImportResult.Unsupported("Import is limited to 5 MB per file.")
         }
-        if (filename.endsWith(".flo", ignoreCase = true)) {
+        val extensionClaimsFlo = filename.endsWith(".flo", ignoreCase = true)
+        val signatureMatches = hasAutomateFloMagic(bytes)
+        if (extensionClaimsFlo || signatureMatches) {
             return try {
-                val header = AutomateFloHeaderReader.read(bytes)
+                val inspection = AutomateFloInspector.inspect(bytes)
+                val decoded = if (inspection.versionProfile.canDecodeGraph) {
+                    runCatching {
+                        AutomateFloGraphDecoder.decode(bytes, filename.substringBeforeLast('.', filename))
+                    }.getOrNull()
+                } else null
+                val hasNonFloExtension = filename.substringAfterLast('.', missingDelimiterValue = "")
+                    .isNotEmpty() && !extensionClaimsFlo
                 AutomationImportResult.AutomateFloRecognized(
-                    header = header,
-                    originalBase64 = Base64.getEncoder().encodeToString(bytes)
+                    inspection = inspection.copy(graphDecoded = decoded != null),
+                    originalBase64 = Base64.getEncoder().encodeToString(bytes),
+                    decodedFlow = decoded,
+                    sourceFilename = filename,
+                    detectionMethod = when {
+                        extensionClaimsFlo && signatureMatches -> "EXTENSION_AND_SIGNATURE"
+                        signatureMatches -> "BINARY_SIGNATURE"
+                        else -> "FILENAME_EXTENSION"
+                    },
+                    // A missing extension is not a misleading extension. Only flag an
+                    // actual, non-empty suffix that conflicts with the Automate signature.
+                    filenameExtensionMismatch = signatureMatches && hasNonFloExtension
                 )
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")
@@ -46,4 +71,11 @@ object AutomationImportService {
             AutomationImportResult.Unsupported("This file is not a supported MAINO EVOLVE or MacroDroid-style JSON export.")
         }
     }
+
+    private fun hasAutomateFloMagic(bytes: ByteArray): Boolean =
+        bytes.size >= 4 &&
+            bytes[0] == 0x4C.toByte() &&
+            bytes[1] == 0x41.toByte() &&
+            bytes[2] == 0x46.toByte() &&
+            bytes[3] == 0x6C.toByte()
 }
