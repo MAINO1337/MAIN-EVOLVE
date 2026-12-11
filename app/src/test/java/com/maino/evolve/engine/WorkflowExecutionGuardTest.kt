@@ -41,6 +41,28 @@ class WorkflowExecutionGuardTest {
         assertTrue(runCatching { guard.recordExecution("another", 19_000L) }.isFailure)
     }
 
+    @Test fun atomicAdmissionRecordsSuccessfulAutomaticInvocation() {
+        val guard = WorkflowExecutionGuard()
+        assertTrue(guard.authorizeAndRecord("wifi", 5_000L, false, 10_000L).allowed)
+        val second = guard.authorizeAndRecord("wifi", 5_000L, false, 12_000L)
+        assertFalse(second.allowed)
+        assertTrue(second.reason.contains("Cooldown"))
+    }
+
+    @Test fun rejectedAtomicAdmissionDoesNotRecordExecution() {
+        val guard = WorkflowExecutionGuard()
+        guard.recordExecution("wifi", 10_000L)
+        assertFalse(guard.authorizeAndRecord("wifi", 5_000L, false, 12_000L).allowed)
+        assertTrue(guard.authorizeAndRecord("other", 0L, false, 12_000L).allowed)
+    }
+
+    @Test fun atomicAdmissionRejectsClockRollbackWithoutMutatingHistory() {
+        val guard = WorkflowExecutionGuard()
+        guard.recordExecution("wifi", 20_000L)
+        assertFalse(guard.authorizeAndRecord("wifi", 0L, false, 19_000L).allowed)
+        assertTrue(guard.authorizeAndRecord("other", 0L, false, 20_001L).allowed)
+    }
+
     @Test fun invalidInputsAreRejected() {
         val guard = WorkflowExecutionGuard()
         assertFalse(guard.canExecute("", 0L, false, 1L).allowed)
