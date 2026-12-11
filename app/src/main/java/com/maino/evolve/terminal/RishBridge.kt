@@ -69,9 +69,37 @@ object RishBridge {
                     environment()["RISH_PRESERVE_ENV"] = "0"
                 }
                 .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }.take(12_000)
-            val exitCode = process.waitFor()
-            RishResult(command, exitCode, output)
+            val captured = StringBuilder()
+            val truncated = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                process.inputStream.bufferedReader().use { stream ->
+                    val buffer = CharArray(1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        synchronized(captured) {
+                            val remaining = 12_000 - captured.length
+                            if (remaining > 0) captured.append(buffer, 0, minOf(count, remaining))
+                            if (count > remaining) truncated.set(true)
+                        }
+                    }
+                }
+            }.apply { isDaemon = true; name = "evolve-rish-output" }
+            reader.start()
+            val finished = process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+                throw java.util.concurrent.TimeoutException("Rish command exceeded the 15-second execution limit.")
+            }
+            reader.join(1_000)
+            if (reader.isAlive) {
+                process.inputStream.close()
+                reader.join(1_000)
+            }
+            val output = synchronized(captured) { captured.toString() } +
+                if (truncated.get()) "\\n[Output truncated at 12,000 characters.]" else ""
+            RishResult(command, process.exitValue(), output)
         }
     }
 
