@@ -98,7 +98,7 @@ object RishBridge {
                 reader.join(1_000)
             }
             val output = synchronized(captured) { captured.toString() } +
-                if (truncated.get()) "\\n[Output truncated at 12,000 characters.]" else ""
+                if (truncated.get()) "\n[Output truncated at 12,000 characters.]" else ""
             RishResult(command, process.exitValue(), output)
         }
     }
