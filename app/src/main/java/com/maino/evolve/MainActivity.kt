@@ -246,7 +246,7 @@ class MainActivity : ComponentActivity() {
         shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
-            .getBoolean("observation_enabled", true)
+            .getBoolean("observation_enabled", false)
         if (observationEnabled) requestNotificationPermissionAndStart()
     }
 

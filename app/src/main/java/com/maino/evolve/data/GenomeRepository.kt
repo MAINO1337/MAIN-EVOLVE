@@ -1,7 +1,5 @@
 package com.maino.evolve.data
 
-import com.maino.evolve.automation.AutomationFlow
-import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.engine.AutomationGene
 import com.maino.evolve.engine.EvolutionEngine
 import com.maino.evolve.engine.Genome
@@ -43,19 +41,6 @@ class GenomeRepository(
         return records
     }
 
-    suspend fun saveFlow(flow: AutomationFlow) {
-        dao.upsert(
-            WorkflowRecord(
-                id = flow.id,
-                name = flow.name.take(80),
-                steps = AutomationFlowCodec.encode(flow),
-                createdAt = System.currentTimeMillis(),
-                status = "DRAFT"
-            )
-        )
-    }
-
-    suspend fun delete(id: String) = dao.deleteById(id)
 }
 
 /** Native graph JSON is intentionally not flattened into a linear genome. */

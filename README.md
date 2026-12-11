@@ -30,7 +30,7 @@ A local-first Android automation research and creation environment.
 
 ## Safety and privacy
 
-- Observation data and workflows are stored locally. The user-enabled foreground service displays an ongoing notification with a Stop action.
+- Observation is off by default and requires an explicit in-app opt-in. Observation data and workflows are stored locally. The foreground service displays an ongoing notification with a Stop action; Android 13+ notification access is requested once.
 - The current observer set records network, battery, power and display state only; it does not capture screen contents, keystrokes or message contents.
 - Android/OEM process management, force-stop and battery controls can still interrupt observation. HONOR GFY-LX2 validation remains outstanding.
 - The Android 14 `specialUse` foreground-service declaration is documented in the manifest. Google Play distribution requires review and acceptance of the declared use case.

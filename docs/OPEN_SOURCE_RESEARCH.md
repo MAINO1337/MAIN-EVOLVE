@@ -24,6 +24,21 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 - Integration: EVOLVE now has an independently implemented, platform-neutral WorkflowExecutionGuard with injected timestamps, cooldown checks, bounded loop history and unit tests. This is not a copy of AutoMatrix's Android action executor. The guard is not wired to real-world execution because EVOLVE's workflow runtime remains sandbox-only.
 - Compatibility warning: permission-sensitive accessibility, notification, settings and device-control components are not imported wholesale. Each future action adapter must be individually permission-gated and reviewed.
 
+### OpenTasker
+
+- Project: https://github.com/SysAdminDoc/OpenTasker
+- Licence: MIT, according to the repository's published project metadata and licence references.
+- Reviewed public project documentation and changelog: a mature local-first automation engine with preview/simulation/review gates, permission admission, cooldown and collision handling, event-source health diagnostics, structured run logs, bounded retries, import review, and WorkManager-backed restoration of temporary state.
+- Integration decision: architectural reference only in this batch. The repository's current toolchain and feature surface are substantially larger and newer than EVOLVE's Android 14 / compileSdk 35 baseline. No unreviewed engine or action-executor code was copied. A later focused port must isolate pure Kotlin components, preserve MIT notices, and add EVOLVE-specific tests.
+- Particularly valuable future patterns: explicit admission decisions, cause-linked execution IDs, observable health states (Loading/Ready/Stale/Error), state restoration journals, retry only for explicitly idempotent operations, and fail-closed permission gates.
+
+### Easer
+
+- Project: https://github.com/renyuneyun/Easer
+- Licence: GPL-3.0-or-later.
+- Relevance: event/condition/action automation model and plugin extension architecture.
+- Integration decision: reference only. Its copyleft licence and older Android/Java implementation make wholesale code import inappropriate for this project without a deliberate licensing decision. Prefer to reproduce compatible concepts independently.
+
 ### automate-flo
 
 - Project: https://github.com/stevendejongnl/automate-flo
@@ -31,6 +46,14 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 - Licence status: no repository licence was declared in GitHub repository metadata at review time. EVOLVE therefore does not copy or vendor its source code.
 - Integration decision: use its public format research as a lead for an independently implemented parser, then validate every supported block with real .flo fixtures and round-trip tests. Current EVOLVE support remains header recognition and opaque-byte preservation only. Do not claim full .flo compatibility.
 - Important distinction: the .flo format is undocumented and reverse-engineered; parser self-consistency is not sufficient. Real Automate import acceptance is the strongest compatibility test.
+
+### Android UsageStats and Accessibility policy
+
+- UsageStats API: https://developer.android.com/reference/android/app/usage/UsageStatsManager
+- Google Play AccessibilityService policy: https://support.google.com/googleplay/android-developer/answer/10964491
+- UsageStats provides app-usage history/events but requires the user to grant Usage Access through Android Settings. This is a suitable optional source for coarse foreground-app context if the user explicitly enables it and the data remains local.
+- Google Play policy restricts general automation apps from using AccessibilityService to autonomously initiate, plan and execute actions. Deterministic user-authored scripts are treated differently. EVOLVE's learning engine must therefore generate reviewable suggestions, not autonomously decide and carry out UI actions. Accessibility must not be treated as a general-purpose invisible observation channel.
+- Integration decision: Usage Access remains a future opt-in observer; AccessibilityService is not adopted as the default engine.
 
 ### Android WorkManager
 
