@@ -41,4 +41,20 @@ class WorkflowApprovalEngineTest {
             id = "opaque", type = AutomationBlockType.OPAQUE_IMPORTED))
         assertFalse(WorkflowApprovalEngine().assess(changed).approvable)
     }
+
+    @Test fun rejectsNotificationActionUntilRuntimeAdapterExists() {
+        val flow = validFlow().copy(nodes = listOf(
+            AutomationNode(id = "trigger", type = AutomationBlockType.TRIGGER),
+            AutomationNode(id = "notify", type = AutomationBlockType.SHOW_NOTIFICATION,
+                config = mapOf("message" to "hello")),
+            AutomationNode(id = "end", type = AutomationBlockType.END)
+        ), connections = listOf(
+            AutomationConnection("trigger", "NEXT", "notify"),
+            AutomationConnection("notify", "NEXT", "end")
+        ))
+        val assessment = WorkflowApprovalEngine().assess(flow)
+        assertFalse(assessment.approvable)
+        assertTrue(assessment.blockedReasons.any { it.contains("SHOW_NOTIFICATION") })
+        assertTrue(WorkflowApprovalEngine().approve(flow, true).isFailure)
+    }
 }
