@@ -57,4 +57,20 @@ class WorkflowApprovalEngineTest {
         assertTrue(assessment.blockedReasons.any { it.contains("SHOW_NOTIFICATION") })
         assertTrue(WorkflowApprovalEngine().approve(flow, true).isFailure)
     }
+
+    @Test fun approvalFingerprintSeparatesDelimiterInjectionInConfigValues() {
+        val original = validFlow()
+        val originalLog = original.nodes.first { it.id == "log" }
+        val first = original.copy(nodes = original.nodes.map {
+            if (it.id == "log") it.copy(config = mapOf("a" to "x\\nb=y")) else it
+        })
+        val second = original.copy(nodes = original.nodes.map {
+            if (it.id == "log") it.copy(config = mapOf("a" to "x", "b" to "y")) else it
+        })
+        assertEquals(originalLog.id, first.nodes.first { it.id == "log" }.id)
+        val engine = WorkflowApprovalEngine()
+        val receipt = engine.approve(first, true).getOrThrow()
+        assertFalse("Different config maps must never share an approval scope.", engine.isCurrent(second, receipt))
+    }
+
 }
