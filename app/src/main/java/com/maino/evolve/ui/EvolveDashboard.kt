@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -20,13 +21,14 @@ import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
-import com.maino.evolve.engine.OpportunityEngine
 import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SandboxSimulator
 import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
-import com.maino.evolve.engine.SequencePatternDetector
 import com.maino.evolve.engine.AutomateThisLearningEngine
+import com.maino.evolve.engine.AutomateThisLearningReport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
 
@@ -70,7 +72,12 @@ fun EvolveDashboard(
         )
         return
     }
-    val learningReport = remember(learningEvents) { AutomateThisLearningEngine().analyse(learningEvents) }
+    val learningReport by produceState(
+        initialValue = AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList()),
+        learningEvents
+    ) {
+        value = withContext(Dispatchers.Default) { AutomateThisLearningEngine().analyse(learningEvents) }
+    }
     val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
     val opportunities = learningReport.draftOpportunities
     val safetyGate = remember { WorkflowSafetyGate() }
