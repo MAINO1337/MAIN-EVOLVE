@@ -29,6 +29,9 @@ import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
 
@@ -73,7 +76,7 @@ fun EvolveDashboard(
         return
     }
     val learningReport by produceState(
-        initialValue = AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+        initialValue = AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
         key1 = learningEvents
     ) {
         value = withContext(Dispatchers.Default) { AutomateThisLearningEngine().analyse(learningEvents) }
@@ -123,6 +126,17 @@ fun EvolveDashboard(
             Text("RECURRENCE SIGNALS", color = Color(0xFF39D5C8), fontSize = 11.sp)
             learningReport.recurrencePredictions.take(3).forEach { prediction ->
                 Text("${prediction.eventType}: median interval ${prediction.medianIntervalMillis / 60000L} min | heuristic confidence ${(prediction.confidence * 100).toInt()}%", color = Color(0xFFD7E2E8), fontSize = 11.sp)
+            }
+        }
+        if (learningReport.recurringTaskPatterns.isNotEmpty()) {
+            Text("REPEATING TASK SHAPES", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            learningReport.recurringTaskPatterns.take(3).forEach { pattern ->
+                Text("${pattern.eventSignature.replace("|", " + ")} | ${pattern.sessionCount} sessions",
+                    color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                Text("Typical interval: ${pattern.medianIntervalMillis / 3_600_000L} h | next estimated: ${formatLearningTimestamp(pattern.nextExpectedTimestamp)}",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text("Evidence score: ${(pattern.heuristicEvidenceScore * 100).toInt()}% | purpose not established",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
             }
         }
         if (learningReport.activityHypotheses.isNotEmpty()) {
@@ -367,3 +381,7 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
         }
     }
 }
+
+
+private fun formatLearningTimestamp(timestamp: Long): String =
+    SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date(timestamp))
