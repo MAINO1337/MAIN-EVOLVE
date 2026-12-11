@@ -137,8 +137,8 @@ class AutomationFlowSimulator(
                     currentId = edge(flow, node.id, "NEXT")
                 }
                 AutomationBlockType.ACTION -> {
-                    trace += "SIMULATED ACTION: " + node.title
-                    currentId = edge(flow, node.id, "NEXT")
+                    val reason = "Generic action block has no explicitly supported simulator implementation: " + node.title
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
                 }
                 AutomationBlockType.OPAQUE_IMPORTED -> {
                     val reason = "Imported block is not decoded: " + node.title
