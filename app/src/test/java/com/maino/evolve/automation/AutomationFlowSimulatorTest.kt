@@ -166,4 +166,104 @@ class AutomationFlowSimulatorTest {
         assertFalse(simulator.run(flow, "POWER_CONNECTED").completed)
     }
 
+
+    @Test fun boundedLoopExecutesBodyExactlyConfiguredTimes() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
+        val loop = AutomationNode(id = "loop", type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "3"))
+        val body = AutomationNode(id = "body", type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(id = "end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Bounded loop",
+            nodes = listOf(trigger, loop, body, end),
+            connections = listOf(
+                AutomationConnection("t", "NEXT", "loop"),
+                AutomationConnection("loop", "NEXT", "body"),
+                AutomationConnection("body", "NEXT", "loop"),
+                AutomationConnection("loop", "ERROR", "end")
+            )
+        )
+        val result = simulator.run(flow, "MANUAL")
+        assertTrue(result.completed)
+        assertEquals(3, result.finalState.simulatedLogEntries)
+        assertTrue(result.trace.any { it == "LOOP iteration 4 / 3" })
+    }
+
+    @Test fun simulationStopsWhenGlobalStepBudgetIsExhausted() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
+        val loop = AutomationNode(id = "loop", type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "100"))
+        val body = AutomationNode(id = "body", type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(id = "end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Step budget",
+            nodes = listOf(trigger, loop, body, end),
+            connections = listOf(
+                AutomationConnection("t", "NEXT", "loop"),
+                AutomationConnection("loop", "NEXT", "body"),
+                AutomationConnection("body", "NEXT", "loop"),
+                AutomationConnection("loop", "ERROR", "end")
+            )
+        )
+        val result = AutomationFlowSimulator(maxSteps = 5).run(flow, "MANUAL")
+        assertFalse(result.completed)
+        assertEquals("Maximum simulation steps exceeded.", result.blockedReason)
+    }
+
+    @Test fun opaqueImportedBlocksFailClosedWithoutChangingState() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
+        val opaque = AutomationNode(id = "opaque", type = AutomationBlockType.OPAQUE_IMPORTED, title = "Unknown imported action")
+        val end = AutomationNode(id = "end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Unknown imported block",
+            nodes = listOf(trigger, opaque, end),
+            connections = listOf(
+                AutomationConnection("t", "NEXT", "opaque"),
+                AutomationConnection("opaque", "NEXT", "end")
+            )
+        )
+        val initial = VirtualDeviceState(batteryPercent = 42, variables = mapOf("safe" to "unchanged"))
+        val result = simulator.run(flow, "MANUAL", initial)
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("not decoded"))
+        assertEquals(initial, result.finalState)
+    }
+
+    @Test fun setVariableChangesOnlyVirtualStateAndCanBeReadByBranch() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
+        val set = AutomationNode(id = "set", type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "mode", "value" to "quiet"))
+        val branch = AutomationNode(id = "branch", type = AutomationBlockType.BRANCH, config = mapOf("expression" to "mode == quiet"))
+        val log = AutomationNode(id = "log", type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(id = "end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Virtual variable",
+            nodes = listOf(trigger, set, branch, log, end),
+            connections = listOf(
+                AutomationConnection("t", "NEXT", "set"),
+                AutomationConnection("set", "NEXT", "branch"),
+                AutomationConnection("branch", "YES", "log"),
+                AutomationConnection("branch", "NO", "end"),
+                AutomationConnection("log", "NEXT", "end")
+            )
+        )
+        val initial = VirtualDeviceState()
+        val result = simulator.run(flow, "MANUAL", initial)
+        assertTrue(result.completed)
+        assertEquals("quiet", result.finalState.variables["mode"])
+        assertEquals(1, result.finalState.simulatedLogEntries)
+        assertTrue(initial.variables.isEmpty())
+    }
+
+    @Test fun validatorFailurePreventsAnySimulationMutation() {
+        val trigger = AutomationNode(id = "t", type = AutomationBlockType.TRIGGER)
+        val flow = AutomationFlow(
+            name = "Invalid output",
+            nodes = listOf(trigger),
+            connections = listOf(AutomationConnection("t", "INVALID", "missing"))
+        )
+        val initial = VirtualDeviceState(networkAvailable = false, batteryPercent = 13)
+        val result = simulator.run(flow, "MANUAL", initial)
+        assertFalse(result.completed)
+        assertEquals("Flow validation failed.", result.blockedReason)
+        assertEquals(initial, result.finalState)
+    }
+
 }
