@@ -77,6 +77,39 @@ class AutomationFlowSimulatorTest {
         assertTrue(result.blockedReason.orEmpty().contains("no explicitly supported simulator implementation"))
     }
 
+    @Test fun rejectsOutOfRangeVirtualBatteryStateBeforeRunning() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Invalid state",
+            nodes = listOf(trigger, end),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
+        val invalid = VirtualDeviceState(batteryPercent = 101)
+        val result = simulator.run(flow, "MANUAL", invalid)
+        assertFalse(result.completed)
+        assertEquals(invalid, result.finalState)
+        assertTrue(result.blockedReason.orEmpty().contains("0–100"))
+    }
+
+    @Test fun rejectsNegativeSimulationLogCount() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Invalid log count",
+            nodes = listOf(trigger, end),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
+        val result = simulator.run(flow, "MANUAL", VirtualDeviceState(simulatedLogEntries = -1))
+        assertFalse(result.completed)
+        assertEquals(-1, result.finalState.simulatedLogEntries)
+    }
+
+    @Test fun rejectsUnboundedSimulatorStepBudgetAtConstruction() {
+        assertTrue(runCatching { AutomationFlowSimulator(maxSteps = 0) }.isFailure)
+        assertTrue(runCatching { AutomationFlowSimulator(maxSteps = 5_001) }.isFailure)
+    }
+
     @Test fun rejectsTriggerMismatch() {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)
