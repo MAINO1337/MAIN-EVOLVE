@@ -162,7 +162,7 @@ fun EvolveDashboard(
                     color = Color(0xFFD7E2E8), fontSize = 11.sp)
                 Text("Typical interval: ${pattern.medianIntervalMillis / 3_600_000L} h | next estimated: ${formatLearningTimestamp(pattern.nextExpectedTimestamp)}",
                     color = Color(0xFF91A3AE), fontSize = 10.sp)
-                Text("Evidence score: ${(pattern.heuristicEvidenceScore * 100).toInt()}% | purpose not established",
+                Text("Contexts: ${pattern.contextFingerprints.joinToString(", ").ifBlank { "none" }}", color = Color(0xFF91A3AE), fontSize = 10.sp)\n                Text("Evidence score: ${(pattern.heuristicEvidenceScore * 100).toInt()}% | purpose not established",
                     color = Color(0xFF91A3AE), fontSize = 10.sp)
             }
         }

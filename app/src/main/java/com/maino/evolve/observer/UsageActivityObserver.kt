@@ -6,7 +6,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
 import com.maino.evolve.data.EventRepository
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart\nimport kotlinx.coroutines.currentCoroutineContext\nimport kotlinx.coroutines.job\nimport kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -37,13 +37,14 @@ class UsageActivityObserver(context: Context, private val repository: EventRepos
             return
         }
 
-        pollingJob = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val currentJob = currentCoroutineContext().job
             var cursor = preferences.getLong(LAST_READ_KEY, 0L)
             var consecutiveErrors = 0
             try {
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    if (cursor <= 0L || cursor > now) cursor = (now - POLL_INTERVAL_MILLIS).coerceAtLeast(0L)
+                    if (cursor <= 0L || cursor > now) {\n                        cursor = now\n                        preferences.edit().putLong(LAST_READ_KEY, cursor).apply()\n                    }
                     if (now > cursor) {
                         try {
                             val events = manager.queryEvents(cursor, now)
@@ -64,6 +65,8 @@ class UsageActivityObserver(context: Context, private val repository: EventRepos
                                 "UsageStatsManager",
                                 "Usage Access was revoked; app-context observation stopped."
                             )
+                            cursor = System.currentTimeMillis()
+                            preferences.edit().putLong(LAST_READ_KEY, cursor).apply()
                             break
                         } catch (error: RuntimeException) {
                             consecutiveErrors++
@@ -78,15 +81,19 @@ class UsageActivityObserver(context: Context, private val repository: EventRepos
                     delay(POLL_INTERVAL_MILLIS)
                 }
             } finally {
-                synchronized(this@UsageActivityObserver) { pollingJob = null }
+                synchronized(this@UsageActivityObserver) { if (pollingJob === currentJob) pollingJob = null }
             }
         }
+        pollingJob = job
+        job.start()
     }
 
     @Synchronized
     fun stop() {
         pollingJob?.cancel()
         pollingJob = null
+        // Do not backfill app usage from periods when the user had observation off.
+        preferences.edit().putLong(LAST_READ_KEY, System.currentTimeMillis()).apply()
     }
 
     fun close() {
