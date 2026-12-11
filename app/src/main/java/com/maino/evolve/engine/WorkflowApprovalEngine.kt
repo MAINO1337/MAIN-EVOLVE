@@ -45,7 +45,6 @@ class WorkflowApprovalEngine(
         AutomationBlockType.WAIT,
         AutomationBlockType.SET_VARIABLE,
         AutomationBlockType.LOG_EVENT,
-        AutomationBlockType.SHOW_NOTIFICATION,
         AutomationBlockType.BRANCH,
         AutomationBlockType.LOOP,
         AutomationBlockType.END
@@ -59,9 +58,6 @@ class WorkflowApprovalEngine(
             reasons += "${node.type.name} is not admitted to the initial approved runtime."
         }
         val capabilities = buildSet {
-            if (flow.nodes.any { it.type == AutomationBlockType.SHOW_NOTIFICATION }) {
-                add("POST_NOTIFICATIONS")
-            }
             if (flow.nodes.any { it.type == AutomationBlockType.APP_FOREGROUND }) {
                 add("ACCESSIBILITY_OBSERVATION")
             }
