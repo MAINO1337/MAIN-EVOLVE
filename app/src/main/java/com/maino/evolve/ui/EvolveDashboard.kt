@@ -73,7 +73,7 @@ fun EvolveDashboard(
         return
     }
     val learningReport by produceState(
-        initialValue = AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList()),
+        initialValue = AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
         key1 = learningEvents
     ) {
         value = withContext(Dispatchers.Default) { AutomateThisLearningEngine().analyse(learningEvents) }
@@ -123,6 +123,15 @@ fun EvolveDashboard(
             Text("RECURRENCE SIGNALS", color = Color(0xFF39D5C8), fontSize = 11.sp)
             learningReport.recurrencePredictions.take(3).forEach { prediction ->
                 Text("${prediction.eventType}: median interval ${prediction.medianIntervalMillis / 60000L} min | heuristic confidence ${(prediction.confidence * 100).toInt()}%", color = Color(0xFFD7E2E8), fontSize = 11.sp)
+            }
+        }
+        if (learningReport.activityHypotheses.isNotEmpty()) {
+            Text("OBSERVED ACTIVITY CLASSES", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            learningReport.activityHypotheses.take(4).forEach { hypothesis ->
+                Text("${hypothesis.activityClass} | evidence score ${(hypothesis.heuristicEvidenceScore * 100).toInt()}% | ${hypothesis.supportingEventCount} signals",
+                    color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                Text(hypothesis.explanation + " User purpose: not established.",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
             }
         }
         if (learningReport.taskSessions.isNotEmpty()) {
