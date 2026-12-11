@@ -26,12 +26,14 @@ import com.maino.evolve.engine.SandboxSimulator
 import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.SequencePatternDetector
+import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
 
 @Composable
 fun EvolveDashboard(
     events: List<DeviceEvent>,
+    learningEvents: List<DeviceEvent>,
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
     genomes: List<GenomeRecord>,
@@ -68,9 +70,9 @@ fun EvolveDashboard(
         )
         return
     }
-    val patterns = remember(events) { PatternDetector().detect(events, minimumOccurrences = 3) }
-    val sequences = remember(events) { SequencePatternDetector().detect(events, minimumOccurrences = 2) }
-    val opportunities = remember(sequences) { OpportunityEngine().suggest(sequences) }
+    val learningReport = remember(learningEvents) { AutomateThisLearningEngine().analyse(learningEvents) }
+    val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
+    val opportunities = learningReport.draftOpportunities
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
@@ -106,6 +108,21 @@ fun EvolveDashboard(
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
             MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
+        }
+
+        Text("AUTOMATE THIS — LEARNING INTELLIGENCE", style = MaterialTheme.typography.titleMedium)
+        Text("Analysed ${learningReport.analysedEventCount} stored events | Reconstructed sessions: ${learningReport.taskSessions.size}", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        if (learningReport.recurrencePredictions.isNotEmpty()) {
+            Text("RECURRENCE SIGNALS", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            learningReport.recurrencePredictions.take(3).forEach { prediction ->
+                Text("${prediction.eventType}: median interval ${prediction.medianIntervalMillis / 60000L} min | heuristic confidence ${(prediction.confidence * 100).toInt()}%", color = Color(0xFFD7E2E8), fontSize = 11.sp)
+            }
+        }
+        if (learningReport.taskSessions.isNotEmpty()) {
+            Text("LATEST RECONSTRUCTED SESSIONS", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            learningReport.taskSessions.takeLast(3).reversed().forEach { session ->
+                Text("${session.eventTypes.joinToString(" → ")} | ${session.events.size} signals | context: ${session.contextFingerprint.ifBlank { "none" }}", color = Color(0xFFD7E2E8), fontSize = 10.sp)
+            }
         }
 
         Text("AUTO-DISCOVERED OPPORTUNITIES", style = MaterialTheme.typography.titleMedium)
