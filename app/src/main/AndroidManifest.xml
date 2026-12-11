@@ -15,7 +15,7 @@
    android:exported="true"
    android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
   <service android:name=".observer.DeviceObservationService" android:exported="false" android:foregroundServiceType="specialUse">
-   <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local observation of network, power and display state for offline automation learning; no screen content or messages are captured." />
+   <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local observation of network, power, display and optional foreground app package names for offline automation learning; no screen content or messages." />
   </service>
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
  </application>

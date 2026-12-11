@@ -133,7 +133,7 @@ fun EvolveDashboard(
                     Switch(
                         checked = appActivityObservationEnabled,
                         onCheckedChange = onAppActivityObservationToggle,
-                        enabled = usageAccessGranted
+                        enabled = usageAccessGranted || appActivityObservationEnabled
                     )
                 }
                 Button(onClick = onRequestUsageAccess, enabled = !usageAccessGranted) {

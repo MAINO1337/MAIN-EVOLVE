@@ -53,13 +53,15 @@ class TaskSessionAnalyzerTest {
     @Test fun fingerprintUsesOnlyAllowlistedAndValidatedAttributes() {
         val sessions = analyzer.analyse(listOf(
             event("1", "BATTERY_STATE", 1_000L, attributes = "percent=15;plugged=false;secret=private"),
-            event("2", "NETWORK_CAPABILITIES", 2_000L, "ConnectivityManager", "wifi=true;validated=true")
+            event("2", "NETWORK_CAPABILITIES", 2_000L, "ConnectivityManager", "wifi=true;validated=true"),
+            event("3", "APP_FOREGROUND", 3_000L, "UsageStatsManager", "package=com.example.reader")
         ))
         val fingerprint = sessions.single().contextFingerprint
         assertTrue(fingerprint.contains("battery=low"))
         assertTrue(fingerprint.contains("plugged=false"))
         assertTrue(fingerprint.contains("wifi=true"))
         assertTrue(fingerprint.contains("validated=true"))
+        assertTrue(fingerprint.contains("app=com.example.reader"))
         assertTrue(!fingerprint.contains("private"))
     }
 

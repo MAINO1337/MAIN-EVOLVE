@@ -102,7 +102,7 @@ class DeviceObservationService : Service() {
             .setContentTitle("MAINO EVOLVE observation active")
             .setContentText("Local network, power and display signals only. Tap Stop to pause.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "MAINO EVOLVE is recording permitted device-state signals locally. It does not capture screen content, keystrokes or messages."
+                "MAINO EVOLVE records local device signals. If the optional Usage Access feature is enabled, it also records app package names on foreground resume. It does not capture screen content, activity names, keystrokes, notifications or messages."
             ))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
