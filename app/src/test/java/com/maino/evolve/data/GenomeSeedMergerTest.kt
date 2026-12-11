@@ -28,7 +28,7 @@ class GenomeSeedMergerTest {
     }
 
     @Test fun doesNotFlattenNativeGraphJsonIntoGenes() {
-        val drafts = listOf(WorkflowRecord("graph", "Native graph", """{"version":1}""", 10L))
+        val drafts = listOf(WorkflowRecord("graph", "Native graph", "{\\"version\\":1}", 10L))
         assertTrue(mergeGenomeSeeds(emptyList(), drafts).isEmpty())
     }
 }

@@ -13,6 +13,12 @@ class EventRepository(private val dao: EventDao) {
         dao.pruneToLimit(MAX_EVENTS)
     }
 
+    /** Inserts a pre-keyed event; deterministic IDs make UsageStats polling idempotent. */
+    suspend fun record(event: DeviceEvent) {
+        dao.insert(event)
+        dao.pruneToLimit(MAX_EVENTS)
+    }
+
     suspend fun clearAll() = dao.deleteAll()
 
     suspend fun pruneExpired(retentionDays: Int = DEFAULT_RETENTION_DAYS) {

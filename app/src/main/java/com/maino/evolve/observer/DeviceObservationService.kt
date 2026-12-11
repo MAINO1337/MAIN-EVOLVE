@@ -20,6 +20,7 @@ import com.maino.evolve.data.EventRepository
 class DeviceObservationService : Service() {
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
+    private lateinit var usageActivityObserver: UsageActivityObserver
 
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +28,7 @@ class DeviceObservationService : Service() {
         val repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao())
         networkObserver = NetworkObserver(applicationContext, repository)
         systemSignalObserver = SystemSignalObserver(applicationContext, repository)
+        usageActivityObserver = UsageActivityObserver(applicationContext, repository)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -51,6 +53,9 @@ class DeviceObservationService : Service() {
             }
             networkObserver.start()
             systemSignalObserver.start()
+            val appUsageEnabled = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                .getBoolean(APP_ACTIVITY_OBSERVATION_ENABLED, false)
+            if (appUsageEnabled) usageActivityObserver.start() else usageActivityObserver.stop()
             START_STICKY
         } catch (_: SecurityException) {
             stopSelf(startId)
@@ -64,6 +69,7 @@ class DeviceObservationService : Service() {
     override fun onDestroy() {
         if (::networkObserver.isInitialized) networkObserver.stop()
         if (::systemSignalObserver.isInitialized) systemSignalObserver.stop()
+        if (::usageActivityObserver.isInitialized) usageActivityObserver.close()
         super.onDestroy()
     }
 
@@ -113,5 +119,6 @@ class DeviceObservationService : Service() {
         private const val STOP_REQUEST_CODE = 7302
         private const val PREFERENCES = "evolve_settings"
         private const val OBSERVATION_ENABLED = "observation_enabled"
+        private const val APP_ACTIVITY_OBSERVATION_ENABLED = "app_activity_observation_enabled"
     }
 }
