@@ -30,6 +30,15 @@ class AutomationFlowCodecTest {
         assertEquals(3, flow.connections.size)
     }
 
+    @Test fun rejectsNativeGraphsAboveBlockLimit() {
+        val nodes = (0..AutomationFlowCodec.MAX_BLOCKS).joinToString(",") { index ->
+            "{\"id\":\"n$index\",\"type\":\"TRIGGER\"}"
+        }
+        val json = "{\"format\":\"MAINO_FLOW\",\"version\":1,\"name\":\"large\",\"nodes\":[$nodes]}"
+        val error = runCatching { AutomationFlowCodec.decode(json) }.exceptionOrNull()
+        assertNotNull(error)
+    }
+
     @Test fun rejectsUnknownNativeFormat() {
         val error = runCatching { AutomationFlowCodec.decode("{\"format\":\"NOT_MAINS\"}") }.exceptionOrNull()
         assertNotNull(error)
