@@ -14,6 +14,9 @@ interface EventDao {
     @Query("SELECT * FROM device_events ORDER BY timestamp DESC LIMIT 100")
     fun observeRecent(): Flow<List<DeviceEvent>>
 
+    @Query("SELECT * FROM device_events ORDER BY timestamp DESC LIMIT 5000")
+    fun observeLearningEvents(): Flow<List<DeviceEvent>>
+
     @Query("SELECT COUNT(*) FROM device_events")
     fun observeCount(): Flow<Int>
 
