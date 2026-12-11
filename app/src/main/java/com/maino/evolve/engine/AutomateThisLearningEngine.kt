@@ -1,0 +1,46 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.data.DeviceEvent
+
+data class AutomateThisLearningReport(
+    val analysedEventCount: Int,
+    val sequences: List<PatternSequence>,
+    val recurrencePredictions: List<RecurrencePrediction>,
+    val draftOpportunities: List<AutomationOpportunity>
+)
+
+/**
+ * Offline analysis coordinator for Automate This.
+ *
+ * Produces evidence-backed learning candidates only. It never executes
+ * device actions, changes settings, or schedules background work.
+ */
+class AutomateThisLearningEngine(
+    private val sequenceDetector: SequencePatternDetector = SequencePatternDetector(),
+    private val recurrenceAnalyzer: RecurrenceAnalyzer = RecurrenceAnalyzer(),
+    private val opportunityEngine: OpportunityEngine = OpportunityEngine()
+) {
+    fun analyse(
+        events: List<DeviceEvent>,
+        minimumSequenceOccurrences: Int = 2,
+        maximumSequenceGapMillis: Long = SequencePatternDetector.DEFAULT_MAXIMUM_GAP_MILLIS,
+        minimumRecurrenceObservations: Int = 3
+    ): AutomateThisLearningReport {
+        val validEvents = events.filter { it.timestamp > 0L && it.type.isNotBlank() }
+        val sequences = sequenceDetector.detect(
+            validEvents,
+            minimumOccurrences = minimumSequenceOccurrences,
+            maximumGapMillis = maximumSequenceGapMillis
+        )
+        val recurrence = recurrenceAnalyzer.analyze(
+            validEvents,
+            minimumObservations = minimumRecurrenceObservations
+        )
+        return AutomateThisLearningReport(
+            analysedEventCount = validEvents.size,
+            sequences = sequences,
+            recurrencePredictions = recurrence,
+            draftOpportunities = opportunityEngine.suggest(sequences)
+        )
+    }
+}
