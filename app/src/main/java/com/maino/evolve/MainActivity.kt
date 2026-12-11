@@ -30,6 +30,7 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
+import com.maino.evolve.data.WorkflowExecutionRepository
 import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.observer.ObservationService
 import androidx.core.content.ContextCompat
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
+        val workflowExecutionRepository = WorkflowExecutionRepository(database.workflowExecutionDao())
         val workflowApprovalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
@@ -197,6 +199,7 @@ class MainActivity : ComponentActivity() {
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
             val approvals by workflowApprovalRepository.observeActiveApprovals().collectAsState(initial = emptyList())
+            val executions by workflowExecutionRepository.observeRecent(30).collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
@@ -209,6 +212,7 @@ class MainActivity : ComponentActivity() {
                     totalEventCount = totalEventCount,
                     workflows = workflows,
                     approvals = approvals,
+                    executions = executions,
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
