@@ -40,13 +40,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            gradle --no-daemon connectedDebugAndroidTest --stacktrace || {
-              mkdir -p app/build/reports/androidTests/connected/debug
-              adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt
-              adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt
-              exit 1
-            }
+          script: 'gradle --no-daemon connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt; fi; exit "$result"'
       - name: Android lint
         run: gradle --no-daemon lintDebug
       - name: Assemble debug APK
