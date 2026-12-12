@@ -52,6 +52,6 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
         composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
-        composeRule.onNodeWithText("No device events recorded yet. Keep the app open to observe network and system signals.").assertExists()
+        composeRule.onNodeWithText("> Real-world automation: disabled").assertExists()
     }
 }
