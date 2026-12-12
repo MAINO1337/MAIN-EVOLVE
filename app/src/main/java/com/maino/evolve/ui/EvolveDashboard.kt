@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -75,11 +75,14 @@ fun EvolveDashboard(
         )
         return
     }
-    val learningReport by produceState(
-        initialValue = AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
-        key1 = learningEvents
-    ) {
-        value = withContext(Dispatchers.Default) { AutomateThisLearningEngine().analyse(learningEvents) }
+    val initialLearningReport = remember {
+        AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+    }
+    var learningReport by remember { mutableStateOf(initialLearningReport) }
+    LaunchedEffect(learningEvents) {
+        learningReport = withContext(Dispatchers.Default) {
+            AutomateThisLearningEngine().analyse(learningEvents)
+        }
     }
     val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
     val opportunities = learningReport.draftOpportunities
