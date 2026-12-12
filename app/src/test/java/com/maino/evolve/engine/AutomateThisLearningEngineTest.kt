@@ -52,4 +52,17 @@ class AutomateThisLearningEngineTest {
 
     private fun event(id: String, type: String, timestamp: Long) =
         DeviceEvent(id, type, "test", timestamp, "fixture")
+
+    @Test fun rejectsAnalysisInputAboveTheBoundedHistorySize() {
+        val events = (1..(AutomateThisLearningEngine.MAX_ANALYSIS_EVENTS + 1)).map {
+            event("event-$it", "SCREEN_ON", it.toLong())
+        }
+        assertTrue(runCatching { AutomateThisLearningEngine().analyse(events) }.isFailure)
+    }
+
+    @Test fun rejectsInvalidAnalysisTuningBeforeProcessing() {
+        val engine = AutomateThisLearningEngine()
+        assertTrue(runCatching { engine.analyse(emptyList(), maximumSequenceGapMillis = 0L) }.isFailure)
+        assertTrue(runCatching { engine.analyse(emptyList(), minimumRecurrenceObservations = 2) }.isFailure)
+    }
 }
