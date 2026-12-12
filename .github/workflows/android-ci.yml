@@ -35,11 +35,18 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: yes
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest --stacktrace || {
+              mkdir -p app/build/reports/androidTests/connected/debug
+              adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt
+              adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt
+              exit 1
+            }
       - name: Android lint
         run: gradle --no-daemon lintDebug
       - name: Assemble debug APK
@@ -59,6 +66,8 @@ jobs:
           name: android-verification-reports
           path: |
             **/build/reports/tests/**
+            **/build/reports/androidTests/**
+            **/build/outputs/androidTest-results/**
             **/build/reports/lint-results*
           if-no-files-found: ignore
           retention-days: 7
