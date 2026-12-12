@@ -2,8 +2,9 @@ name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
 run-name: MAJOR VERIFICATION — All Branches, All Suites
 
-# One manually started aggregate run discovers every current repository branch
-# and verifies each branch tip. Commits do not spawn separate verification runs.
+# One manual launch snapshots every repository branch and runs the complete
+# configured Android verification suite against each exact branch-tip commit.
+# No push/PR triggers: development commits do not create separate runs.
 on:
   workflow_dispatch:
 
@@ -16,12 +17,13 @@ permissions:
 
 jobs:
   discover-branches:
-    name: Discover all committed branches
+    name: Discover and snapshot every branch
     runs-on: ubuntu-latest
     outputs:
-      branches: ${{ steps.list.outputs.branches }}
+      matrix: ${{ steps.list.outputs.matrix }}
+      branch-count: ${{ steps.list.outputs.branch-count }}
     steps:
-      - name: Build branch matrix from repository
+      - name: Build immutable branch matrix
         id: list
         uses: actions/github-script@v7
         with:
@@ -30,24 +32,32 @@ jobs:
               github.rest.repos.listBranches,
               { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
             );
-            const names = branches.map(branch => branch.name).sort();
-            core.info(`Found ${names.length} branches: ${names.join(', ')}`);
-            core.setOutput('branches', JSON.stringify(names));
+            const targets = branches
+              .map(({ name, commit }) => ({ branch: name, sha: commit.sha }))
+              .sort((a, b) => a.branch.localeCompare(b.branch));
+            if (targets.length === 0) {
+              core.setFailed('No repository branches were discovered; verification cannot continue.');
+              return;
+            }
+            core.info(`Discovered ${targets.length} branches.`);
+            for (const target of targets) core.info(`${target.branch} @ ${target.sha}`);
+            core.setOutput('matrix', JSON.stringify(targets));
+            core.setOutput('branch-count', String(targets.length));
 
-  unit-tests:
-    name: JVM unit tests — ${{ matrix.branch }}
+  unit-and-gradle-check:
+    name: JVM tests + Gradle check — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 4
       matrix:
-        branch: ${{ fromJSON(needs.discover-branches.outputs.branches) }}
+        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.branch }}
+          ref: ${{ matrix.target.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,31 +65,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Run all configured debug unit tests
-        run: gradle --no-daemon testDebugUnitTest --stacktrace
-      - name: Upload unit-test reports
+      - name: Run JVM tests and every configured Gradle check dependency
+        run: gradle --no-daemon testDebugUnitTest check --stacktrace
+      - name: Upload unit and Gradle-check reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports-${{ strategy.job-index }}
-          path: app/build/reports/tests/**
+          name: gradle-check-reports-${{ strategy.job-index }}
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
           if-no-files-found: ignore
           retention-days: 14
 
   android-instrumentation:
-    name: Android instrumentation — ${{ matrix.branch }}
+    name: Android instrumentation — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 4
       matrix:
-        branch: ${{ fromJSON(needs.discover-branches.outputs.branches) }}
+        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.branch }}
+          ref: ${{ matrix.target.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -110,19 +122,19 @@ jobs:
           retention-days: 14
 
   android-lint:
-    name: Android lint — ${{ matrix.branch }}
+    name: Android lint — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 4
       matrix:
-        branch: ${{ fromJSON(needs.discover-branches.outputs.branches) }}
+        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.branch }}
+          ref: ${{ matrix.target.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -141,20 +153,54 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  build-debug-apk:
-    name: Gated APK — only after every branch passes
-    runs-on: ubuntu-latest
+  verification-summary:
+    name: Publish one overall verification verdict
+    if: always()
     needs:
       - discover-branches
-      - unit-tests
+      - unit-and-gradle-check
       - android-instrumentation
       - android-lint
-    if: ${{ github.ref == 'refs/heads/repair/batch-5-verification' && needs.unit-tests.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' }}
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish master verification report
+        env:
+          BRANCH_COUNT: ${{ needs.discover-branches.outputs.branch-count }}
+          DISCOVERY: ${{ needs.discover-branches.result }}
+          GRADLE_CHECKS: ${{ needs.unit-and-gradle-check.result }}
+          INSTRUMENTATION: ${{ needs.android-instrumentation.result }}
+          LINT: ${{ needs.android-lint.result }}
+        run: |
+          {
+            echo "## MAINO EVOLVE — Major verification"
+            echo
+            echo "- Branches snapshotted: ${BRANCH_COUNT:-unknown}"
+            echo "- Branch discovery: ${DISCOVERY}"
+            echo "- JVM tests + Gradle checks: ${GRADLE_CHECKS}"
+            echo "- Android instrumentation: ${INSTRUMENTATION}"
+            echo "- Android lint: ${LINT}"
+            echo
+            if [ "$DISCOVERY" = "success" ] && [ "$GRADLE_CHECKS" = "success" ] && [ "$INSTRUMENTATION" = "success" ] && [ "$LINT" = "success" ]; then
+              echo "### VERDICT: ALL REQUIRED CHECKS PASSED"
+            else
+              echo "### VERDICT: REPAIR REQUIRED — one or more checks failed or did not complete"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-debug-apk:
+    name: Gated APK — only after every branch passes
+    needs:
+      - discover-branches
+      - unit-and-gradle-check
+      - android-instrumentation
+      - android-lint
+    if: ${{ always() && needs.discover-branches.result == 'success' && needs.unit-and-gradle-check.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: repair/batch-5-verification
+          ref: ${{ github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
