@@ -1,17 +1,14 @@
-name: TEST EVERYTHING — All Branches
+name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
-run-name: Test Every Committed Branch — ${{ github.ref_name }} @ ${{ github.sha }}
+run-name: MAJOR VERIFICATION — All Branches, All Suites
 
-# One aggregate run discovers every current repository branch and verifies
-# each branch tip. No push cancels an already-running verification.
+# One manually started aggregate run discovers every current repository branch
+# and verifies each branch tip. Commits do not spawn separate verification runs.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - 'repair/**'
 
 concurrency:
-  group: android-all-branches-${{ github.ref }}
+  group: maino-evolve-major-verification
   cancel-in-progress: false
 
 permissions:
