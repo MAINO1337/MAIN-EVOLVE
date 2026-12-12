@@ -70,4 +70,33 @@ class AutomationFlowSimulatorTest {
         )
         assertFalse(simulator.run(flow, "WIFI_DISCONNECTED").completed)
     }
+
+    @Test fun rejectsInvalidBatteryStateBeforeExecutingFlow() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val log = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val flow = AutomationFlow(
+            name = "Invalid state",
+            nodes = listOf(trigger, log),
+            connections = listOf(AutomationConnection(trigger.id, toNodeId = log.id))
+        )
+        val result = simulator.run(flow, "MANUAL", VirtualDeviceState(batteryPercent = 101))
+        assertFalse(result.completed)
+        assertEquals(0, result.finalState.simulatedLogEntries)
+        assertTrue(result.blockedReason.orEmpty().contains("Battery percentage"))
+    }
+
+    @Test fun rejectsOversizedVirtualState() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val flow = AutomationFlow(name = "State bound", nodes = listOf(trigger))
+        val oversized = VirtualDeviceState(wifiSsid = "s".repeat(257))
+        val result = simulator.run(flow, "MANUAL", oversized)
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("Wi-Fi name"))
+    }
+
+    @Test fun rejectsUnsafeStepBudgetAtConstruction() {
+        assertTrue(runCatching { AutomationFlowSimulator(maxSteps = 0) }.isFailure)
+        assertTrue(runCatching { AutomationFlowSimulator(maxSteps = 5001) }.isFailure)
+        assertTrue(runCatching { AutomationFlowSimulator(maxSteps = 5000) }.isSuccess)
+    }
 }
