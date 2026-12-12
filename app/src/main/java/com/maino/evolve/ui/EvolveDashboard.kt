@@ -179,6 +179,10 @@ fun EvolveDashboard(
             }
         }
 
+        OutlinedButton(onClick = { showAutomationStudio = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("OPEN AUTOMATION STUDIO")
+        }
+
         Text("GENOME EVOLUTION", style = MaterialTheme.typography.titleMedium)
         Text("Breed only complete, sandbox-safe candidates. The population is stored locally.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         Button(onClick = onEvolve, enabled = workflows.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
