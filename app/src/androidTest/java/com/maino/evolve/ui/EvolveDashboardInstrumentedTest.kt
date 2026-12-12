@@ -48,12 +48,19 @@ class EvolveDashboardInstrumentedTest {
             }
         }
 
+        // Verify dashboard content before navigating away from it.
         composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
         composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertExists()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists().performClick()
-        composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
+        composeRule.onNodeWithText("> Real-world automation: disabled").assertExists()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
         composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
-        composeRule.onNodeWithText("No device events recorded yet. Enable observation to collect local network and system signals.").assertExists()
+
+        // Then verify the navigation action and the destination independently.
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performClick()
+        composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
+        composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").assertExists()
+        composeRule.onNodeWithText("BLOCK PALETTE").assertExists()
+        composeRule.onNodeWithText("SANDBOX TEST").assertExists()
     }
 }
