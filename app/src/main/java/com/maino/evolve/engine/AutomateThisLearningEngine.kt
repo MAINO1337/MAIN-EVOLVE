@@ -32,6 +32,18 @@ class AutomateThisLearningEngine(
         maximumSequenceGapMillis: Long = SequencePatternDetector.DEFAULT_MAXIMUM_GAP_MILLIS,
         minimumRecurrenceObservations: Int = 3
     ): AutomateThisLearningReport {
+        require(events.size <= MAX_ANALYSIS_EVENTS) {
+            "Learning analysis is limited to $MAX_ANALYSIS_EVENTS input events."
+        }
+        require(minimumSequenceOccurrences >= 2) {
+            "minimumSequenceOccurrences must be at least 2."
+        }
+        require(maximumSequenceGapMillis > 0L) {
+            "maximumSequenceGapMillis must be positive."
+        }
+        require(minimumRecurrenceObservations >= 3) {
+            "minimumRecurrenceObservations must be at least 3."
+        }
         val validEvents = events.filter { it.timestamp > 0L && it.type.isNotBlank() }
         val sequences = sequenceDetector.detect(
             validEvents,
@@ -54,5 +66,9 @@ class AutomateThisLearningEngine(
             recurringTaskPatterns = recurringTaskPatterns,
             draftOpportunities = opportunityEngine.suggest(sequences)
         )
+    }
+
+    companion object {
+        const val MAX_ANALYSIS_EVENTS = 5000
     }
 }
