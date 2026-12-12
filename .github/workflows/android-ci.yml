@@ -4,6 +4,9 @@ name: Android Verification
 # Do not restore push/PR triggers: they run expensive tests after every development session.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'repair/**'
 
 concurrency:
   group: android-ci-${{ github.ref }}
