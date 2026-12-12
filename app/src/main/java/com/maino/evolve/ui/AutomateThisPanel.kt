@@ -175,7 +175,24 @@ fun AutomateThisPanel(onSave: (AutomationFlow) -> Unit) {
             }
         }
     }
-    if (showDeletePassive) {\n        AlertDialog(\n            onDismissRequest = { showDeletePassive = false },\n            title = { Text("Delete passive learning data?") },\n            text = { Text("This deletes stored passive UI metadata and learned demonstration fingerprints. It does not delete saved automation drafts.") },\n            confirmButton = { TextButton(onClick = {\n                AutomateThisStore.clearPassiveHistory(context)\n                passiveCount = 0\n                showDeletePassive = false\n            }) { Text("DELETE") } },\n            dismissButton = { TextButton(onClick = { showDeletePassive = false }) { Text("CANCEL") } }\n        )\n    }\n    if (showPrivacy) {
+    if (showDeletePassive) {
+        AlertDialog(
+            onDismissRequest = { showDeletePassive = false },
+            title = { Text("Delete passive learning data?") },
+            text = { Text("This deletes stored passive UI metadata and learned demonstration fingerprints. It does not delete saved automation drafts.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    AutomateThisStore.clearPassiveHistory(context)
+                    passiveCount = 0
+                    showDeletePassive = false
+                }) { Text("DELETE") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeletePassive = false }) { Text("CANCEL") }
+            }
+        )
+    }
+    if (showPrivacy) {
         AlertDialog(
             onDismissRequest = { showPrivacy = false },
             title = { Text("Automate This privacy") },
