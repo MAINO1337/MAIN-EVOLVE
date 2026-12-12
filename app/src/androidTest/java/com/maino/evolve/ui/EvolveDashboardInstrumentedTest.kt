@@ -52,6 +52,6 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").fetchSemanticsNode()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").fetchSemanticsNode()
         composeRule.onNodeWithText("CLEAR HISTORY").fetchSemanticsNode()
-        composeRule.onNodeWithText("No device events recorded yet. Keep the app open to observe network and system signals.").fetchSemanticsNode()
+        composeRule.onNodeWithText("> Real-world automation: disabled").fetchSemanticsNode()
     }
 }
