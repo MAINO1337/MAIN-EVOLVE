@@ -44,7 +44,7 @@ object AutomationImportService {
                         signatureMatches -> "BINARY_SIGNATURE"
                         else -> "FILENAME_EXTENSION"
                     },
-                    filenameExtensionMismatch = signatureMatches && !extensionClaimsFlo
+                    filenameExtensionMismatch = signatureMatches && filename.substringAfterLast('.', "").isNotEmpty() && !extensionClaimsFlo
                 )
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")
