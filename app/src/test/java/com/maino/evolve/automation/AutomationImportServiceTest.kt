@@ -55,4 +55,19 @@ class AutomationImportServiceTest {
         assertEquals("FUTURE_BLOCK_999", flow.nodes.single().config["unmappedType"])
         assertEquals("1", flow.nodes.single().config["x"])
     }
+
+    @Test fun rejectsMalformedUtf8InsteadOfReplacingInvalidBytes() {
+        val result = AutomationImportService.import("broken.json", byteArrayOf(0xC3.toByte(), 0x28))
+        assertTrue(result is AutomationImportResult.Unsupported)
+        assertTrue((result as AutomationImportResult.Unsupported).message.contains("UTF-8"))
+    }
+
+    @Test fun rejectsJsonPayloadAboveDedicatedParsingLimit() {
+        val result = AutomationImportService.import(
+            "large.json",
+            ByteArray(AutomationImportService.MAX_JSON_IMPORT_BYTES + 1) { 0x20 }
+        )
+        assertTrue(result is AutomationImportResult.Unsupported)
+        assertTrue((result as AutomationImportResult.Unsupported).message.contains("2 MB"))
+    }
 }
