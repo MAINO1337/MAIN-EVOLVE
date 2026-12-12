@@ -19,13 +19,28 @@ data class AutomationSimulationResult(
 /** Runs supported flow logic against in-memory state. No Android services or external actions are invoked. */
 class AutomationFlowSimulator(
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
-    private val maxSteps: Int = 500
+    private val maxSteps: Int = DEFAULT_MAX_STEPS
 ) {
+    init {
+        require(maxSteps in 1..MAX_ALLOWED_STEPS) {
+            "maxSteps must be between 1 and $MAX_ALLOWED_STEPS."
+        }
+    }
+
     fun run(
         flow: AutomationFlow,
         trigger: String,
         initialState: VirtualDeviceState = VirtualDeviceState()
     ): AutomationSimulationResult {
+        val stateIssue = validateInitialState(initialState)
+        if (stateIssue != null) {
+            return AutomationSimulationResult(
+                false,
+                listOf("BLOCKED: " + stateIssue),
+                initialState,
+                stateIssue
+            )
+        }
         val validation = validator.validate(flow)
         if (!validation.valid) {
             return AutomationSimulationResult(
@@ -150,6 +165,26 @@ class AutomationFlowSimulator(
             }
         }
         return AutomationSimulationResult(false, trace + "BLOCKED: step budget exhausted.", state, "Maximum simulation steps exceeded.")
+    }
+
+    private fun validateInitialState(state: VirtualDeviceState): String? {
+        if (state.batteryPercent !in 0..100) return "Battery percentage must be between 0 and 100."
+        if (state.wifiSsid.length > MAX_WIFI_SSID_LENGTH) return "Wi-Fi name exceeds the supported length."
+        if (state.variables.size > MAX_STATE_VARIABLES) return "Virtual state contains too many variables."
+        if (state.variables.any { (key, value) ->
+                key.isBlank() || key.length > MAX_STATE_KEY_LENGTH || value.length > MAX_STATE_VALUE_LENGTH
+            }) return "Virtual state contains an invalid or oversized variable."
+        if (state.simulatedLogEntries < 0) return "Simulated log count cannot be negative."
+        return null
+    }
+
+    companion object {
+        const val DEFAULT_MAX_STEPS = 500
+        const val MAX_ALLOWED_STEPS = 5000
+        const val MAX_WIFI_SSID_LENGTH = 256
+        const val MAX_STATE_VARIABLES = 100
+        const val MAX_STATE_KEY_LENGTH = 80
+        const val MAX_STATE_VALUE_LENGTH = 2000
     }
 
     private fun edge(flow: AutomationFlow, nodeId: String, port: String): String? =
