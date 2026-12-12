@@ -7,6 +7,11 @@ run-name: MAJOR VERIFICATION — All Branches, All Suites
 # No push/PR triggers: development commits do not create separate runs.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "repair/**"
+    paths:
+      - ".github/workflows/android-ci.yml"
 
 concurrency:
   group: maino-evolve-major-verification
