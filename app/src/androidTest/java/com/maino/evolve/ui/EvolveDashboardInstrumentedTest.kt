@@ -49,9 +49,10 @@ class EvolveDashboardInstrumentedTest {
 
         composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
         composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertExists()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists().performClick()
+        composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
         composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
-        composeRule.onNodeWithText("No device events recorded yet. Keep the app open to observe network and system signals.").assertExists()
+        composeRule.onNodeWithText("No device events recorded yet. Enable observation to collect local network and system signals.").assertExists()
     }
 }
