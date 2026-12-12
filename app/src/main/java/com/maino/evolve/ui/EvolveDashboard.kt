@@ -275,7 +275,13 @@ fun EvolveDashboard(
         }
 
         Text("WORKFLOW LAB", style = MaterialTheme.typography.titleMedium)
-        Text("Drafts are stored locally and never executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        Text("Build, import, inspect and export automation flows. Drafts are stored locally and never executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        OutlinedButton(
+            onClick = { showAutomationStudio = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("OPEN AUTOMATION STUDIO")
+        }
         Button(onClick = onCreateWorkflow, modifier = Modifier.fillMaxWidth()) {
             Text("GENERATE STARTER WORKFLOW")
         }
