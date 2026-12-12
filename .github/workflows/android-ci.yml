@@ -1,29 +1,56 @@
-name: TEST EVERYTHING — Master Verification
+name: TEST EVERYTHING — All Branches
 
-# One manual workflow run executes every configured verification suite.
-# Jobs are isolated so "Re-run failed jobs" preserves completed successful checks.
+run-name: Test Every Committed Branch — ${{ github.ref_name }} @ ${{ github.sha }}
+
+# One aggregate run discovers every current repository branch and verifies
+# each branch tip. No push cancels an already-running verification.
 on:
   workflow_dispatch:
   push:
     branches:
       - 'repair/**'
 
-run-name: Test Everything — ${{ github.ref_name }} @ ${{ github.sha }}
-
 concurrency:
-  group: android-master-verification-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-all-branches-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  unit-tests:
-    name: JVM unit tests
+  discover-branches:
+    name: Discover all committed branches
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    outputs:
+      branches: ${{ steps.list.outputs.branches }}
+    steps:
+      - name: Build branch matrix from repository
+        id: list
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const branches = await github.paginate(
+              github.rest.repos.listBranches,
+              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+            );
+            const names = branches.map(branch => branch.name).sort();
+            core.info(`Found ${names.length} branches: ${names.join(', ')}`);
+            core.setOutput('branches', JSON.stringify(names));
+
+  unit-tests:
+    name: JVM unit tests — ${{ matrix.branch }}
+    needs: discover-branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        branch: ${{ fromJSON(needs.discover-branches.outputs.branches) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,17 +64,25 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports
+          name: unit-test-reports-${{ strategy.job-index }}
           path: app/build/reports/tests/**
           if-no-files-found: ignore
           retention-days: 14
 
   android-instrumentation:
-    name: Android emulator instrumentation tests
+    name: Android instrumentation — ${{ matrix.branch }}
+    needs: discover-branches
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        branch: ${{ fromJSON(needs.discover-branches.outputs.branches) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -66,11 +101,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: 'gradle --no-daemon connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
-      - name: Upload instrumentation reports and emulator diagnostics
+      - name: Upload instrumentation reports and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-instrumentation-reports
+          name: instrumentation-reports-${{ strategy.job-index }}
           path: |
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
@@ -78,11 +113,19 @@ jobs:
           retention-days: 14
 
   android-lint:
-    name: Android lint
+    name: Android lint — ${{ matrix.branch }}
+    needs: discover-branches
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        branch: ${{ fromJSON(needs.discover-branches.outputs.branches) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -96,22 +139,25 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-lint-reports
+          name: lint-reports-${{ strategy.job-index }}
           path: app/build/reports/lint-results*
           if-no-files-found: ignore
           retention-days: 14
 
   build-debug-apk:
-    name: Gated debug APK assembly
+    name: Gated APK — only after every branch passes
     runs-on: ubuntu-latest
     needs:
+      - discover-branches
       - unit-tests
       - android-instrumentation
       - android-lint
-    if: ${{ needs.unit-tests.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/repair/batch-5-verification' && needs.unit-tests.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: repair/batch-5-verification
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -119,7 +165,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Assemble debug APK only after every verification job passes
+      - name: Assemble debug APK after every branch verification passes
         run: gradle --no-daemon assembleDebug --stacktrace
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
