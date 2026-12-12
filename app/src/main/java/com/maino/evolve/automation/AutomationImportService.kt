@@ -1,5 +1,7 @@
 package com.maino.evolve.automation
 
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.util.Base64
 import org.json.JSONObject
 
@@ -14,8 +16,11 @@ sealed class AutomationImportResult {
 }
 
 object AutomationImportService {
+    const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+    const val MAX_JSON_IMPORT_BYTES = 2 * 1024 * 1024
+
     fun import(filename: String, bytes: ByteArray): AutomationImportResult {
-        if (bytes.size > 5 * 1024 * 1024) {
+        if (bytes.size > MAX_IMPORT_BYTES) {
             return AutomationImportResult.Unsupported("Import is limited to 5 MB per file.")
         }
         if (filename.endsWith(".flo", ignoreCase = true)) {
@@ -29,8 +34,16 @@ object AutomationImportService {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")
             }
         }
-        val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
-            ?: return AutomationImportResult.Unsupported("File is not valid UTF-8.")
+        if (bytes.size > MAX_JSON_IMPORT_BYTES) {
+            return AutomationImportResult.Unsupported("Automation JSON imports are limited to 2 MB.")
+        }
+        val text = runCatching {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString()
+        }.getOrNull() ?: return AutomationImportResult.Unsupported("File is not valid UTF-8.")
         return runCatching {
             val root = JSONObject(text)
             when (root.optString("format")) {
