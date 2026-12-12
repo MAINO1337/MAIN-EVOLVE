@@ -1,23 +1,63 @@
-name: Android Verification
+name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
-# Verification is intentionally dispatched after each five-batch development cycle.
-# Do not restore push/PR triggers: they run expensive tests after every development session.
+run-name: MAJOR VERIFICATION — All Branches, All Suites
+
+# One manual launch snapshots every repository branch and runs the complete
+# configured Android verification suite against each exact branch-tip commit.
+# No push/PR triggers: development commits do not create separate runs.
 on:
   workflow_dispatch:
 
 concurrency:
-  group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: maino-evolve-major-verification
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  discover-branches:
+    name: Discover and snapshot every branch
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+      branch-count: ${{ steps.list.outputs.branch-count }}
+    steps:
+      - name: Build immutable branch matrix
+        id: list
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const branches = await github.paginate(
+              github.rest.repos.listBranches,
+              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+            );
+            const targets = branches
+              .map(({ name, commit }) => ({ branch: name, sha: commit.sha }))
+              .sort((a, b) => a.branch.localeCompare(b.branch));
+            if (targets.length === 0) {
+              core.setFailed('No repository branches were discovered; verification cannot continue.');
+              return;
+            }
+            core.info(`Discovered ${targets.length} branches.`);
+            for (const target of targets) core.info(`${target.branch} @ ${target.sha}`);
+            core.setOutput('matrix', JSON.stringify(targets));
+            core.setOutput('branch-count', String(targets.length));
+
+  unit-and-gradle-check:
+    name: JVM tests + Gradle check — ${{ matrix.target.branch }}
+    needs: discover-branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,37 +65,155 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Unit tests
-        run: gradle --no-daemon testDebugUnitTest
-      - name: Android emulator tests
+      - name: Run JVM tests and every configured Gradle check dependency
+        run: gradle --no-daemon testDebugUnitTest check --stacktrace
+      - name: Upload unit and Gradle-check reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-check-reports-${{ strategy.job-index }}
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-instrumentation:
+    name: Android instrumentation — ${{ matrix.target.branch }}
+    needs: discover-branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run all configured Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: yes
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest
-      - name: Android lint
-        run: gradle --no-daemon lintDebug
-      - name: Assemble debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload debug APK
-        if: success()
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: 'gradle --no-daemon connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
+      - name: Upload instrumentation reports and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumentation-reports-${{ strategy.job-index }}
+          path: |
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-lint:
+    name: Android lint — ${{ matrix.target.branch }}
+    needs: discover-branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run Android debug lint
+        run: gradle --no-daemon lintDebug --stacktrace
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports-${{ strategy.job-index }}
+          path: app/build/reports/lint-results*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  verification-summary:
+    name: Publish one overall verification verdict
+    if: always()
+    needs:
+      - discover-branches
+      - unit-and-gradle-check
+      - android-instrumentation
+      - android-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish master verification report
+        env:
+          BRANCH_COUNT: ${{ needs.discover-branches.outputs.branch-count }}
+          DISCOVERY: ${{ needs.discover-branches.result }}
+          GRADLE_CHECKS: ${{ needs.unit-and-gradle-check.result }}
+          INSTRUMENTATION: ${{ needs.android-instrumentation.result }}
+          LINT: ${{ needs.android-lint.result }}
+        run: |
+          {
+            echo "## MAINO EVOLVE — Major verification"
+            echo
+            echo "- Branches snapshotted: ${BRANCH_COUNT:-unknown}"
+            echo "- Branch discovery: ${DISCOVERY}"
+            echo "- JVM tests + Gradle checks: ${GRADLE_CHECKS}"
+            echo "- Android instrumentation: ${INSTRUMENTATION}"
+            echo "- Android lint: ${LINT}"
+            echo
+            if [ "$DISCOVERY" = "success" ] && [ "$GRADLE_CHECKS" = "success" ] && [ "$INSTRUMENTATION" = "success" ] && [ "$LINT" = "success" ]; then
+              echo "### VERDICT: ALL REQUIRED CHECKS PASSED"
+            else
+              echo "### VERDICT: REPAIR REQUIRED — one or more checks failed or did not complete"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-debug-apk:
+    name: Gated APK — only after every branch passes
+    needs:
+      - discover-branches
+      - unit-and-gradle-check
+      - android-instrumentation
+      - android-lint
+    if: ${{ always() && needs.discover-branches.result == 'success' && needs.unit-and-gradle-check.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble debug APK after every branch verification passes
+        run: gradle --no-daemon assembleDebug --stacktrace
+      - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:
           name: maino-evolve-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 7
-      - name: Upload test and lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-verification-reports
-          path: |
-            **/build/reports/tests/**
-            **/build/reports/lint-results*
-          if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
