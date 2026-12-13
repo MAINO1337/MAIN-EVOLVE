@@ -56,6 +56,9 @@ fun EvolveDashboard(
     optimizerPreferences: List<OptimizationPreference>,
     onOptimizerPreferenceChanged: (OptimizationPreference) -> Unit,
     onOpenOptimizerSettings: (String) -> Unit,
+    writeSettingsAccessGranted: Boolean,
+    onRequestWriteSettings: () -> Unit,
+    onApplyScreenTimeout: () -> Unit,
     storageAudit: StorageScanResult?,
     storageAuditStatus: String,
     storageScanning: Boolean,
@@ -133,7 +136,10 @@ fun EvolveDashboard(
             snapshot = optimizerSnapshot,
             preferences = optimizerPreferences,
             onPreferenceChanged = onOptimizerPreferenceChanged,
-            onOpenSettings = onOpenOptimizerSettings
+            onOpenSettings = onOpenOptimizerSettings,
+            writeSettingsAccessGranted = writeSettingsAccessGranted,
+            onRequestWriteSettings = onRequestWriteSettings,
+            onApplyScreenTimeout = onApplyScreenTimeout
         )
         StorageAuditPanel(
             result = storageAudit,
