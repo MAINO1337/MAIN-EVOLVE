@@ -71,9 +71,7 @@ class AppUsageObserver(
             if (!events.getNextEvent(event)) break
             if (event.timeStamp <= lastEventTimestamp) continue
             lastEventTimestamp = event.timeStamp
-            if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED &&
-                event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND
-            ) continue
+            if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
             val packageName = event.packageName?.takeIf {
                 it.isNotBlank() && it != appContext.packageName
             } ?: continue
