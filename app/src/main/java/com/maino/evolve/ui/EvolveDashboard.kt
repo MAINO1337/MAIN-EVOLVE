@@ -139,16 +139,16 @@ fun EvolveDashboard(
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { showLearningDetails = !showLearningDetails }) {
-                Text(if (showLearningDetails) "HIDE LEARNING" else "LEARNING", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+                Text(if (showLearningDetails) "CLOSE" else "LEARN", color = Color(0xFFD6C8FF), fontSize = 9.sp)
             }
             TextButton(onClick = { showTerminalTools = !showTerminalTools }) {
-                Text(if (showTerminalTools) "HIDE TERMINAL" else "TERMINAL", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+                Text(if (showTerminalTools) "CLOSE" else "TERMINAL", color = Color(0xFFD6C8FF), fontSize = 9.sp)
             }
             TextButton(onClick = { showWorkflowLab = !showWorkflowLab }) {
-                Text(if (showWorkflowLab) "HIDE FLOWS" else "FLOWS", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+                Text(if (showWorkflowLab) "CLOSE" else "FLOWS", color = Color(0xFFD6C8FF), fontSize = 9.sp)
             }
             TextButton(onClick = { showObservationHistory = !showObservationHistory }) {
-                Text(if (showObservationHistory) "HIDE LOG" else "ACTIVITY", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+                Text(if (showObservationHistory) "CLOSE" else "LOG", color = Color(0xFFD6C8FF), fontSize = 9.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
