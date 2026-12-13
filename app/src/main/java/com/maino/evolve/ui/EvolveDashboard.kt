@@ -22,6 +22,7 @@ import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.data.AutonomousActionRecord
 import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SandboxSimulator
@@ -46,6 +47,7 @@ fun EvolveDashboard(
     learningEvents: List<DeviceEvent>,
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
+    autonomousActions: List<AutonomousActionRecord>,
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
@@ -70,6 +72,7 @@ fun EvolveDashboard(
     onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
+    onDeleteAutonomousAction: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
@@ -96,12 +99,14 @@ fun EvolveDashboard(
     if (showAutonomousHandbook) {
         AutonomousHandbook(
             workflows = workflows,
+            actions = autonomousActions,
             onEdit = { id ->
                 selectedHandbookWorkflowId = id
                 showAutonomousHandbook = false
                 showAutomationStudio = true
             },
             onDelete = onDeleteWorkflow,
+            onDeleteAction = onDeleteAutonomousAction,
             onClose = { showAutonomousHandbook = false }
         )
         return
