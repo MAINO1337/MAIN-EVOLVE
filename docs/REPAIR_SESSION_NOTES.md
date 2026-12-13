@@ -118,3 +118,19 @@
   do not already test the updated SHAs. Keep the next manifest restricted
   to failed checks plus any branch whose tested source SHA changed after
   the snapshot; do not rerun unchanged passing branches.
+
+### Emulator acceleration root-cause refinement
+
+- A deeper read of the #290 emulator launch log shows that the TCG environment
+  variable was already set in that historical run. The runner reported that
+  the current user lacked permission to use `/dev/kvm`, and the KVM group
+  entry had no user member. The action therefore disabled Linux hardware
+  acceleration and launched the emulator with `-accel off`.
+- Run #292 removed the TCG override, so the emulator explicitly rejected
+  software CPU emulation. Failed-only run #1 restores TCG as a fallback,
+  but this alone is not the preferred final repair.
+- The correct next infrastructure repair is to grant the Linux runner
+  access to `/dev/kvm` before the emulator action using the documented KVM
+  udev permissions rule, then allow hardware acceleration. If run #1's
+  TCG fallback fails to boot, apply that KVM-permission fix and rerun only
+  the branches still failing; do not rerun any passed instrumentation job.
