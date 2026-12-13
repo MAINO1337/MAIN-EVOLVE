@@ -28,12 +28,15 @@ import androidx.compose.ui.unit.sp
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.data.AutonomousActionRecord
 
 @Composable
 fun AutonomousHandbook(
     workflows: List<WorkflowRecord>,
+    actions: List<AutonomousActionRecord>,
     onEdit: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onDeleteAction: (String) -> Unit,
     onClose: () -> Unit
 ) {
     var deleteTarget by remember { mutableStateOf<WorkflowRecord?>(null) }
@@ -53,6 +56,32 @@ fun AutonomousHandbook(
             "${workflows.size} saved automation records",
             color = Color(0xFF8DE6C5), fontSize = 11.sp
         )
+        Text("AUTONOMOUS ACTION LEDGER", color = Color(0xFF9FE6D9), fontSize = 11.sp)
+        if (actions.isEmpty()) {
+            Text("No autonomous actions have been executed and recorded yet.", color = Color(0xFFB9B0D8), fontSize = 10.sp)
+        } else {
+            actions.forEach { action ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0x553E4775))) {
+                    Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(action.title, color = Color(0xFFEDEAFF), fontSize = 11.sp)
+                            Text(action.status, color = when (action.status) {
+                                "COMPLETE" -> Color(0xFF8DE6C5)
+                                "FAILED" -> Color(0xFFFFA5B7)
+                                "RUNNING" -> Color(0xFFE6D08A)
+                                else -> Color(0xFFB9B0D8)
+                            }, fontSize = 8.sp)
+                        }
+                        Text(action.detail, color = Color(0xFFBDB9D9), fontSize = 9.sp)
+                        Text(action.actionType, color = Color(0xFF9FE6D9), fontSize = 8.sp)
+                        TextButton(onClick = { onDeleteAction(action.id) }) {
+                            Text("REMOVE HISTORY ENTRY", color = Color(0xFFD6C8FF), fontSize = 8.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Text("SAVED AUTOMATIONS", color = Color(0xFF9FE6D9), fontSize = 11.sp)
         if (workflows.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0x442C2A55))) {
                 Text("Your handbook is empty. Automations created by the Copilot or in Studio will appear here.",
