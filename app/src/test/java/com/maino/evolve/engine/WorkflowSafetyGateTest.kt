@@ -17,6 +17,11 @@ class WorkflowSafetyGateTest {
         assertFalse(gate.evaluate("TRIGGER:UNKNOWN").allowedInSandbox)
     }
 
+    @Test fun permitsAppAwarenessTriggerAndContextCheck() {
+        assertTrue(gate.evaluate("TRIGGER:APP_FOREGROUND").allowedInSandbox)
+        assertTrue(gate.evaluate("CHECK_APP_CONTEXT").allowedInSandbox)
+    }
+
     @Test fun blocksExternalSideEffectsAndFlagsApproval() {
         val decision = gate.evaluate("SEND_MESSAGE")
         assertFalse(decision.allowedInSandbox)
