@@ -67,9 +67,10 @@
   `feature/flo-import-hardening-readonly`, `main`, and
   `repair/batch-5-verification`.
 - The #290 repair-branch instrumentation report showed the test clicked
-  `OPEN AUTOMATION STUDIO` but then incorrectly expected the standalone
-  dashboard composable to render the destination screen. Updated the test to
-  assert that the navigation callback was invoked instead.
+  `OPEN AUTOMATION STUDIO` but did not reliably scroll the dashboard's long
+  content to that button. Updated the test to scroll the button into view,
+  click it, wait for Compose to idle, and assert the actual Automation Studio
+  screen and its core controls.
 - Run #292 completed with 23 JVM/Gradle successes and 23 lint successes.
   All 23 instrumentation jobs failed before tests ran because the Linux
   runners disabled hardware acceleration and the emulator was launched with
