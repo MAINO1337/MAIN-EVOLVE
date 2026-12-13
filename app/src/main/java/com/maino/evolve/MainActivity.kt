@@ -35,6 +35,7 @@ import com.maino.evolve.automation.MacroDroidStyleAdapter
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
+import com.maino.evolve.data.AutonomousActionRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.AppUsageObserver
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var optimizerOptions by mutableStateOf(emptyList<OptimizationPreference>())
     private var deviceHealth by mutableStateOf<DeviceHealthSnapshot?>(null)
     private lateinit var optimizerStore: OptimizerPreferences
+    private lateinit var autonomousActionRepository: AutonomousActionRepository
     private var storageAudit by mutableStateOf<StorageScanResult?>(null)
     private var storageAuditStatus by mutableStateOf("No storage scan yet")
     private var storageScanning by mutableStateOf(false)
@@ -131,6 +133,7 @@ class MainActivity : ComponentActivity() {
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
+        autonomousActionRepository = AutonomousActionRepository(database.autonomousActionDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
@@ -229,6 +232,7 @@ class MainActivity : ComponentActivity() {
             val learningEvents by eventRepository.observeLearningEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
+            val autonomousActions by autonomousActionRepository.observeRecent().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFB8A6FF),
@@ -241,6 +245,7 @@ class MainActivity : ComponentActivity() {
                     learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
                     workflows = workflows,
+                    autonomousActions = autonomousActions,
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
@@ -318,6 +323,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onDeleteWorkflow = { id ->
                         lifecycleScope.launch { workflowRepository.delete(id) }
+                    },
+                    onDeleteAutonomousAction = { id ->
+                        lifecycleScope.launch { autonomousActionRepository.delete(id) }
                     },
                     shizukuTerminalState = shizukuState,
                     terminalOutput = terminalOutput,
@@ -425,20 +433,33 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyOptimalScreenTimeout() {
-        val snapshot = deviceHealth ?: runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
-        if (snapshot == null) {
-            Toast.makeText(this, "Device health is unavailable.", Toast.LENGTH_LONG).show()
-            return
+        lifecycleScope.launch {
+            val actionId = autonomousActionRepository.begin(
+                actionType = "PHONE_OPTIMIZER",
+                title = "Adaptive screen timeout",
+                detail = "Applying the selected battery-aware timeout policy."
+            )
+            val snapshot = deviceHealth ?: runCatching { AndroidDeviceHealthReader(this@MainActivity).read() }.getOrNull()
+            if (snapshot == null) {
+                autonomousActionRepository.finish(actionId, "FAILED", "Device health is unavailable; no setting was changed.")
+                Toast.makeText(this@MainActivity, "Device health is unavailable.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            ScreenTimeoutController.apply(this@MainActivity, snapshot)
+                .onSuccess { applied ->
+                    deviceHealth = AndroidDeviceHealthReader(this@MainActivity).read()
+                    writeSettingsAccessGranted = ScreenTimeoutController.canWriteSettings(this@MainActivity)
+                    autonomousActionRepository.finish(
+                        actionId, "COMPLETE",
+                        "Android confirmed screen timeout at ${applied / 1000} seconds."
+                    )
+                    Toast.makeText(this@MainActivity, "Screen timeout optimized to ${applied / 1000} seconds.", Toast.LENGTH_SHORT).show()
+                }
+                .onFailure {
+                    autonomousActionRepository.finish(actionId, "FAILED", "Setting was not changed: ${it.message}".take(1_000))
+                    Toast.makeText(this@MainActivity, "Screen timeout was not changed: ${it.message}", Toast.LENGTH_LONG).show()
+                }
         }
-        ScreenTimeoutController.apply(this, snapshot)
-            .onSuccess { applied ->
-                deviceHealth = AndroidDeviceHealthReader(this).read()
-                writeSettingsAccessGranted = ScreenTimeoutController.canWriteSettings(this)
-                Toast.makeText(this, "Screen timeout optimized to ${applied / 1000} seconds.", Toast.LENGTH_SHORT).show()
-            }
-            .onFailure {
-                Toast.makeText(this, "Screen timeout was not changed: ${it.message}", Toast.LENGTH_LONG).show()
-            }
     }
 
     private fun requestMediaDuplicateDeletion(uriStrings: List<String>) {
