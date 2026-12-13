@@ -65,6 +65,23 @@ Separate reconstructed sessions are now grouped by their normalized event-type s
 - The storage audit reads media visible through scoped MediaStore permissions and can recursively inspect a folder explicitly selected through the Storage Access Framework. It streams SHA-256 hashes (bounded to 2 GiB per item), groups exact-content matches only, and builds cleanup plans that preserve a chosen original. MediaStore duplicate removal is delegated to Android's system approval UI on Android 11+; selected-folder provider deletion is not yet implemented. Google Drive and Google Photos remain separate OAuth/API integrations and are not represented as scanned until those connections exist.
 - The terminal includes a one-tap read-only diagnostic suite. It does not inject arbitrary scripts or mutate device settings. Rish remains a separate privileged command path with a per-command confirmation.
 
+
+## Smart Maps foundation (December 2026)
+- MapLibre Native Android OpenGL 13.8.0 renders an in-app vector basemap using the OpenFreeMap dark style. The surrounding Compose controls use the EVOLVE indigo/lavender/mint glass theme.
+- The app configures a named User-Agent and a shared OkHttp dispatcher capped at four concurrent requests for OpenFreeMap.
+- User-initiated offline map area downloads use MapLibre OfflineManager, with a 3,000-tile device cap and a 50 MiB per-region stop guard. Saved regions can be listed and removed. The download is bounded to the current visible map viewport and zoom levels 9–15.
+- OpenFreeMap permits offline downloads only within its published constraints: at most 3,000 tiles and 50 MB per download, no more than four parallel requests, and an identifying User-Agent. The OpenStreetMap Foundation standard tile server is not used for offline prefetching.
+- The map screen can hand off a destination to Google Maps or Waze. This is an external navigation hand-off, not an in-app turn-by-turn routing engine.
+- A provider-neutral traffic fusion engine validates timestamps and confidence, discards stale observations, deduplicates reports per provider, and combines source severity. Google Maps and Waze are represented as hand-off providers only; they are not treated as public in-app traffic APIs. TomTom/HERE or another licensed feed still needs credentials and a concrete adapter before any live traffic is displayed.
+- SmartRouteAdvisor emits explicit offline/live-traffic/location-permission caveats so the Copilot cannot claim traffic-aware navigation without current data.
+
+## Autonomous Handbook and action ledger (December 2026)
+- Room schema v4 adds an autonomous action ledger with bounded recent history and explicit RUNNING / COMPLETE / FAILED / CANCELLED / AWAITING_APPROVAL states.
+- The adaptive screen-timeout optimizer records its start and verified completion/failure in the ledger.
+- The handbook lists saved automation graphs and autonomous action history. Saved flows can be opened directly in Automation Studio, edited, and saved; deletion requires confirmation. Action history entries can be removed independently.
+- Each automation node receives a compact visual action preview in the handbook and editor, generated from the node type and configuration. These are not screenshots of a third-party app's actual runtime screen. Capturing real app screens during execution requires a separate user-authorized accessibility or screen-capture capability and remains outstanding.
+- Automation Studio currently offers parameter editing, block addition/removal, and connection editing. A simplified full set of node-specific controls, ordering tools, and action snapshot capture still requires development and verification.
+
 ## Remaining autonomous Copilot work
 - Connect optimizer recommendation actions to verified, reversible Android operations where public APIs allow them; protected/OEM-only settings must continue through system UI.
 - Add storage scan progress/cancellation, robust SAF deletion with provider-specific consent, large-library performance controls, and an audit/undo ledger.
