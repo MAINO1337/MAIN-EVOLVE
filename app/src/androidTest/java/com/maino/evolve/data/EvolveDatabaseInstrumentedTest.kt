@@ -62,6 +62,23 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals("new", database.eventDao().observeRecent().first().single().id)
     }
 
+    @Test fun autonomousActionRecordsCanBePersistedAndRemoved() = runBlocking {
+        val record = AutonomousActionRecord(
+            id = "action-1",
+            actionType = "PHONE_OPTIMIZER",
+            title = "Adaptive timeout",
+            status = "COMPLETE",
+            detail = "Android verified the setting.",
+            createdAt = 100L,
+            completedAt = 200L
+        )
+        database.autonomousActionDao().upsert(record)
+        assertEquals(record, database.autonomousActionDao().getById("action-1"))
+        assertEquals(record, database.autonomousActionDao().observeRecent().first().single())
+        database.autonomousActionDao().deleteById("action-1")
+        assertEquals(null, database.autonomousActionDao().getById("action-1"))
+    }
+
     @Test fun genomeRecordsCanBePersisted() = runBlocking {
         val record = GenomeRecord("genome-1", "TRIGGER:NETWORK_LOST\nEND", "parent-1", 2, 0.9, 100L)
         database.genomeDao().upsert(record)
