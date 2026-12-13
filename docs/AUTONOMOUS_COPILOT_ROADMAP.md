@@ -1,0 +1,44 @@
+# MAINO EVOLVE — Autonomous Copilot Product Requirements
+
+## Product behaviour
+MAINO EVOLVE is an autonomous Copilot. With user-enabled observation, it continuously evaluates permitted local signals, identifies useful opportunities, explains why they matter, proposes an action, checks capability and permission state, executes only within the configured policy, verifies the outcome, and records a concise status. The user can disable any capability independently and can launch quick actions manually.
+
+## Phone optimizer
+- Observe battery, charging, storage pressure, network state, and supported device-health signals.
+- Provide per-optimization enable/disable and automatic/manual preferences.
+- Prioritize reversible, low-risk actions and verify results.
+- For protected Android/OEM settings, open the relevant system settings page and request user action. Do not claim silent control where Android does not expose it.
+- Do not use fake RAM cleaners, kill arbitrary processes, disable security services, or change accessibility/security controls without explicit authorization.
+
+## Storage intelligence
+- Scan user-authorized local photos, videos, audio and documents through scoped Android media/document access.
+- Calculate content hashes for exact duplicate detection; similar names or file sizes alone are not proof of duplication.
+- Present a reviewable reclaim estimate, preserve a chosen original, and move/delete only after explicit approval.
+- Trash/bin emptying is a separate destructive action with a clear confirmation and undo/retention warning.
+- Google Drive and Google Photos are separate account integrations. They require OAuth, user-granted scopes, API quota handling, and independent confirmation for deletion. Device scans must never imply cloud content was scanned.
+
+## Terminal and maintenance recipes
+- Maintain a versioned, device-aware catalogue of diagnostic and maintenance recipes.
+- Each recipe declares required privilege, supported Android/API range, risk, expected output, verification and rollback.
+- A one-tap "Run safe checks" action may execute read-only checks in sequence. Mutating commands require per-recipe capability checks, a preview, explicit approval, and post-action verification. Never blindly inject an opaque script bundle.
+- Shizuku shell is not root. Commands must be compatible with the actual granted privilege and HONOR firmware.
+
+## Home screen and visual system
+- Ethereal glassmorphism: deep indigo/purple gradient, translucent frosted cards, soft blur and shadow, restrained lavender/mint/pale-gold accents, a breathing Copilot orb and subtle aurora movement.
+- The first screen shows only Copilot state, device health, priority recommendations, and quick commands. Detailed telemetry and history live in secondary screens.
+- Status vocabulary: Working, Ready, Needs permission, Awaiting approval, Pending, Complete, Attention required, Failed.
+- Use concise labels, progress, and a single next action. Avoid dense terminal output on the home screen.
+
+## Current implementation in this branch
+- A central authorization policy for permission, approval, and disabled-capability checks.
+- A pure phone-optimizer recommendation engine with per-category toggles.
+- Exact SHA-256 duplicate grouping and conservative reclaim estimates.
+- Unit tests for policy, preference toggles, and duplicate logic.
+
+## Required next implementation stages
+1. Android health-data adapters and per-setting preference persistence.
+2. MediaStore/Storage Access Framework scanning, bounded hashing, safe deletion/trash workflow and tests.
+3. Google Drive/Photos OAuth and supported API adapters.
+4. Recipe catalogue, dry-run/verification, permission-aware execution.
+5. Copilot home screen, premium glassmorphism design system, quick actions, and concise status indicators.
+6. Instrumentation and HONOR GFY-LX2 / Android 14 real-device validation.
