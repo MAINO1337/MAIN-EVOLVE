@@ -39,6 +39,8 @@ import com.maino.evolve.optimizer.AndroidDeviceHealthReader
 import com.maino.evolve.optimizer.DeviceHealthSnapshot
 import com.maino.evolve.optimizer.OptimizationPreference
 import com.maino.evolve.optimizer.OptimizerPreferences
+import com.maino.evolve.storage.AndroidStorageScanner
+import com.maino.evolve.storage.StorageScanResult
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
@@ -51,6 +53,24 @@ class MainActivity : ComponentActivity() {
     private var optimizerOptions by mutableStateOf(emptyList<OptimizationPreference>())
     private var deviceHealth by mutableStateOf<DeviceHealthSnapshot?>(null)
     private lateinit var optimizerStore: OptimizerPreferences
+    private var storageAudit by mutableStateOf<StorageScanResult?>(null)
+    private var storageAuditStatus by mutableStateOf("No storage scan yet")
+    private var storageScanning by mutableStateOf(false)
+    private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it } || hasStoragePermission()) startSharedMediaScan()
+        else storageAuditStatus = "Storage access not granted. You can still choose a folder manually."
+    }
+    private val storageFolderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            storageScanning = true
+            storageAuditStatus = "Scanning the folder you selected…"
+            runCatching { AndroidStorageScanner().scanSelectedTree(this@MainActivity, uri) }
+                .onSuccess { storageAudit = it; storageAuditStatus = "Folder scan complete" }
+                .onFailure { storageAuditStatus = "Folder scan failed: ${it.message}" }
+            storageScanning = false
+        }
+    }
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -199,6 +219,11 @@ class MainActivity : ComponentActivity() {
                         runCatching { startActivity(Intent(action)) }
                             .onFailure { Toast.makeText(this@MainActivity, "That settings page is unavailable on this Android build.", Toast.LENGTH_LONG).show() }
                     },
+                    storageAudit = storageAudit,
+                    storageAuditStatus = storageAuditStatus,
+                    storageScanning = storageScanning,
+                    onScanSharedMedia = { requestStorageScan() },
+                    onSelectStorageFolder = { storageFolderLauncher.launch(null) },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -280,6 +305,62 @@ class MainActivity : ComponentActivity() {
         optimizerOptions = optimizerStore.load()
         deviceHealth = runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
         if (observationEnabled) requestNotificationPermissionAndStart()
+    }
+
+    private fun hasStoragePermission(): Boolean {
+        val permissions = when {
+            Build.VERSION.SDK_INT >= 34 -> listOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            )
+            Build.VERSION.SDK_INT >= 33 -> listOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO
+            )
+            else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        return permissions.any {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestStorageScan() {
+        if (hasStoragePermission()) {
+            startSharedMediaScan()
+            return
+        }
+        val permissions = when {
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            )
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO
+            )
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        storagePermissionLauncher.launch(permissions)
+    }
+
+    private fun startSharedMediaScan() {
+        lifecycleScope.launch {
+            storageScanning = true
+            storageAuditStatus = "Scanning accessible photos, videos and shared files…"
+            runCatching { AndroidStorageScanner().scanSharedMedia(this@MainActivity) }
+                .onSuccess {
+                    storageAudit = it
+                    storageAuditStatus = if (it.scanLimitReached) "Partial scan complete — item limit reached" else "Device media scan complete"
+                }
+                .onFailure { storageAuditStatus = "Media scan failed: ${it.message}" }
+            storageScanning = false
+        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
