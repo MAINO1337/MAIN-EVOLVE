@@ -63,6 +63,23 @@ class TaskSessionAnalyzerTest {
         assertTrue(!fingerprint.contains("private"))
     }
 
+    @Test fun retainsValidatedPackageNameAsAppContext() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "APP_FOREGROUND", 1_000L, "AppUsageObserver", "packageName=com.example.mail;eventTime=1000"),
+            event("2", "APP_FOREGROUND", 2_000L, "AppUsageObserver", "packageName=com.example.mail;eventTime=2000")
+        ))
+        assertEquals(1, sessions.size)
+        assertTrue(sessions.single().contextFingerprint.contains("app=com.example.mail"))
+    }
+
+    @Test fun rejectsMalformedPackageNameFromContextFingerprint() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "APP_FOREGROUND", 1_000L, "AppUsageObserver", "packageName=../private;eventTime=1000"),
+            event("2", "APP_FOREGROUND", 2_000L, "AppUsageObserver", "packageName=../private;eventTime=2000")
+        ))
+        assertTrue(!sessions.single().contextFingerprint.contains("private"))
+    }
+
     @Test fun sortsOutOfOrderInputBeforeGrouping() {
         val sessions = analyzer.analyse(listOf(
             event("2", "SCREEN_OFF", 2_000L),
