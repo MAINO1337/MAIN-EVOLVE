@@ -11,6 +11,9 @@ interface AutonomousActionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(record: AutonomousActionRecord)
 
+    @Query("SELECT * FROM autonomous_action_records WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): AutonomousActionRecord?
+
     @Query("SELECT * FROM autonomous_action_records ORDER BY createdAt DESC LIMIT 200")
     fun observeRecent(): Flow<List<AutonomousActionRecord>>
 
