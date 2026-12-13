@@ -86,8 +86,13 @@ fun EvolveDashboard(
     onRequestShizukuPermission: () -> Unit
 ) {
     var showAutomationStudio by remember { mutableStateOf(false) }
+    var showSmartMaps by remember { mutableStateOf(false) }
     var showAutonomousHandbook by remember { mutableStateOf(false) }
     var selectedHandbookWorkflowId by remember { mutableStateOf<String?>(null) }
+    if (showSmartMaps) {
+        SmartMapScreen(onClose = { showSmartMaps = false })
+        return
+    }
     if (showAutonomousHandbook) {
         AutonomousHandbook(
             workflows = workflows,
@@ -182,6 +187,9 @@ fun EvolveDashboard(
             }
             TextButton(onClick = { showAutonomousHandbook = true }) {
                 Text("HANDBOOK", color = Color(0xFF9FE6D9), fontSize = 9.sp)
+            }
+            TextButton(onClick = { showSmartMaps = true }) {
+                Text("MAPS", color = Color(0xFF9FE6D9), fontSize = 9.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
