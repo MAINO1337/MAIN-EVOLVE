@@ -31,7 +31,11 @@ MAINO EVOLVE is an autonomous Copilot. With user-enabled observation, it continu
 
 ## Current implementation in this branch
 - A central authorization policy for permission, approval, and disabled-capability checks.
-- A pure phone-optimizer recommendation engine with per-category toggles.
+- A pure phone-optimizer recommendation engine with per-category toggles and an Android device-health adapter.
+- Optional package-level foreground-app observation gated by Android Usage Access; it records app package transitions only, never screen contents or typed data.
+- A scoped MediaStore scanner and user-selected Storage Access Framework folder scanner with bounded streaming SHA-256 hashing, exact duplicate groups, reviewable cleanup plans, and Android system approval for MediaStore deletion.
+- A one-tap read-only Shizuku diagnostic suite.
+- A premium glassmorphism Copilot home screen with compact navigation to advanced learning, terminal, workflow and activity views.
 - Exact SHA-256 duplicate grouping and conservative reclaim estimates.
 - Unit tests for policy, preference toggles, and duplicate logic.
 
@@ -42,3 +46,10 @@ MAINO EVOLVE is an autonomous Copilot. With user-enabled observation, it continu
 4. Recipe catalogue, dry-run/verification, permission-aware execution.
 5. Copilot home screen, premium glassmorphism design system, quick actions, and concise status indicators.
 6. Instrumentation and HONOR GFY-LX2 / Android 14 real-device validation.
+
+
+## Device privacy and permissions
+- Device-state observation and app-awareness are separate permission layers. App awareness remains inactive until the user grants Android Usage Access in system settings.
+- Storage media access uses Android 13+ granular media permissions (including selected-photo access on Android 14+) and the Storage Access Framework for user-selected folders.
+- Duplicate deletion is never part of a scan. The user chooses the cleanup action, EVOLVE preserves the newest item as the default original, and Android presents its own approval UI before MediaStore deletion.
+- The current cloud audit status remains pending until Google OAuth/API integration is configured. Local storage results must never be presented as Google Drive or Google Photos results.
