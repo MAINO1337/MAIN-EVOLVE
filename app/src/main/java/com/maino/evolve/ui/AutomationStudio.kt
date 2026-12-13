@@ -44,9 +44,12 @@ fun AutomationStudio(
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
     onExportMacro: (AutomationFlow) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    initialSelectedWorkflowId: String? = null
 ) {
-    var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
+    var selectedId by remember(workflows, initialSelectedWorkflowId) {
+        mutableStateOf(initialSelectedWorkflowId ?: workflows.firstOrNull()?.id)
+    }
     val selectedRecord = workflows.firstOrNull { it.id == selectedId }
     val loadedFlow = remember(selectedRecord?.id, selectedRecord?.steps) {
         selectedRecord?.let { runCatching { AutomationFlowCodec.decode(it.steps) }.getOrNull() }
@@ -153,6 +156,11 @@ fun AutomationStudio(
                         Text(node.type.name, color = Color(0xFF91A3AE), fontSize = 9.sp)
                     }
                     Text(node.title, color = Color(0xFFD7E2E8))
+                    ActionSnapshotCard(
+                        title = node.type.displayName,
+                        detail = node.config.entries.take(3).joinToString(" • ") { "${it.key}: ${it.value}" }.ifBlank { node.title },
+                        marker = node.type.family
+                    )
                     val parameterKey = when (node.type) {
                         AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
                         AutomationBlockType.CHECK_WIFI_SSID -> "ssid"
