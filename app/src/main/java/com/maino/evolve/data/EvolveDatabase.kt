@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class],
-    version = 3,
+    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class, AutonomousActionRecord::class],
+    version = 4,
     exportSchema = true
 )
 abstract class EvolveDatabase : RoomDatabase() {
@@ -40,13 +40,26 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS autonomous_action_records (" +
+                        "id TEXT NOT NULL, actionType TEXT NOT NULL, title TEXT NOT NULL, " +
+                        "status TEXT NOT NULL, detail TEXT NOT NULL, createdAt INTEGER NOT NULL, " +
+                        "completedAt INTEGER, workflowId TEXT, requiresApproval INTEGER NOT NULL, " +
+                        "PRIMARY KEY(id))"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_autonomous_action_records_createdAt ON autonomous_action_records(createdAt)")
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }
