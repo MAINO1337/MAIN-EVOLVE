@@ -59,6 +59,7 @@ fun EvolveDashboard(
     storageScanning: Boolean,
     onScanSharedMedia: () -> Unit,
     onSelectStorageFolder: () -> Unit,
+    onDeleteMediaDuplicates: (List<String>) -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
@@ -135,7 +136,8 @@ fun EvolveDashboard(
             status = storageAuditStatus,
             scanning = storageScanning,
             onScanSharedMedia = onScanSharedMedia,
-            onSelectFolder = onSelectStorageFolder
+            onSelectFolder = onSelectStorageFolder,
+            onDeleteMediaDuplicates = onDeleteMediaDuplicates
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { showLearningDetails = !showLearningDetails }) {
