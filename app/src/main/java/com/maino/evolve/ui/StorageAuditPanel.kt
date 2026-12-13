@@ -3,11 +3,16 @@ package com.maino.evolve.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.storage.StorageScanResult
+import com.maino.evolve.storage.DuplicateGroup
 import java.util.Locale
 
 @Composable
@@ -16,8 +21,10 @@ fun StorageAuditPanel(
     status: String,
     scanning: Boolean,
     onScanSharedMedia: () -> Unit,
-    onSelectFolder: () -> Unit
+    onSelectFolder: () -> Unit,
+    onDeleteMediaDuplicates: (List<String>) -> Unit
 ) {
+    var pendingGroup by remember(result) { mutableStateOf<DuplicateGroup?>(null) }
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.075f)),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
@@ -53,6 +60,13 @@ fun StorageAuditPanel(
                             group.items.joinToString("  ·  ") { it.displayName }.take(180),
                             color = Color(0xFFE5E1F6), fontSize = 10.sp
                         )
+                        Text(
+                            "KEEP ORIGINAL: ${group.items.first().displayName}",
+                            color = Color(0xFFB8A6FF), fontSize = 9.sp
+                        )
+                        TextButton(onClick = { pendingGroup = group }) {
+                            Text("REVIEW DUPLICATE REMOVAL", color = Color(0xFFE4C987), fontSize = 9.sp)
+                        }
                     }
                 }
                 if (result.scanLimitReached) {
@@ -69,6 +83,27 @@ fun StorageAuditPanel(
                 "Exact-content matching only. No files are deleted during an audit. Cloud storage is a separate account scan.",
                 color = Color(0xFF9C98B8), fontSize = 9.sp
             )
+            pendingGroup?.let { group ->
+                AlertDialog(
+                    onDismissRequest = { pendingGroup = null },
+                    title = { Text("Remove exact duplicate copies?") },
+                    text = {
+                        Text(
+                            "Keep ${group.items.first().displayName} as the original and request removal of ${group.items.size - 1} exact copies. Android will show its own final approval screen. This cannot be undone from EVOLVE."
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val deleteUris = group.items.drop(1).map { it.uri }
+                            pendingGroup = null
+                            onDeleteMediaDuplicates(deleteUris)
+                        }) { Text("CONTINUE") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pendingGroup = null }) { Text("CANCEL") }
+                    }
+                )
+            }
         }
     }
 }
