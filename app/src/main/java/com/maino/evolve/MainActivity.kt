@@ -8,11 +8,13 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
 import androidx.core.content.ContextCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -59,6 +61,14 @@ class MainActivity : ComponentActivity() {
     private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it } || hasStoragePermission()) startSharedMediaScan()
         else storageAuditStatus = "Storage access not granted. You can still choose a folder manually."
+    }
+    private val storageDeleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            storageAuditStatus = "Android approved duplicate removal. Refreshing storage audit…"
+            requestStorageScan()
+        } else {
+            storageAuditStatus = "Duplicate removal cancelled. No files were removed."
+        }
     }
     private val storageFolderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) lifecycleScope.launch {
@@ -224,6 +234,7 @@ class MainActivity : ComponentActivity() {
                     storageScanning = storageScanning,
                     onScanSharedMedia = { requestStorageScan() },
                     onSelectStorageFolder = { storageFolderLauncher.launch(null) },
+                    onDeleteMediaDuplicates = { uris -> requestMediaDuplicateDeletion(uris) },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -347,6 +358,25 @@ class MainActivity : ComponentActivity() {
             else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
         storagePermissionLauncher.launch(permissions)
+    }
+
+    private fun requestMediaDuplicateDeletion(uriStrings: List<String>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            storageAuditStatus = "System-approved duplicate removal requires Android 11 or newer."
+            return
+        }
+        val uris = uriStrings.map(Uri::parse)
+        if (uris.isEmpty() || uris.any { it.authority != "media" }) {
+            storageAuditStatus = "This provider does not support the Android media deletion approval flow. No files were removed."
+            return
+        }
+        runCatching {
+            MediaStore.createDeleteRequest(contentResolver, uris)
+        }.onSuccess { request ->
+            storageDeleteLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        }.onFailure {
+            storageAuditStatus = "Could not prepare Android deletion approval: ${it.message}"
+        }
     }
 
     private fun startSharedMediaScan() {
