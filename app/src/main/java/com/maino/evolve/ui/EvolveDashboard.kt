@@ -63,6 +63,7 @@ fun EvolveDashboard(
     storageAuditStatus: String,
     storageScanning: Boolean,
     onScanSharedMedia: () -> Unit,
+    onCancelStorageScan: () -> Unit,
     onSelectStorageFolder: () -> Unit,
     onDeleteMediaDuplicates: (List<String>) -> Unit,
     onCreateWorkflow: () -> Unit,
@@ -146,6 +147,7 @@ fun EvolveDashboard(
             status = storageAuditStatus,
             scanning = storageScanning,
             onScanSharedMedia = onScanSharedMedia,
+            onCancelScan = onCancelStorageScan,
             onSelectFolder = onSelectStorageFolder,
             onDeleteMediaDuplicates = onDeleteMediaDuplicates
         )
