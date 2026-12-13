@@ -8,7 +8,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
@@ -48,6 +47,7 @@ class AndroidStorageScanner(
         val items = mutableListOf<StorageItem>()
         var unsupported = 0
         var reachedLimit = false
+        var processedCount = 0
         val mediaTypes = mutableListOf(
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
@@ -63,11 +63,12 @@ class AndroidStorageScanner(
             ?.use { cursor ->
                 while (cursor.moveToNext()) {
                     coroutineContext.ensureActive()
-                    if (items.size > 0 && items.size % 25 == 0) withContext(Dispatchers.Main) { onProgress(items.size) }
-                    if (items.size >= maxItems) {
+                    if (processedCount > 0 && processedCount % 25 == 0) withContext(Dispatchers.Main) { onProgress(processedCount) }
+                    if (processedCount >= maxItems) {
                         reachedLimit = true
                         break
                     }
+                    processedCount++
                     val id = cursor.long(MediaStore.MediaColumns._ID) ?: continue
                     val uri = ContentUris.withAppendedId(collection, id)
                     val item = cursor.toStorageItem(uri, resolver)
@@ -87,6 +88,7 @@ class AndroidStorageScanner(
             val items = mutableListOf<StorageItem>()
             var unsupported = 0
             var reachedLimit = false
+            var processedCount = 0
             queue.add(rootId to 0)
             val projection = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -103,14 +105,17 @@ class AndroidStorageScanner(
                 resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     while (cursor.moveToNext()) {
                         coroutineContext.ensureActive()
-                        if (items.size > 0 && items.size % 25 == 0) withContext(Dispatchers.Main) { onProgress(items.size) }
-                        if (items.size >= maxItems) {
-                            reachedLimit = true
-                            queue.clear()
-                            break
+                        val mime = cursor.string(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                        if (mime != DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (processedCount > 0 && processedCount % 25 == 0) withContext(Dispatchers.Main) { onProgress(processedCount) }
+                            if (processedCount >= maxItems) {
+                                reachedLimit = true
+                                queue.clear()
+                                break
+                            }
+                            processedCount++
                         }
                         val documentId = cursor.string(DocumentsContract.Document.COLUMN_DOCUMENT_ID) ?: continue
-                        val mime = cursor.string(DocumentsContract.Document.COLUMN_MIME_TYPE)
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                             if (depth < maxTreeDepth) queue.add(documentId to depth + 1)
                             else unsupported++
