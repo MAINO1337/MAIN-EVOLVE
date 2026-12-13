@@ -105,6 +105,9 @@ fun EvolveDashboard(
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
+    var showLearningDetails by remember { mutableStateOf(false) }
+    var showTerminalTools by remember { mutableStateOf(false) }
+    var showWorkflowLab by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize()
@@ -133,12 +136,24 @@ fun EvolveDashboard(
             onScanSharedMedia = onScanSharedMedia,
             onSelectFolder = onSelectStorageFolder
         )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = { showLearningDetails = !showLearningDetails }) {
+                Text(if (showLearningDetails) "HIDE LEARNING" else "LEARNING", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+            }
+            TextButton(onClick = { showTerminalTools = !showTerminalTools }) {
+                Text(if (showTerminalTools) "HIDE TERMINAL" else "TERMINAL", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+            }
+            TextButton(onClick = { showWorkflowLab = !showWorkflowLab }) {
+                Text(if (showWorkflowLab) "HIDE FLOWS" else "FLOWS", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
             MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
         }
 
+        if (showLearningDetails) {
         Text("AUTOMATE THIS — LEARNING INTELLIGENCE", style = MaterialTheme.typography.titleMedium)
         Text("Analysed ${learningReport.analysedEventCount} stored events | Reconstructed sessions: ${learningReport.taskSessions.size}", color = Color(0xFF91A3AE), fontSize = 11.sp)
         if (learningReport.recurrencePredictions.isNotEmpty()) {
@@ -209,6 +224,9 @@ fun EvolveDashboard(
             }
         }
 
+        }
+
+        if (showTerminalTools) {
         Text("SHIZUKU TERMINAL", style = MaterialTheme.typography.titleMedium)
         Button(
             onClick = onRunAllDiagnostics,
@@ -296,6 +314,9 @@ fun EvolveDashboard(
             Text(terminalOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = Color(0xFF8DE6C5), fontSize = 10.sp)
         }
 
+        }
+
+        if (showWorkflowLab) {
         Text("WORKFLOW LAB", style = MaterialTheme.typography.titleMedium)
         Text("Build, import, inspect and export automation flows. Drafts are stored locally and never executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         OutlinedButton(
@@ -348,6 +369,8 @@ fun EvolveDashboard(
                     }
                 }
             }
+        }
+
         }
 
         Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
