@@ -16,6 +16,12 @@ class ShellCommandPolicyTest {
         assertNull(ShellCommandPolicy.validate("id && whoami"))
     }
 
+    @Test fun everyOneTapDiagnosticIsAllowListedAndUnique() {
+        val commands = SafeDiagnosticCommand.entries.map { it.command }
+        assertEquals(commands.size, commands.toSet().size)
+        commands.forEach { assertEquals(it, ShellCommandPolicy.validate(it)) }
+    }
+
     @Test fun rejectsEmptyAndOversizedCommands() {
         assertNull(ShellCommandPolicy.validate(""))
         assertNull(ShellCommandPolicy.validate("x".repeat(161)))
