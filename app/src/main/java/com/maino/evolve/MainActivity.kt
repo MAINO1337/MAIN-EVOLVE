@@ -46,6 +46,10 @@ import com.maino.evolve.optimizer.OptimizerPreferences
 import com.maino.evolve.optimizer.OptimizationId
 import com.maino.evolve.optimizer.ScreenTimeoutController
 import com.maino.evolve.storage.AndroidStorageScanner
+import org.maplibre.android.MapLibre
+import org.maplibre.android.module.http.HttpRequestUtil
+import okhttp3.Dispatcher as OkHttpDispatcher
+import okhttp3.OkHttpClient
 import com.maino.evolve.storage.StorageScanResult
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -98,6 +102,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MapLibre.getInstance(applicationContext)
+        val mapDispatcher = OkHttpDispatcher().apply {
+            maxRequests = 4
+            maxRequestsPerHost = 4
+        }
+        val mapHttpClient = OkHttpClient.Builder()
+            .dispatcher(mapDispatcher)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                if (request.url.host == "tiles.openfreemap.org") {
+                    chain.proceed(request.newBuilder()
+                        .header("User-Agent", "MAINO-EVOLVE/0.2.0 (Android; offline-map)")
+                        .build())
+                } else {
+                    chain.proceed(request)
+                }
+            }
+            .build()
+        HttpRequestUtil.setOkHttpClient(mapHttpClient)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
         optimizerStore = OptimizerPreferences(applicationContext)
         optimizerOptions = optimizerStore.load()
