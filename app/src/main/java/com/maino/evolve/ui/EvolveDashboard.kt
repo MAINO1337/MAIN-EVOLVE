@@ -91,34 +91,20 @@ fun EvolveDashboard(
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("MAINO EVOLVE", style = MaterialTheme.typography.headlineSmall)
-                Text("AUTONOMOUS AUTOMATION LAB", fontSize = 10.sp, color = Color(0xFF7E9AA8))
-            }
-            Text("● LOCAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
-            Column(Modifier.padding(14.dp)) {
-                Text("EVOLUTION TERMINAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
-                Spacer(Modifier.height(6.dp))
-                Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> User-controlled background observation service", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Local signals only; no screen content or messages", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Sequence learning: local event history", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Workflow storage: local Room database", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("DEVICE OBSERVATION", color = Color(0xFF39D5C8), fontSize = 12.sp)
-                Text(if (observationEnabled) "Background observation active — persistent notification" else "Observation paused (off by default)", color = Color(0xFF91A3AE), fontSize = 11.sp)
-            }
-            Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
-        }
-        Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.linearGradient(listOf(Color(0xFF090B25), Color(0xFF17143A), Color(0xFF101F3D))))
+            .verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CopilotHomePanel(
+            observationEnabled = observationEnabled,
+            onObservationToggle = onObservationToggle,
+            workflowCount = workflows.size,
+            patternCount = patterns.size,
+            onOpenStudio = { showAutomationStudio = true },
+            onEvolve = onEvolve
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
