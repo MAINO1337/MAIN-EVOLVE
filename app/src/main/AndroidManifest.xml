@@ -10,6 +10,7 @@
  <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
  <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+ <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
  <application android:allowBackup="false" android:label="MAINO EVOLVE" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
   <provider
    android:name="rikka.shizuku.ShizukuProvider"
