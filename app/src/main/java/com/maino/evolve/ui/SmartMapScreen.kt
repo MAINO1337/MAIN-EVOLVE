@@ -115,37 +115,57 @@ fun SmartMapScreen(onClose: () -> Unit) {
         val currentMapView = mapView
         DisposableEffect(currentMapView, lifecycleOwner) {
             if (currentMapView == null) return@DisposableEffect onDispose { }
+            var started = false
+            var resumed = false
+            var destroyed = false
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_START -> currentMapView.onStart()
-                    Lifecycle.Event.ON_RESUME -> currentMapView.onResume()
-                    Lifecycle.Event.ON_PAUSE -> currentMapView.onPause()
-                    Lifecycle.Event.ON_STOP -> currentMapView.onStop()
-                    Lifecycle.Event.ON_DESTROY -> currentMapView.onDestroy()
+                    Lifecycle.Event.ON_START -> if (!started) {
+                        currentMapView.onStart()
+                        started = true
+                    }
+                    Lifecycle.Event.ON_RESUME -> if (!resumed) {
+                        if (!started) {
+                            currentMapView.onStart()
+                            started = true
+                        }
+                        currentMapView.onResume()
+                        resumed = true
+                    }
+                    Lifecycle.Event.ON_PAUSE -> if (resumed) {
+                        currentMapView.onPause()
+                        resumed = false
+                    }
+                    Lifecycle.Event.ON_STOP -> {
+                        if (resumed) {
+                            currentMapView.onPause()
+                            resumed = false
+                        }
+                        if (started) {
+                            currentMapView.onStop()
+                            started = false
+                        }
+                    }
+                    Lifecycle.Event.ON_DESTROY -> {
+                        if (resumed) currentMapView.onPause()
+                        if (started) currentMapView.onStop()
+                        resumed = false
+                        started = false
+                        currentMapView.onDestroy()
+                        destroyed = true
+                    }
                     else -> Unit
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
-            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) currentMapView.onStart()
-            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) currentMapView.onResume()
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
-                currentMapView.onPause()
-                currentMapView.onStop()
-                currentMapView.onDestroy()
+                if (resumed) currentMapView.onPause()
+                if (started) currentMapView.onStop()
+                if (!destroyed) currentMapView.onDestroy()
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0x66312B60))) {
-            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("COPILOT ROUTE BRIEF", color = Color(0xFF9FE6D9), fontSize = 9.sp)
-                Text(routeBrief.summary, color = Color(0xFFEDEAFF), fontSize = 10.sp)
-                Text(
-                    if (routeBrief.trafficAware) "TRAFFIC CONFIDENCE AVAILABLE" else "TRAFFIC STATUS UNKNOWN",
-                    color = Color(0xFFE6D08A), fontSize = 8.sp
-                )
-                Text(routeBrief.cautions.firstOrNull() ?: "Route guidance ready.", color = Color(0xFFB9B0D8), fontSize = 8.sp)
-            }
-        }
+
         OutlinedTextField(
             value = destination,
             onValueChange = { destination = it.take(160) },
