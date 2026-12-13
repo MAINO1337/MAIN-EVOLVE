@@ -57,7 +57,7 @@ class AndroidStorageScanner(
             mediaTypes += MediaStore.Files.FileColumns.MEDIA_TYPE_DOCUMENT
         }
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${mediaTypes.joinToString(",") { "?" }})"
-        val args = mediaTypes.map(Int::toString).toTypedArray()
+        val args = mediaTypes.map { it.toString() }.toTypedArray()
         resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
             ?.use { cursor ->
                 while (cursor.moveToNext()) {
