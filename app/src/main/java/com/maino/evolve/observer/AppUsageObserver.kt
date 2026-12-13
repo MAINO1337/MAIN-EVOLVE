@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -27,6 +28,7 @@ class AppUsageObserver(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollingJob: Job? = null
     private var lastQueryTime = System.currentTimeMillis() - pollIntervalMillis
+    private var lastEventTimestamp = lastQueryTime
     private val usageManager = appContext.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
 
     fun hasUsageAccess(): Boolean = hasUsageAccess(appContext)
@@ -55,6 +57,7 @@ class AppUsageObserver(
     fun stop() {
         pollingJob?.cancel()
         pollingJob = null
+        scope.cancel()
     }
 
     private suspend fun poll() {
@@ -66,6 +69,8 @@ class AppUsageObserver(
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             if (!events.getNextEvent(event)) break
+            if (event.timeStamp <= lastEventTimestamp) continue
+            lastEventTimestamp = event.timeStamp
             if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED &&
                 event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND
             ) continue
