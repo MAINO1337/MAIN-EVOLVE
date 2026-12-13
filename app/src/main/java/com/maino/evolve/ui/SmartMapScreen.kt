@@ -34,6 +34,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.offline.OfflineRegion
+import org.json.JSONObject
 import com.maino.evolve.maps.OfflineMapPackController
 import java.util.Locale
 
@@ -45,7 +47,11 @@ fun SmartMapScreen(onClose: () -> Unit) {
     var regionName by remember { mutableStateOf("Saved area") }
     var mapStatus by remember { mutableStateOf("MAP READY • TRAFFIC NOT CONNECTED") }
     var mapView by remember { mutableStateOf<MapView?>(null) }
+    var offlineRegions by remember { mutableStateOf<List<OfflineRegion>>(emptyList()) }
     val offlineController = remember(context) { OfflineMapPackController(context) }
+    androidx.compose.runtime.LaunchedEffect(offlineController) {
+        offlineController.listRegions(onResult = { offlineRegions = it }, onFailure = { mapStatus = it })
+    }
 
     Column(
         Modifier.fillMaxSize().padding(14.dp),
@@ -151,7 +157,10 @@ fun SmartMapScreen(onClose: () -> Unit) {
                                 onProgress = { tiles, total, bytes ->
                                     mapStatus = "DOWNLOADING • $tiles / $total tiles • ${bytes / (1024 * 1024)} MB"
                                 },
-                                onComplete = { id -> mapStatus = "OFFLINE AREA READY • ID $id" },
+                                onComplete = { id ->
+                                    mapStatus = "OFFLINE AREA READY • ID $id"
+                                    offlineController.listRegions(onResult = { offlineRegions = it }, onFailure = { mapStatus = it })
+                                },
                                 onFailure = { error -> mapStatus = "OFFLINE MAP ATTENTION • $error" }
                             )
                         }
@@ -161,6 +170,30 @@ fun SmartMapScreen(onClose: () -> Unit) {
                 Text(mapStatus, color = Color(0xFFD7D2EF), fontSize = 9.sp)
                 Text(
                     "Offline downloads are limited to 3,000 tiles and 50 MB per area. Traffic and live rerouting require an internet connection.",
+                    color = Color(0xFFB9B0D8), fontSize = 8.sp
+                )
+                if (offlineRegions.isNotEmpty()) {
+                    Text("SAVED OFFLINE AREAS", color = Color(0xFF9FE6D9), fontSize = 9.sp)
+                    offlineRegions.forEach { region ->
+                        val label = runCatching {
+                            JSONObject(String(region.metadata, Charsets.UTF_8)).optString("regionName", "Offline region")
+                        }.getOrDefault("Offline region")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(label + " • #" + region.id, color = Color(0xFFD7D2EF), fontSize = 9.sp)
+                            TextButton(onClick = {
+                                offlineController.deleteRegion(
+                                    region,
+                                    onComplete = {
+                                        offlineController.listRegions(onResult = { offlineRegions = it }, onFailure = { mapStatus = it })
+                                    },
+                                    onFailure = { mapStatus = it }
+                                )
+                            }) { Text("REMOVE", color = Color(0xFFFFA5B7), fontSize = 8.sp) }
+                        }
+                    }
+                }
+                Text(
+                    "Traffic layer: waiting for licensed traffic feeds. Google Maps and Waze are available as navigation hand-offs; neither is treated as an unrestricted in-app traffic API.",
                     color = Color(0xFFB9B0D8), fontSize = 8.sp
                 )
             }
