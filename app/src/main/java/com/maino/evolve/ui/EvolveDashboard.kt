@@ -69,6 +69,7 @@ fun EvolveDashboard(
     onInstallRishDex: () -> Unit,
     onRunRishCommand: (String) -> Unit,
     onRunTerminalCommand: (String) -> Unit,
+    onRunAllDiagnostics: () -> Unit,
     onRequestShizukuPermission: () -> Unit
 ) {
     var showAutomationStudio by remember { mutableStateOf(false) }
@@ -196,6 +197,11 @@ fun EvolveDashboard(
         }
 
         Text("SHIZUKU TERMINAL", style = MaterialTheme.typography.titleMedium)
+        Button(
+            onClick = onRunAllDiagnostics,
+            enabled = shizukuTerminalState == "READY" && rishReady,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("RUN ALL SAFE DIAGNOSTICS") }
         Text("Service: $shizukuTerminalState", color = if (shizukuTerminalState == "READY") Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
         if (shizukuTerminalState == "PERMISSION_REQUIRED") {
             OutlinedButton(onClick = onRequestShizukuPermission) { Text("REQUEST SHIZUKU ACCESS") }
