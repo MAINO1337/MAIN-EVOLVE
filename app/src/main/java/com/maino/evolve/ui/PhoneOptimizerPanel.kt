@@ -10,13 +10,17 @@ import androidx.compose.ui.unit.sp
 import com.maino.evolve.optimizer.DeviceHealthSnapshot
 import com.maino.evolve.optimizer.OptimizationPreference
 import com.maino.evolve.optimizer.PhoneOptimizerEngine
+import com.maino.evolve.optimizer.OptimizationId
 
 @Composable
 fun PhoneOptimizerPanel(
     snapshot: DeviceHealthSnapshot?,
     preferences: List<OptimizationPreference>,
     onPreferenceChanged: (OptimizationPreference) -> Unit,
-    onOpenSettings: (String) -> Unit
+    onOpenSettings: (String) -> Unit,
+    writeSettingsAccessGranted: Boolean,
+    onRequestWriteSettings: () -> Unit,
+    onApplyScreenTimeout: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val recommendations = remember(snapshot, preferences) {
@@ -63,6 +67,29 @@ fun PhoneOptimizerPanel(
                             checked = preference.enabled,
                             onCheckedChange = { onPreferenceChanged(preference.copy(enabled = it)) }
                         )
+                    }
+                    if (preference.id == OptimizationId.SCREEN_TIMEOUT && preference.enabled) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text("AUTO ADAPT TIMEOUT", color = Color(0xFFB9B5D4), fontSize = 9.sp)
+                            Switch(
+                                checked = preference.automatic,
+                                onCheckedChange = { onPreferenceChanged(preference.copy(automatic = it)) }
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = if (writeSettingsAccessGranted) onApplyScreenTimeout else onRequestWriteSettings,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (writeSettingsAccessGranted) "APPLY OPTIMAL SCREEN TIMEOUT"
+                                else "ALLOW SYSTEM SETTINGS ACCESS",
+                                fontSize = 9.sp
+                            )
+                        }
                     }
                 }
                 recommendations.forEach { recommendation ->
