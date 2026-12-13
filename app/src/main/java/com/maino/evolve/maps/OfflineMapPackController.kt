@@ -20,7 +20,8 @@ class OfflineMapPackController(context: Context) {
 
     companion object {
         const val STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
-        const val MAX_TILES_PER_DEVICE = 3_000L
+        const val MAX_TILES_PER_DOWNLOAD = 3_000L
+        const val MAX_TILES_ON_DEVICE = 30_000L
         const val MAX_DOWNLOAD_BYTES = 50L * 1024L * 1024L
         const val MIN_ZOOM = 9.0
         const val MAX_ZOOM = 15.0
@@ -34,7 +35,7 @@ class OfflineMapPackController(context: Context) {
         onFailure: (message: String) -> Unit
     ) {
         require(regionName.isNotBlank() && regionName.length <= 80)
-        manager.setOfflineMapboxTileCountLimit(MAX_TILES_PER_DEVICE)
+        manager.setOfflineMapboxTileCountLimit(MAX_TILES_ON_DEVICE)
         val definition = OfflineTilePyramidRegionDefinition(
             STYLE_URL, bounds, MIN_ZOOM, MAX_ZOOM, 1.0f
         )
@@ -48,6 +49,11 @@ class OfflineMapPackController(context: Context) {
             override fun onCreate(offlineRegion: OfflineRegion) {
                 offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
                     override fun onStatusChanged(status: OfflineRegionStatus) {
+                        if (status.completedTileCount > MAX_TILES_PER_DOWNLOAD) {
+                            offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                            onFailure("This area reached the 3,000-tile download limit. Choose a smaller area or lower zoom.")
+                            return
+                        }
                         if (status.completedResourceSize > MAX_DOWNLOAD_BYTES) {
                             offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
                             onFailure("Download paused at the 50 MB provider limit. Choose a smaller area or lower zoom.")
