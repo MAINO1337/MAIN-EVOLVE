@@ -156,7 +156,7 @@ fun EvolveDashboard(
             onEnableAppAwareness = onEnableAppAwareness,
             workflowCount = workflows.size,
             patternCount = patterns.size,
-            onOpenStudio = { showAutomationStudio = true },
+            onOpenStudio = { selectedHandbookWorkflowId = null; showAutomationStudio = true },
             onEvolve = onEvolve
         )
         PhoneOptimizerPanel(
