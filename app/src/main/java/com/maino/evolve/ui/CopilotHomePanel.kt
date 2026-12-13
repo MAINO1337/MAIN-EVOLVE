@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.sp
 fun CopilotHomePanel(
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
+    appUsageAccessGranted: Boolean,
+    onEnableAppAwareness: () -> Unit,
     workflowCount: Int,
     patternCount: Int,
     onOpenStudio: () -> Unit,
@@ -90,6 +92,13 @@ fun CopilotHomePanel(
             else "Ready to learn your routines, protect your device and automate repetitive tasks.",
             color = Color(0xFFE4E0F6), fontSize = 12.sp
         )
+        if (appUsageAccessGranted) {
+            Text("APP AWARENESS CONNECTED", color = Color(0xFF9CE9DA), fontSize = 9.sp)
+        } else {
+            TextButton(onClick = onEnableAppAwareness, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)) {
+                Text("ENABLE APP AWARENESS  →", color = Color(0xFFE4C987), fontSize = 9.sp)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusPill("PATTERNS", patternCount.toString(), Modifier.weight(1f))
             StatusPill("WORKFLOWS", workflowCount.toString(), Modifier.weight(1f))
