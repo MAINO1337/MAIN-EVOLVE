@@ -54,3 +54,18 @@ The learning report now derives conservative activity classes from paired event 
 
 ## Automate This: recurring task-shape analysis
 Separate reconstructed sessions are now grouped by their normalized event-type signature. A recurrence candidate requires at least three sessions and at least two valid consecutive intervals; the latest interval must also be within the configured 1-minute to 90-day range. Median interval, median absolute deviation, a conservative capped heuristic evidence score, and a next-occurrence estimate are recorded. Context fingerprints are shown as supporting context only and are not treated as proof of purpose. The estimate is informational and does not schedule or execute an automation.
+
+
+## Autonomous Copilot foundation (December 2026)
+- The Copilot home panel uses an indigo/purple gradient, translucent cards, a softly pulsing orb, compact state indicators, and quick actions. Learning details, terminal tools, workflow lab, and activity history are collapsed behind short navigation controls.
+- The central Copilot authorization policy blocks disabled capabilities, checks capability permissions, and requires explicit action approval for confirmation-required or destructive operations.
+- The phone optimizer reads battery percentage, charging state, power-save mode, and available/total storage. Each recommendation category has a persistent enable switch. Protected settings are opened in Android Settings; the app does not claim to silently modify restricted settings.
+- The storage audit reads media visible through scoped MediaStore permissions and can recursively inspect a folder explicitly selected through the Storage Access Framework. It streams SHA-256 hashes (bounded to 2 GiB per item), groups exact-content matches only, and builds cleanup plans that preserve a chosen original. MediaStore duplicate removal is delegated to Android's system approval UI on Android 11+; selected-folder provider deletion is not yet implemented. Google Drive and Google Photos remain separate OAuth/API integrations and are not represented as scanned until those connections exist.
+- The terminal includes a one-tap read-only diagnostic suite. It does not inject arbitrary scripts or mutate device settings. Rish remains a separate privileged command path with a per-command confirmation.
+
+## Remaining autonomous Copilot work
+- Connect optimizer recommendation actions to verified, reversible Android operations where public APIs allow them; protected/OEM-only settings must continue through system UI.
+- Add storage scan progress/cancellation, robust SAF deletion with provider-specific consent, large-library performance controls, and an audit/undo ledger.
+- Implement Google Drive and Google Photos OAuth, scope review, quota handling, duplicate analysis, trash/restore, and final delete confirmation.
+- Expand terminal recipes with device/API/privilege compatibility, dry-run, rollback and post-action verification; add one-tap batches only for explicitly approved safe recipes.
+- Add an autonomous scheduler/decision loop that can only dispatch policy-approved actions and verifies their effects. Background execution remains subject to Android and HONOR power-management limits.
