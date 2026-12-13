@@ -95,6 +95,11 @@ fun EvolveDashboard(
                 Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
             }
         }
+        OutlinedButton(
+            onClick = { showAutomationStudio = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("OPEN AUTOMATION STUDIO") }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("DEVICE OBSERVATION", color = Color(0xFF39D5C8), fontSize = 12.sp)
