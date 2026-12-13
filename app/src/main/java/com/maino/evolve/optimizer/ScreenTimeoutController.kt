@@ -17,24 +17,21 @@ object ScreenTimeoutController {
             DEFAULT_TIMEOUT_MILLIS
         }
 
-    fun apply(context: Context, snapshot: DeviceHealthSnapshot): Result<Int> {
+    fun apply(context: Context, snapshot: DeviceHealthSnapshot): Result<Int> = runCatching {
         val app = context.applicationContext
-        if (!canWriteSettings(app)) {
-            return Result.failure(IllegalStateException("Android Modify System Settings access is required."))
-        }
+        check(canWriteSettings(app)) { "Android Modify System Settings access is required." }
         val target = optimalTimeout(snapshot)
-        val updated = Settings.System.putInt(
+        check(Settings.System.putInt(
             app.contentResolver,
             Settings.System.SCREEN_OFF_TIMEOUT,
             target
-        )
-        if (!updated) return Result.failure(IllegalStateException("Android rejected the screen-timeout change."))
+        )) { "Android rejected the screen-timeout change." }
         val verified = Settings.System.getInt(
             app.contentResolver,
             Settings.System.SCREEN_OFF_TIMEOUT,
             -1
         )
-        return if (verified == target) Result.success(verified)
-        else Result.failure(IllegalStateException("Screen-timeout verification did not match the requested value."))
+        check(verified == target) { "Screen-timeout verification did not match the requested value." }
+        verified
     }
 }
