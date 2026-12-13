@@ -108,6 +108,7 @@ fun EvolveDashboard(
     var showLearningDetails by remember { mutableStateOf(false) }
     var showTerminalTools by remember { mutableStateOf(false) }
     var showWorkflowLab by remember { mutableStateOf(false) }
+    var showObservationHistory by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize()
@@ -145,6 +146,9 @@ fun EvolveDashboard(
             }
             TextButton(onClick = { showWorkflowLab = !showWorkflowLab }) {
                 Text(if (showWorkflowLab) "HIDE FLOWS" else "FLOWS", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+            }
+            TextButton(onClick = { showObservationHistory = !showObservationHistory }) {
+                Text(if (showObservationHistory) "HIDE LOG" else "ACTIVITY", color = Color(0xFFD6C8FF), fontSize = 9.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -373,6 +377,7 @@ fun EvolveDashboard(
 
         }
 
+        if (showObservationHistory) {
         Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
         if (patterns.isEmpty()) {
             Text("No event type has repeated three times yet.", color = Color(0xFF91A3AE), fontSize = 12.sp)
@@ -421,6 +426,7 @@ fun EvolveDashboard(
                 }
             }
             Text("Showing the latest 30 of up to 100 loaded events.", color = Color(0xFF82949F), fontSize = 10.sp)
+        }
         }
     }
 }
