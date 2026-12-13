@@ -144,7 +144,7 @@ class AndroidStorageScanner(
                     digest.update(buffer, 0, count)
                 }
             } ?: return null
-            digest.digest().joinToString("") { "%02x".format(it) }
+            digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         }.getOrNull()
 
     private fun Cursor.string(column: String): String? {
