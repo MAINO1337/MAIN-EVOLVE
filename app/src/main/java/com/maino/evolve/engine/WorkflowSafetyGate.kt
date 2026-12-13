@@ -12,7 +12,7 @@ data class WorkflowSafetyResult(
 
 /** Allow-list classifier only. No workflow execution is implemented in this build. */
 class WorkflowSafetyGate {
-    private val localReadOnly = setOf("CHECK", "CHECK_NETWORK", "CHECK_BATTERY", "WAIT")
+    private val localReadOnly = setOf("CHECK", "CHECK_NETWORK", "CHECK_BATTERY", "CHECK_APP_CONTEXT", "WAIT")
     private val localRecord = setOf("RECORD_EVENT", "LABEL_RESULT")
     private val external = setOf("OPEN_APP", "OPEN_URL", "SEND_MESSAGE", "CHANGE_SETTING", "TAP", "TYPE")
 
@@ -21,7 +21,7 @@ class WorkflowSafetyGate {
         if (normalized.startsWith("TRIGGER:")) {
             val trigger = normalized.removePrefix("TRIGGER:").trim()
             val supported = trigger in setOf("NETWORK_AVAILABLE", "NETWORK_LOST", "POWER_CONNECTED",
-                "POWER_DISCONNECTED", "SCREEN_ON", "SCREEN_OFF", "BATTERY_STATE")
+                "POWER_DISCONNECTED", "SCREEN_ON", "SCREEN_OFF", "BATTERY_STATE", "APP_FOREGROUND")
             return result(supported, false, if (supported) WorkflowRisk.LOCAL_READ_ONLY else WorkflowRisk.UNSUPPORTED,
                 if (supported) "Recognised local event trigger." else "Unknown trigger; not admitted to the sandbox.")
         }
