@@ -36,6 +36,8 @@ import java.util.Date
 import java.util.Locale
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
+import com.maino.evolve.optimizer.DeviceHealthSnapshot
+import com.maino.evolve.optimizer.OptimizationPreference
 
 @Composable
 fun EvolveDashboard(
@@ -47,6 +49,10 @@ fun EvolveDashboard(
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
+    optimizerSnapshot: DeviceHealthSnapshot?,
+    optimizerPreferences: List<OptimizationPreference>,
+    onOptimizerPreferenceChanged: (OptimizationPreference) -> Unit,
+    onOpenOptimizerSettings: (String) -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
@@ -106,6 +112,12 @@ fun EvolveDashboard(
             patternCount = patterns.size,
             onOpenStudio = { showAutomationStudio = true },
             onEvolve = onEvolve
+        )
+        PhoneOptimizerPanel(
+            snapshot = optimizerSnapshot,
+            preferences = optimizerPreferences,
+            onPreferenceChanged = onOptimizerPreferenceChanged,
+            onOpenSettings = onOpenOptimizerSettings
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
