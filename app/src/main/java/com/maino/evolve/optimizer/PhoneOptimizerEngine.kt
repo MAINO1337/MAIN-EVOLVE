@@ -16,12 +16,14 @@ data class DeviceHealthSnapshot(
     val storageFreeBytes: Long?,
     val storageTotalBytes: Long?,
     val isPowerSaveMode: Boolean,
-    val isCharging: Boolean
+    val isCharging: Boolean,
+    val screenTimeoutMillis: Int? = null
 ) {
     init {
         require(batteryPercent == null || batteryPercent in 0..100)
         require(storageFreeBytes == null || storageFreeBytes >= 0)
         require(storageTotalBytes == null || storageTotalBytes >= 0)
+        require(screenTimeoutMillis == null || screenTimeoutMillis >= 0)
     }
 }
 
@@ -84,6 +86,15 @@ class PhoneOptimizerEngine {
                 OptimizationId.NETWORK_USAGE_REVIEW, "Review network usage",
                 "Inspect background data use and connectivity settings.", 4,
                 "android.settings.DATA_USAGE_SETTINGS"
+            )
+        }
+        if (OptimizationId.SCREEN_TIMEOUT in enabled && snapshot.screenTimeoutMillis != null &&
+            snapshot.screenTimeoutMillis > ScreenTimeoutController.DEFAULT_TIMEOUT_MILLIS
+        ) {
+            result += recommendation(
+                OptimizationId.SCREEN_TIMEOUT, "Reduce screen-on idle time",
+                "Screen timeout is longer than the 60-second baseline.", 4,
+                "android.settings.DISPLAY_SETTINGS"
             )
         }
         if (OptimizationId.APP_CACHE_REVIEW in enabled) {
