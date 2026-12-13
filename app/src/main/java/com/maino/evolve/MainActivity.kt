@@ -242,6 +242,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
+                    onRunAllDiagnostics = {
+                        lifecycleScope.launch {
+                            terminalOutput = "Running the built-in read-only diagnostic suite..."
+                            val result = ShizukuTerminal().runAllDiagnostics(this@MainActivity)
+                            terminalOutput = result.fold(
+                                { rows -> rows.joinToString("\\n\\n") { ">>> ${it.command}\\n${it.output}" } },
+                                { "DIAGNOSTIC SUITE ERROR: ${it.message}" }
+                            )
+                        }
+                    },
                     onRunTerminalCommand = { command ->
                         lifecycleScope.launch {
                             terminalOutput = "Running: " + command
