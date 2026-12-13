@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.storage.StorageScanResult
 import com.maino.evolve.storage.DuplicateGroup
+import com.maino.evolve.storage.StorageCleanupPlanner
 import java.util.Locale
 
 @Composable
@@ -94,9 +95,9 @@ fun StorageAuditPanel(
                     },
                     confirmButton = {
                         TextButton(onClick = {
-                            val deleteUris = group.items.drop(1).map { it.uri }
+                            val plan = StorageCleanupPlanner().plan(group, group.items.first().uri)
                             pendingGroup = null
-                            onDeleteMediaDuplicates(deleteUris)
+                            onDeleteMediaDuplicates(plan.duplicateUris)
                         }) { Text("CONTINUE") }
                     },
                     dismissButton = {
