@@ -39,6 +39,23 @@ MAINO EVOLVE is an autonomous Copilot. With user-enabled observation, it continu
 - A premium glassmorphism Copilot home screen with compact navigation to advanced learning, terminal, workflow and activity views.
 - Exact SHA-256 duplicate grouping and conservative reclaim estimates.
 - Unit tests for policy, preference toggles, and duplicate logic.
+- MapLibre Native in-app dark vector map with user-started offline area downloads, saved-area management, OpenFreeMap request limits, and Google Maps/Waze navigation hand-offs.
+- Provider-neutral traffic freshness/confidence fusion and route-advice policy. Live traffic provider adapters and API credentials are not yet connected.
+- Room-backed autonomous action ledger and handbook for saved automations plus recorded actions; flows open directly in the editor and can be deleted with confirmation.
+- Per-node visual action preview cards in the handbook and editor. These are metadata-derived previews, not runtime screenshots of external apps.
+
+## Smart Maps
+- Render the map in-app with MapLibre Native and the EVOLVE dark glass control surface.
+- Support explicit offline region downloads and region lifecycle management within the tile provider's published limits.
+- Build traffic provider adapters only for licensed/public APIs with documented access; Google Maps and Waze are navigation hand-off targets, not unrestricted in-app traffic feeds.
+- Add geocoding, route computation, location permission handling, native turn-by-turn guidance, traffic overlays, source freshness, and AI route explanations. Offline route calculation must be separately supported by an offline routing graph; offline map tiles alone do not provide directions.
+- Connect route context to Copilot: destination, route state, offline coverage, traffic confidence, and saved places can become permission-scoped context for approved automations.
+
+## Autonomous Handbook and editor
+- Keep a persistent ledger for every autonomous action, including start, approval, result, failure, cancellation, and verification.
+- Show all saved automation graphs and action history in one concise handbook; editing opens the exact saved graph and deletion is confirmed.
+- Show a visual preview for every node in both handbook and editor. Actual third-party runtime screenshots require a separately authorized capture mechanism and must never be captured silently.
+- Complete node-specific simple editors, reorder controls, branch/loop editing, screenshot capture with user permission, version history, rollback, and action-level test/preview tools.
 
 ## Required next implementation stages
 1. Android health-data adapters and per-setting preference persistence.
