@@ -65,6 +65,13 @@ data class StorageDeletionPlan(
 /** Creates a reviewable plan only; execution belongs to a separate Android consent flow. */
 class StorageCleanupPlanner {
     fun plan(group: DuplicateGroup, keepUri: String): StorageDeletionPlan {
+        require(group.items.size > 1) { "A duplicate group must contain at least two files." }
+        require(group.items.all { it.sha256?.equals(group.sha256, ignoreCase = true) == true }) {
+            "Every item must have the exact group content hash."
+        }
+        require(group.items.map { it.uri }.distinct().size == group.items.size) {
+            "Duplicate group contains repeated file references."
+        }
         require(group.items.any { it.uri == keepUri }) { "The selected original must belong to this duplicate group." }
         val duplicates = group.items.filterNot { it.uri == keepUri }
         require(duplicates.isNotEmpty()) { "There are no duplicate copies to remove." }
