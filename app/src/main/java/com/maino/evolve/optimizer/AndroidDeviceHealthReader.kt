@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.StatFs
+import android.provider.Settings
 import android.os.Environment
 import androidx.core.content.ContextCompat
 
@@ -29,7 +30,10 @@ class AndroidDeviceHealthReader(private val context: Context) {
             storageFreeBytes = free,
             storageTotalBytes = total,
             isPowerSaveMode = powerManager?.isPowerSaveMode ?: false,
-            isCharging = isCharging
+            isCharging = isCharging,
+            screenTimeoutMillis = runCatching {
+                Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT)
+            }.getOrNull()
         )
     }
 }
