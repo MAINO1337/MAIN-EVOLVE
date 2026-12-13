@@ -124,7 +124,7 @@ fun AutonomousHandbook(
 }
 
 @Composable
-private fun ActionSnapshotCard(title: String, detail: String, marker: String) {
+fun ActionSnapshotCard(title: String, detail: String, marker: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0x553E4775))) {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(
