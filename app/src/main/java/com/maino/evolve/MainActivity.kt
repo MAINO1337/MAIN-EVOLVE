@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import android.provider.MediaStore
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -36,6 +37,7 @@ import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
+import com.maino.evolve.observer.AppUsageObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.optimizer.AndroidDeviceHealthReader
 import com.maino.evolve.optimizer.DeviceHealthSnapshot
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private var storageAudit by mutableStateOf<StorageScanResult?>(null)
     private var storageAuditStatus by mutableStateOf("No storage scan yet")
     private var storageScanning by mutableStateOf(false)
+    private var appUsageAccessGranted by mutableStateOf(false)
     private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it } || hasStoragePermission()) startSharedMediaScan()
         else storageAuditStatus = "Storage access not granted. You can still choose a folder manually."
@@ -101,6 +104,8 @@ class MainActivity : ComponentActivity() {
         optimizerStore = OptimizerPreferences(applicationContext)
         optimizerOptions = optimizerStore.load()
         deviceHealth = runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
+        appUsageAccessGranted = AppUsageObserver.hasUsageAccess(this)
+        appUsageAccessGranted = AppUsageObserver.hasUsageAccess(this)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -219,6 +224,11 @@ class MainActivity : ComponentActivity() {
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                    appUsageAccessGranted = appUsageAccessGranted,
+                    onEnableAppAwareness = {
+                        runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                            .onFailure { Toast.makeText(this@MainActivity, "Usage Access settings are unavailable.", Toast.LENGTH_LONG).show() }
+                    },
                     optimizerSnapshot = deviceHealth,
                     optimizerPreferences = optimizerOptions,
                     onOptimizerPreferenceChanged = { preference ->
