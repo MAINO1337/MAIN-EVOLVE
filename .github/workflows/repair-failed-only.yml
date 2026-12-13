@@ -1,0 +1,128 @@
+name: MAINO EVOLVE — Retry Failed Checks Only
+
+run-name: FAILED-ONLY RETRY — Android instrumentation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "repair/**"
+    paths:
+      - ".github/workflows/repair-failed-only.yml"
+      - "docs/verification/failed-only-targets.json"
+
+concurrency:
+  group: maino-evolve-failed-only-retry
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  discover-failed-branches:
+    name: Snapshot only previously failed branches
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      target-count: ${{ steps.targets.outputs.target-count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Resolve failed branch tips from the retry manifest
+        id: targets
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const manifest = JSON.parse(fs.readFileSync('docs/verification/failed-only-targets.json', 'utf8'));
+            if (manifest.suite !== 'android-instrumentation' || !Array.isArray(manifest.branches) || manifest.branches.length === 0) {
+              core.setFailed('Failed-only manifest is empty or does not target Android instrumentation.');
+              return;
+            }
+            const targets = [];
+            for (const branch of manifest.branches) {
+              const response = await github.rest.repos.getBranch({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                branch
+              });
+              targets.push({ branch, sha: response.data.commit.sha });
+            }
+            core.info(`Retrying only ${targets.length} previously failed instrumentation branches.`);
+            for (const target of targets) core.info(`${target.branch} @ ${target.sha}`);
+            core.setOutput('matrix', JSON.stringify(targets));
+            core.setOutput('target-count', String(targets.length));
+
+  android-instrumentation:
+    name: Retry instrumentation — ${{ matrix.target.branch }}
+    needs: discover-failed-branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        target: ${{ fromJSON(needs.discover-failed-branches.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run only the failed Android instrumentation suite
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          disable-linux-hw-accel: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 1800
+          script: 'gradle --no-daemon --no-parallel --max-workers=1 connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
+      - name: Upload instrumentation reports and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-only-instrumentation-${{ strategy.job-index }}
+          path: |
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  retry-summary:
+    name: Publish failed-only retry verdict
+    if: always()
+    needs:
+      - discover-failed-branches
+      - android-instrumentation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish retry summary
+        env:
+          TARGET_COUNT: ${{ needs.discover-failed-branches.outputs.target-count }}
+          DISCOVERY: ${{ needs.discover-failed-branches.result }}
+          INSTRUMENTATION: ${{ needs.android-instrumentation.result }}
+        run: |
+          {
+            echo "## MAINO EVOLVE — Failed-only verification"
+            echo
+            echo "- Branches retried: ${TARGET_COUNT:-unknown}"
+            echo "- Branch discovery: ${DISCOVERY}"
+            echo "- Android instrumentation: ${INSTRUMENTATION}"
+            echo
+            if [ "$DISCOVERY" = "success" ] && [ "$INSTRUMENTATION" = "success" ]; then
+              echo "### VERDICT: ALL RETRIED INSTRUMENTATION CHECKS PASSED"
+            else
+              echo "### VERDICT: REPAIR REQUIRED — update the manifest to contain only remaining failed branches"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
