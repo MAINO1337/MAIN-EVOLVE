@@ -34,7 +34,7 @@ MAINO EVOLVE is an autonomous Copilot. With user-enabled observation, it continu
 - A pure phone-optimizer recommendation engine with per-category toggles and an Android device-health adapter.
 - An opt-in adaptive screen-timeout action: 60 seconds normally, 30 seconds at or below 20% battery while unplugged. It requires the user to grant Android Modify System Settings access, verifies the write, and can be disabled independently.
 - Optional package-level foreground-app observation gated by Android Usage Access; it records app package transitions only, never screen contents or typed data.
-- A scoped MediaStore scanner and user-selected Storage Access Framework folder scanner with bounded streaming SHA-256 hashing, exact duplicate groups, reviewable cleanup plans, and Android system approval for MediaStore deletion.
+- A scoped MediaStore scanner and user-selected Storage Access Framework folder scanner with progress reporting, cancellation, bounded streaming SHA-256 hashing, exact duplicate groups, reviewable cleanup plans, and Android system approval for MediaStore deletion.
 - A one-tap read-only Shizuku diagnostic suite.
 - A premium glassmorphism Copilot home screen with compact navigation to advanced learning, terminal, workflow and activity views.
 - Exact SHA-256 duplicate grouping and conservative reclaim estimates.
