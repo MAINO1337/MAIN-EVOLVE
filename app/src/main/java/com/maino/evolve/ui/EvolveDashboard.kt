@@ -86,6 +86,21 @@ fun EvolveDashboard(
     onRequestShizukuPermission: () -> Unit
 ) {
     var showAutomationStudio by remember { mutableStateOf(false) }
+    var showAutonomousHandbook by remember { mutableStateOf(false) }
+    var selectedHandbookWorkflowId by remember { mutableStateOf<String?>(null) }
+    if (showAutonomousHandbook) {
+        AutonomousHandbook(
+            workflows = workflows,
+            onEdit = { id ->
+                selectedHandbookWorkflowId = id
+                showAutonomousHandbook = false
+                showAutomationStudio = true
+            },
+            onDelete = onDeleteWorkflow,
+            onClose = { showAutonomousHandbook = false }
+        )
+        return
+    }
     if (showAutomationStudio) {
         AutomationStudio(
             workflows = workflows,
@@ -93,7 +108,8 @@ fun EvolveDashboard(
             onImport = onImportAutomationFlow,
             onExport = onExportAutomationFlow,
             onExportMacro = onExportMacroFlow,
-            onClose = { showAutomationStudio = false }
+            onClose = { showAutomationStudio = false },
+            initialSelectedWorkflowId = selectedHandbookWorkflowId
         )
         return
     }
@@ -163,6 +179,9 @@ fun EvolveDashboard(
             }
             TextButton(onClick = { showObservationHistory = !showObservationHistory }) {
                 Text(if (showObservationHistory) "CLOSE" else "LOG", color = Color(0xFFD6C8FF), fontSize = 9.sp)
+            }
+            TextButton(onClick = { showAutonomousHandbook = true }) {
+                Text("HANDBOOK", color = Color(0xFF9FE6D9), fontSize = 9.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
