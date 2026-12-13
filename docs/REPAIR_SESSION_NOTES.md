@@ -45,3 +45,46 @@
   not repaired by changing the UI assertion and require separate diagnosis.
 - APK remains blocked until a fresh run completes all required suites with no
   failures or skipped required checks.
+
+## Run #290 failure audit and failed-only retry
+
+- Retrieved the complete run #290 job collection (72 jobs): 21 failed, 50
+  passed, and one skipped. The 21 failures comprise eight JVM/KSP jobs and
+  thirteen Android instrumentation jobs.
+- The eight JVM/KSP failures reported
+  `java.lang.IllegalStateException: Empty schema file`. The subsequent
+  run #292 passed all 23 JVM/Gradle jobs, confirming that the serialized
+  Gradle/KSP execution repair addressed this failure class.
+- The #290 instrumentation logs identified stale test compile arguments:
+  missing Compose `assertExists` imports and missing
+  `onExportAutomateFlo` callbacks on affected branch variants. Updated
+  affected test files on:
+  `feature/app-usage-context`,
+  `feature/automate-this-observation`,
+  `feature/flo-compatibility-reporting`,
+  `feature/flo-byte-preserving-export`,
+  `feature/flo-import-audit`,
+  `feature/flo-import-hardening-readonly`, `main`, and
+  `repair/batch-5-verification`.
+- The #290 repair-branch instrumentation report showed the test clicked
+  `OPEN AUTOMATION STUDIO` but then incorrectly expected the standalone
+  dashboard composable to render the destination screen. Updated the test to
+  assert that the navigation callback was invoked instead.
+- Run #292 completed with 23 JVM/Gradle successes and 23 lint successes.
+  All 23 instrumentation jobs failed before tests ran because the Linux
+  runners disabled hardware acceleration and the emulator was launched with
+  `-accel off` without enabling TCG software CPU emulation. The emulator
+  explicitly reported that software CPU emulation was unsupported unless
+  `ANDROID_I_WANT_MY_TCG=yes` was set.
+- Added `.github/workflows/repair-failed-only.yml` and
+  `docs/verification/failed-only-targets.json`. The workflow snapshots the
+  latest tips of only the 23 branches whose instrumentation jobs failed in
+  #292, runs only Android instrumentation, enables TCG, and leaves the already
+  passing JVM and lint suites untouched. It does not build an APK.
+- Failed-only retry run #1: `49120482647`.
+  Branch discovery completed successfully and produced 23 instrumentation
+  jobs. At the time of this note, two jobs had started and the remaining
+  jobs were queued; final results are pending.
+- Next retry cycles must update the manifest to include only branches that
+  remain failed. Do not rerun branches that pass, and do not enable the APK
+  stage until all required verification suites have passed.
