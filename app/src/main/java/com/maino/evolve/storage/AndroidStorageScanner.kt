@@ -24,7 +24,7 @@ data class StorageScanResult(
  */
 class AndroidStorageScanner(
     private val maxItems: Int = 10_000,
-    private val maxHashBytes: Long = 64L * 1024L * 1024L,
+    private val maxHashBytes: Long = 2L * 1024L * 1024L * 1024L,
     private val maxTreeDepth: Int = 12
 ) {
     init {
