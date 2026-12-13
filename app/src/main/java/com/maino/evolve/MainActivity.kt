@@ -35,6 +35,10 @@ import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
+import com.maino.evolve.optimizer.AndroidDeviceHealthReader
+import com.maino.evolve.optimizer.DeviceHealthSnapshot
+import com.maino.evolve.optimizer.OptimizationPreference
+import com.maino.evolve.optimizer.OptimizerPreferences
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
@@ -44,6 +48,9 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var optimizerOptions by mutableStateOf(emptyList<OptimizationPreference>())
+    private var deviceHealth by mutableStateOf<DeviceHealthSnapshot?>(null)
+    private lateinit var optimizerStore: OptimizerPreferences
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -61,6 +68,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
+        optimizerStore = OptimizerPreferences(applicationContext)
+        optimizerOptions = optimizerStore.load()
+        deviceHealth = runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -179,6 +189,16 @@ class MainActivity : ComponentActivity() {
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                    optimizerSnapshot = deviceHealth,
+                    optimizerPreferences = optimizerOptions,
+                    onOptimizerPreferenceChanged = { preference ->
+                        optimizerStore.setEnabled(preference.id, preference.enabled)
+                        optimizerOptions = optimizerStore.load()
+                    },
+                    onOpenOptimizerSettings = { action ->
+                        runCatching { startActivity(Intent(action)) }
+                            .onFailure { Toast.makeText(this@MainActivity, "That settings page is unavailable on this Android build.", Toast.LENGTH_LONG).show() }
+                    },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -247,6 +267,8 @@ class MainActivity : ComponentActivity() {
         rishReady = RishBridge.isReady(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
             .getBoolean("observation_enabled", false)
+        optimizerOptions = optimizerStore.load()
+        deviceHealth = runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
         if (observationEnabled) requestNotificationPermissionAndStart()
     }
 
