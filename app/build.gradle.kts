@@ -35,6 +35,8 @@ dependencies {
  implementation("androidx.room:room-ktx:2.6.1")
  implementation("dev.rikka.shizuku:api:13.1.5")
  implementation("dev.rikka.shizuku:provider:13.1.5")
+ implementation("org.maplibre.gl:android-sdk-opengl:13.8.0")
+ implementation("com.squareup.okhttp3:okhttp:4.12.0")
  ksp("androidx.room:room-compiler:2.6.1")
  testImplementation("junit:junit:4.13.2")
  testImplementation("org.json:json:20240303")
