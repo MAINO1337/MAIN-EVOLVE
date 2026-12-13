@@ -40,6 +40,7 @@ class EvolveDashboardInstrumentedTest {
                     storageAuditStatus = "No storage scan yet",
                     storageScanning = false,
                     onScanSharedMedia = {},
+                    onCancelStorageScan = {},
                     onSelectStorageFolder = {},
                     onDeleteMediaDuplicates = {},
                     onCreateWorkflow = {},
