@@ -55,6 +55,22 @@ class ShizukuTerminal {
         Shizuku.requestPermission(requestCode)
     }
 
+    /** Runs the built-in read-only diagnostic catalogue in sequence; no settings are modified. */
+    suspend fun runAllDiagnostics(context: Context): Result<List<TerminalResult>> = withContext(Dispatchers.IO) {
+        if (state() != ShizukuState.READY) {
+            return@withContext Result.failure(IllegalStateException("Shizuku must be ready before diagnostics can run."))
+        }
+        val results = mutableListOf<TerminalResult>()
+        for (entry in SafeDiagnosticCommand.entries) {
+            val result = runRaw(context, entry.command)
+            if (result.isFailure) return@withContext Result.failure(
+                result.exceptionOrNull() ?: IllegalStateException("Diagnostic command failed: ${entry.description}")
+            )
+            results += result.getOrThrow()
+        }
+        Result.success(results)
+    }
+
     suspend fun runRaw(context: Context, input: String): Result<TerminalResult> = withContext(Dispatchers.IO) {
         val safeCommand = ShellCommandPolicy.validate(input) ?: return@withContext Result.failure(
             IllegalArgumentException("Command rejected. Only listed read-only diagnostics are permitted in this panel.")
