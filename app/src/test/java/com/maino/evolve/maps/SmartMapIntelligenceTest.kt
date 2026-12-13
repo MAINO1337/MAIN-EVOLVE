@@ -34,7 +34,7 @@ class SmartMapIntelligenceTest {
         val advice = SmartRouteAdvisor().advise(
             SmartRouteContext("Home", emptyList(), offlineMode = true, locationPermissionGranted = true)
         )
-        assertTrue(advice.canNavigate)
+        assertFalse(advice.canNavigate)
         assertFalse(advice.trafficAware)
         assertTrue(advice.cautions.any { it.contains("live traffic") })
     }
