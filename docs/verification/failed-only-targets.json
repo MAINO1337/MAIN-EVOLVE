@@ -1,0 +1,33 @@
+{
+  "source_runs": [
+    290,
+    292
+  ],
+  "suite": "android-instrumentation",
+  "rationale": "Only branches whose Android instrumentation job failed in run 292. Run 290's JVM/KSP failures are excluded because the corresponding JVM checks passed in run 292; lint checks passed and are excluded.",
+  "branches": [
+    "development/batch-2-flow-input-hardening",
+    "development/batch-1-execution-safety",
+    "development/batch-5-learning-analysis-bounds",
+    "feature/automation-studio-flow-integrity",
+    "development/batch-4-import-resource-guards",
+    "feature/automate-flo-inspector",
+    "development/batch-3-simulator-state-guards",
+    "feature/app-usage-context",
+    "feature/automate-this-observation",
+    "development/batch-1-event-integrity",
+    "feature/automate-this-passive-matching",
+    "feature/automate-this-passive-matching-verify",
+    "feature/flo-binary-reader-foundation",
+    "feature/evolve-passive-learning-privacy",
+    "feature/flo-header-hardening",
+    "feature/flo-compatibility-reporting",
+    "feature/flo-byte-preserving-export",
+    "feature/flo-readable-diagnostics",
+    "feature/flo-import-audit",
+    "feature/flo-import-hardening-readonly",
+    "feature/flo-version-capability-registry",
+    "main",
+    "repair/batch-5-verification"
+  ]
+}
