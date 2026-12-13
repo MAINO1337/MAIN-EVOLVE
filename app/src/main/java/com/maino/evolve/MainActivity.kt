@@ -195,10 +195,10 @@ class MainActivity : ComponentActivity() {
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFF39D5C8),
-                secondary = Color(0xFF64B5F6),
-                background = Color(0xFF080D12),
-                surface = Color(0xFF101820)
+                primary = Color(0xFFB8A6FF),
+                secondary = Color(0xFF75E3D1),
+                background = Color(0xFF0A0B25),
+                surface = Color(0xFF19163A)
             )) {
                 EvolveDashboard(
                     events = events,
