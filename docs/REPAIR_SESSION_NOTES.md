@@ -88,3 +88,32 @@
 - Next retry cycles must update the manifest to include only branches that
   remain failed. Do not rerun branches that pass, and do not enable the APK
   stage until all required verification suites have passed.
+
+### Additional preflight source audit across the 23 failed instrumentation branches
+
+- Audited each branch's dashboard instrumentation test against its Compose
+  dashboard implementation before waiting for the emulator retry.
+- Found and added the missing `androidx.compose.ui.test.assertExists`
+  import on eight more branch tips:
+  `development/batch-2-flow-input-hardening`,
+  `development/batch-1-execution-safety`,
+  `development/batch-5-learning-analysis-bounds`,
+  `development/batch-4-import-resource-guards`,
+  `development/batch-3-simulator-state-guards`,
+  `development/batch-1-event-integrity`,
+  `feature/flo-binary-reader-foundation`, and
+  `feature/automate-flo-inspector`.
+- Cross-checked the `onExportAutomateFlo` callback against each branch's
+  `EvolveDashboard` signature. All branches that require the callback now
+  provide it in the instrumentation test.
+- Compared every static dashboard text assertion with the corresponding
+  branch's dashboard source. Found one additional product defect on
+  `feature/flo-version-capability-registry`: Automation Studio existed as a
+  composable state but had no visible entry button. Restored the
+  `OPEN AUTOMATION STUDIO` button so the existing test and user workflow
+  have a real entry point.
+- These nine branch-tip changes landed after failed-only run #1 snapshotted
+  its matrix. They must be included in the next retry if their branch jobs
+  do not already test the updated SHAs. Keep the next manifest restricted
+  to failed checks plus any branch whose tested source SHA changed after
+  the snapshot; do not rerun unchanged passing branches.
