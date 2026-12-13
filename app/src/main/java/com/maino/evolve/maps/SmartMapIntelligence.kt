@@ -124,7 +124,8 @@ data class SmartRouteContext(
     val destinationLabel: String,
     val traffic: List<TrafficRoadState>,
     val offlineMode: Boolean,
-    val locationPermissionGranted: Boolean
+    val locationPermissionGranted: Boolean,
+    val routingEngineAvailable: Boolean = false
 )
 
 data class SmartRouteAdvice(
@@ -138,6 +139,7 @@ class SmartRouteAdvisor {
     fun advise(context: SmartRouteContext): SmartRouteAdvice {
         val cautions = buildList {
             if (!context.locationPermissionGranted) add("Location permission is required for live position and turn guidance.")
+            if (!context.routingEngineAvailable) add("In-app route calculation is not connected yet; use a supported navigation hand-off.")
             if (context.offlineMode) add("Offline mode: live traffic and online rerouting are unavailable.")
             if (context.traffic.isEmpty() && !context.offlineMode) add("No fresh traffic feed is available; route traffic is unknown.")
         }
@@ -148,7 +150,7 @@ class SmartRouteAdvisor {
             else -> "Route to ${context.destinationLabel}; busiest reported roads: ${worst.severity.name.lowercase()}."
         }
         return SmartRouteAdvice(
-            canNavigate = context.locationPermissionGranted,
+            canNavigate = context.locationPermissionGranted && context.routingEngineAvailable,
             trafficAware = !context.offlineMode && context.traffic.isNotEmpty(),
             summary = summary,
             cautions = cautions
