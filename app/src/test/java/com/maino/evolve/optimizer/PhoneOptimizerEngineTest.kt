@@ -16,6 +16,14 @@ class PhoneOptimizerEngineTest {
         )
     }
 
+    @Test fun screenTimeoutRecommendationRespectsCurrentSetting() {
+        val snapshot = DeviceHealthSnapshot(70, 500, 1000, false, false, 120_000)
+        val result = PhoneOptimizerEngine().analyse(
+            snapshot, listOf(OptimizationPreference(OptimizationId.SCREEN_TIMEOUT))
+        )
+        assertEquals(OptimizationId.SCREEN_TIMEOUT, result.single().id)
+    }
+
     @Test fun disabledOptimizationIsNotRecommended() {
         val result = PhoneOptimizerEngine().analyse(
             DeviceHealthSnapshot(10, 5, 100, false, false),
