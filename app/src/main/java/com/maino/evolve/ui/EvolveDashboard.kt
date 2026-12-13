@@ -38,6 +38,7 @@ import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
 import com.maino.evolve.optimizer.DeviceHealthSnapshot
 import com.maino.evolve.optimizer.OptimizationPreference
+import com.maino.evolve.storage.StorageScanResult
 
 @Composable
 fun EvolveDashboard(
@@ -53,6 +54,11 @@ fun EvolveDashboard(
     optimizerPreferences: List<OptimizationPreference>,
     onOptimizerPreferenceChanged: (OptimizationPreference) -> Unit,
     onOpenOptimizerSettings: (String) -> Unit,
+    storageAudit: StorageScanResult?,
+    storageAuditStatus: String,
+    storageScanning: Boolean,
+    onScanSharedMedia: () -> Unit,
+    onSelectStorageFolder: () -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
@@ -119,6 +125,13 @@ fun EvolveDashboard(
             preferences = optimizerPreferences,
             onPreferenceChanged = onOptimizerPreferenceChanged,
             onOpenSettings = onOpenOptimizerSettings
+        )
+        StorageAuditPanel(
+            result = storageAudit,
+            status = storageAuditStatus,
+            scanning = storageScanning,
+            onScanSharedMedia = onScanSharedMedia,
+            onSelectFolder = onSelectStorageFolder
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
