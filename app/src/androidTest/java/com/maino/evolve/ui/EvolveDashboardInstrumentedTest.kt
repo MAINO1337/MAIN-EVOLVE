@@ -5,9 +5,9 @@ import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maino.evolve.data.DeviceEvent
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +29,7 @@ class EvolveDashboardInstrumentedTest {
                     onEvolve = {},
                     observationEnabled = true,
                     onObservationToggle = {},
-                    onCreateWorkflow = { automationStudioRequested = true },
+                    onCreateWorkflow = {},
                     onSaveOpportunity = { _, _ -> },
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
@@ -59,7 +59,11 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
 
         // Then verify the navigation action and the destination independently.
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performClick()
-        composeRule.runOnIdle { assertTrue(automationStudioRequested) }
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
+        composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").assertExists()
+        composeRule.onNodeWithText("BLOCK PALETTE").assertExists()
+        composeRule.onNodeWithText("SANDBOX TEST").assertExists()
     }
 }
