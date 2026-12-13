@@ -22,6 +22,7 @@ fun StorageAuditPanel(
     status: String,
     scanning: Boolean,
     onScanSharedMedia: () -> Unit,
+    onCancelScan: () -> Unit,
     onSelectFolder: () -> Unit,
     onDeleteMediaDuplicates: (List<String>) -> Unit
 ) {
@@ -35,10 +36,9 @@ fun StorageAuditPanel(
             Text(status, color = Color(0xFFB9B5D4), fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = onScanSharedMedia,
-                    enabled = !scanning,
+                    onClick = if (scanning) onCancelScan else onScanSharedMedia,
                     modifier = Modifier.weight(1f)
-                ) { Text(if (scanning) "SCANNING…" else "SCAN MEDIA", fontSize = 9.sp) }
+                ) { Text(if (scanning) "CANCEL SCAN" else "SCAN MEDIA", fontSize = 9.sp) }
                 OutlinedButton(
                     onClick = onSelectFolder,
                     enabled = !scanning,
