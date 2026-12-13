@@ -27,6 +27,8 @@ class EvolveDashboardInstrumentedTest {
                     onEvolve = {},
                     observationEnabled = true,
                     onObservationToggle = {},
+                    appUsageAccessGranted = false,
+                    onEnableAppAwareness = {},
                     optimizerSnapshot = null,
                     optimizerPreferences = emptyList(),
                     onOptimizerPreferenceChanged = {},
