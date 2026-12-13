@@ -71,7 +71,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Run JVM tests and every configured Gradle check dependency
-        run: gradle --no-daemon testDebugUnitTest check --stacktrace
+        run: gradle --no-daemon --no-parallel --max-workers=1 testDebugUnitTest check --stacktrace
       - name: Upload unit and Gradle-check reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -106,14 +106,13 @@ jobs:
           gradle-version: "8.9"
       - name: Run all configured Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 900
           script: 'gradle --no-daemon connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Upload instrumentation reports and diagnostics
         if: always()
@@ -214,7 +213,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Assemble debug APK after every branch verification passes
-        run: gradle --no-daemon assembleDebug --stacktrace
+        run: gradle --no-daemon --no-parallel --max-workers=1 assembleDebug --stacktrace
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:
