@@ -129,7 +129,7 @@ class AndroidStorageScanner(
             StorageScanResult(StorageAuditEngine().analyse(items, unsupported), items, reachedLimit)
         }
 
-    private fun Cursor.toStorageItem(uri: Uri, resolver: android.content.ContentResolver): StorageItem? {
+    private suspend fun Cursor.toStorageItem(uri: Uri, resolver: android.content.ContentResolver): StorageItem? {
         val name = string(MediaStore.MediaColumns.DISPLAY_NAME) ?: return null
         val size = long(MediaStore.MediaColumns.SIZE)?.coerceAtLeast(0) ?: return null
         val mime = string(MediaStore.MediaColumns.MIME_TYPE)
@@ -138,22 +138,29 @@ class AndroidStorageScanner(
         return StorageItem(uri.toString(), name, mime, size, modified, hash)
     }
 
-    private fun hashContent(resolver: android.content.ContentResolver, uri: Uri): String? =
-        runCatching {
+    private suspend fun hashContent(resolver: android.content.ContentResolver, uri: Uri): String? {
+        return try {
             val digest = MessageDigest.getInstance("SHA-256")
-            resolver.openInputStream(uri)?.use { input ->
+            val source = resolver.openInputStream(uri) ?: return null
+            source.use { input ->
                 val buffer = ByteArray(32 * 1024)
                 var total = 0L
                 while (true) {
+                    coroutineContext.ensureActive()
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
                     if (total > maxHashBytes) return null
                     digest.update(buffer, 0, count)
                 }
-            } ?: return null
+            }
             digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-        }.getOrNull()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun Cursor.string(column: String): String? {
         val index = getColumnIndex(column)
