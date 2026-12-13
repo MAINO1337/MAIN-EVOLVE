@@ -50,6 +50,8 @@ fun EvolveDashboard(
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
+    appUsageAccessGranted: Boolean,
+    onEnableAppAwareness: () -> Unit,
     optimizerSnapshot: DeviceHealthSnapshot?,
     optimizerPreferences: List<OptimizationPreference>,
     onOptimizerPreferenceChanged: (OptimizationPreference) -> Unit,
@@ -120,6 +122,8 @@ fun EvolveDashboard(
         CopilotHomePanel(
             observationEnabled = observationEnabled,
             onObservationToggle = onObservationToggle,
+            appUsageAccessGranted = appUsageAccessGranted,
+            onEnableAppAwareness = onEnableAppAwareness,
             workflowCount = workflows.size,
             patternCount = patterns.size,
             onOpenStudio = { showAutomationStudio = true },
