@@ -2,6 +2,7 @@ package com.maino.evolve.storage
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -46,13 +47,17 @@ class AndroidStorageScanner(
         val items = mutableListOf<StorageItem>()
         var unsupported = 0
         var reachedLimit = false
-        val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?, ?, ?)"
-        val args = arrayOf(
-            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
-            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
-            MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO.toString(),
-            MediaStore.Files.FileColumns.MEDIA_TYPE_NONE.toString()
+        val mediaTypes = mutableListOf(
+            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
+            MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO,
+            MediaStore.Files.FileColumns.MEDIA_TYPE_NONE
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            mediaTypes += MediaStore.Files.FileColumns.MEDIA_TYPE_DOCUMENT
+        }
+        val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${mediaTypes.joinToString(",") { "?" }})"
+        val args = mediaTypes.map(Int::toString).toTypedArray()
         resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
             ?.use { cursor ->
                 while (cursor.moveToNext()) {
