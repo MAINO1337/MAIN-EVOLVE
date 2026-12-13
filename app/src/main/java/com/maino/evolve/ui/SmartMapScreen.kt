@@ -1,6 +1,8 @@
 package com.maino.evolve.ui
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,8 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.offline.OfflineRegion
 import org.json.JSONObject
 import com.maino.evolve.maps.OfflineMapPackController
+import com.maino.evolve.maps.SmartRouteAdvisor
+import com.maino.evolve.maps.SmartRouteContext
 
 @Composable
 fun SmartMapScreen(onClose: () -> Unit) {
@@ -48,6 +52,23 @@ fun SmartMapScreen(onClose: () -> Unit) {
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var offlineRegions by remember { mutableStateOf<List<OfflineRegion>>(emptyList()) }
     val offlineController = remember(context) { OfflineMapPackController(context) }
+    val hasValidatedInternet = remember(context) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val network = connectivity.activeNetwork
+        val capabilities = network?.let(connectivity::getNetworkCapabilities)
+        capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+    val routeBrief = remember(destination, hasValidatedInternet) {
+        SmartRouteAdvisor().advise(
+            SmartRouteContext(
+                destinationLabel = destination.ifBlank { "your destination" },
+                traffic = emptyList(),
+                offlineMode = !hasValidatedInternet,
+                locationPermissionGranted = false,
+                routingEngineAvailable = false
+            )
+        )
+    }
     androidx.compose.runtime.LaunchedEffect(offlineController) {
         offlineController.listRegions(onResult = { offlineRegions = it }, onFailure = { mapStatus = it })
     }
@@ -101,6 +122,17 @@ fun SmartMapScreen(onClose: () -> Unit) {
                 currentMapView.onPause()
                 currentMapView.onStop()
                 currentMapView.onDestroy()
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0x66312B60))) {
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("COPILOT ROUTE BRIEF", color = Color(0xFF9FE6D9), fontSize = 9.sp)
+                Text(routeBrief.summary, color = Color(0xFFEDEAFF), fontSize = 10.sp)
+                Text(
+                    if (routeBrief.trafficAware) "TRAFFIC CONFIDENCE AVAILABLE" else "TRAFFIC STATUS UNKNOWN",
+                    color = Color(0xFFE6D08A), fontSize = 8.sp
+                )
+                Text(routeBrief.cautions.firstOrNull() ?: "Route guidance ready.", color = Color(0xFFB9B0D8), fontSize = 8.sp)
             }
         }
         OutlinedTextField(
