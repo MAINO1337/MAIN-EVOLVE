@@ -43,6 +43,8 @@ import com.maino.evolve.optimizer.AndroidDeviceHealthReader
 import com.maino.evolve.optimizer.DeviceHealthSnapshot
 import com.maino.evolve.optimizer.OptimizationPreference
 import com.maino.evolve.optimizer.OptimizerPreferences
+import com.maino.evolve.optimizer.OptimizationId
+import com.maino.evolve.optimizer.ScreenTimeoutController
 import com.maino.evolve.storage.AndroidStorageScanner
 import com.maino.evolve.storage.StorageScanResult
 import com.maino.evolve.terminal.ShizukuTerminal
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private var storageAuditStatus by mutableStateOf("No storage scan yet")
     private var storageScanning by mutableStateOf(false)
     private var appUsageAccessGranted by mutableStateOf(false)
+    private var writeSettingsAccessGranted by mutableStateOf(false)
     private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it } || hasStoragePermission()) startSharedMediaScan()
         else storageAuditStatus = "Storage access not granted. You can still choose a folder manually."
@@ -105,7 +108,7 @@ class MainActivity : ComponentActivity() {
         optimizerOptions = optimizerStore.load()
         deviceHealth = runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
         appUsageAccessGranted = AppUsageObserver.hasUsageAccess(this)
-        appUsageAccessGranted = AppUsageObserver.hasUsageAccess(this)
+        writeSettingsAccessGranted = ScreenTimeoutController.canWriteSettings(this)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -233,8 +236,33 @@ class MainActivity : ComponentActivity() {
                     optimizerPreferences = optimizerOptions,
                     onOptimizerPreferenceChanged = { preference ->
                         optimizerStore.setEnabled(preference.id, preference.enabled)
+                        optimizerStore.setAutomatic(preference.id, preference.automatic)
                         optimizerOptions = optimizerStore.load()
+                        if (preference.id == OptimizationId.SCREEN_TIMEOUT && preference.enabled && preference.automatic) {
+                            if (ScreenTimeoutController.canWriteSettings(this@MainActivity)) {
+                                applyOptimalScreenTimeout()
+                            } else {
+                                runCatching {
+                                    startActivity(Intent(
+                                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                        Uri.parse("package:$packageName")
+                                    ))
+                                }
+                            }
+                        }
                     },
+                    writeSettingsAccessGranted = writeSettingsAccessGranted,
+                    onRequestWriteSettings = {
+                        runCatching {
+                            startActivity(Intent(
+                                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                Uri.parse("package:$packageName")
+                            ))
+                        }.onFailure {
+                            Toast.makeText(this@MainActivity, "System settings access is unavailable.", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    onApplyScreenTimeout = { applyOptimalScreenTimeout() },
                     onOpenOptimizerSettings = { action ->
                         runCatching { startActivity(Intent(action)) }
                             .onFailure { Toast.makeText(this@MainActivity, "That settings page is unavailable on this Android build.", Toast.LENGTH_LONG).show() }
@@ -325,6 +353,13 @@ class MainActivity : ComponentActivity() {
             .getBoolean("observation_enabled", false)
         optimizerOptions = optimizerStore.load()
         deviceHealth = runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
+        appUsageAccessGranted = AppUsageObserver.hasUsageAccess(this)
+        writeSettingsAccessGranted = ScreenTimeoutController.canWriteSettings(this)
+        if (writeSettingsAccessGranted && optimizerOptions.any {
+                it.id == OptimizationId.SCREEN_TIMEOUT && it.enabled && it.automatic
+            }) {
+            applyOptimalScreenTimeout()
+        }
         if (observationEnabled) requestNotificationPermissionAndStart()
     }
 
@@ -368,6 +403,23 @@ class MainActivity : ComponentActivity() {
             else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
         storagePermissionLauncher.launch(permissions)
+    }
+
+    private fun applyOptimalScreenTimeout() {
+        val snapshot = deviceHealth ?: runCatching { AndroidDeviceHealthReader(this).read() }.getOrNull()
+        if (snapshot == null) {
+            Toast.makeText(this, "Device health is unavailable.", Toast.LENGTH_LONG).show()
+            return
+        }
+        ScreenTimeoutController.apply(this, snapshot)
+            .onSuccess { applied ->
+                deviceHealth = AndroidDeviceHealthReader(this).read()
+                writeSettingsAccessGranted = ScreenTimeoutController.canWriteSettings(this)
+                Toast.makeText(this, "Screen timeout optimized to ${applied / 1000} seconds.", Toast.LENGTH_SHORT).show()
+            }
+            .onFailure {
+                Toast.makeText(this, "Screen timeout was not changed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun requestMediaDuplicateDeletion(uriStrings: List<String>) {
