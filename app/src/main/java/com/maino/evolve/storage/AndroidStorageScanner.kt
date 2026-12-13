@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
@@ -34,7 +35,7 @@ class AndroidStorageScanner(
         require(maxTreeDepth in 1..32)
     }
 
-    suspend fun scanSharedMedia(context: Context): StorageScanResult = withContext(Dispatchers.IO) {
+    suspend fun scanSharedMedia(context: Context, onProgress: (Int) -> Unit = {}): StorageScanResult = withContext(Dispatchers.IO) {
         val resolver = context.applicationContext.contentResolver
         val collection = MediaStore.Files.getContentUri("external")
         val projection = arrayOf(
@@ -62,6 +63,7 @@ class AndroidStorageScanner(
             ?.use { cursor ->
                 while (cursor.moveToNext()) {
                     coroutineContext.ensureActive()
+                    if (items.size > 0 && items.size % 25 == 0) withContext(Dispatchers.Main) { onProgress(items.size) }
                     if (items.size >= maxItems) {
                         reachedLimit = true
                         break
@@ -75,7 +77,7 @@ class AndroidStorageScanner(
         StorageScanResult(StorageAuditEngine().analyse(items, unsupported), items, reachedLimit)
     }
 
-    suspend fun scanSelectedTree(context: Context, treeUri: Uri): StorageScanResult =
+    suspend fun scanSelectedTree(context: Context, treeUri: Uri, onProgress: (Int) -> Unit = {}): StorageScanResult =
         withContext(Dispatchers.IO) {
             require(DocumentsContract.isTreeUri(treeUri)) { "Select a folder using the Android folder picker." }
             val resolver = context.applicationContext.contentResolver
@@ -101,6 +103,7 @@ class AndroidStorageScanner(
                 resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     while (cursor.moveToNext()) {
                         coroutineContext.ensureActive()
+                        if (items.size > 0 && items.size % 25 == 0) withContext(Dispatchers.Main) { onProgress(items.size) }
                         if (items.size >= maxItems) {
                             reachedLimit = true
                             queue.clear()
