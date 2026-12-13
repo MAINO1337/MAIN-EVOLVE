@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maino.evolve.data.DeviceEvent
 import org.junit.Rule
@@ -16,7 +15,7 @@ class EvolveDashboardInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test fun dashboardRendersCoreControlsAndOfflineStatus() {
+    @Test fun copilotHomeShowsCoreModulesAndQuickFlowAction() {
         composeRule.setContent {
             MaterialTheme {
                 EvolveDashboard(
@@ -28,14 +27,24 @@ class EvolveDashboardInstrumentedTest {
                     onEvolve = {},
                     observationEnabled = true,
                     onObservationToggle = {},
+                    optimizerSnapshot = null,
+                    optimizerPreferences = emptyList(),
+                    onOptimizerPreferenceChanged = {},
+                    onOpenOptimizerSettings = {},
+                    storageAudit = null,
+                    storageAuditStatus = "No storage scan yet",
+                    storageScanning = false,
+                    onScanSharedMedia = {},
+                    onSelectStorageFolder = {},
+                    onDeleteMediaDuplicates = {},
                     onCreateWorkflow = {},
                     onSaveOpportunity = { _, _ -> },
+                    onClearHistory = {},
+                    onDeleteWorkflow = {},
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
                     onExportMacroFlow = {},
-                    onClearHistory = {},
-                    onDeleteWorkflow = {},
                     shizukuTerminalState = "NOT_RUNNING",
                     terminalOutput = "No terminal command executed.",
                     rishReady = false,
@@ -44,21 +53,17 @@ class EvolveDashboardInstrumentedTest {
                     onInstallRishDex = {},
                     onRunRishCommand = {},
                     onRunTerminalCommand = {},
+                    onRunAllDiagnostics = {},
                     onRequestShizukuPermission = {}
                 )
             }
         }
 
-        // Verify dashboard content before navigating away from it.
         composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertExists()
-        composeRule.onNodeWithText("> Real-world automation: disabled").assertExists()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
-        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
-        composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
-
-        // Then verify the navigation action and the destination independently.
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().performClick()
+        composeRule.onNodeWithText("DEVICE OPTIMIZER").assertExists()
+        composeRule.onNodeWithText("DEEP STORAGE AUDIT").assertExists()
+        composeRule.onNodeWithText("SCAN MEDIA").assertExists()
+        composeRule.onNodeWithText("BUILD FLOW").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
         composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").assertExists()
