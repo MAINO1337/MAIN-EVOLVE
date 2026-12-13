@@ -35,7 +35,8 @@ class AutonomousActionRepository(private val dao: AutonomousActionDao) {
     suspend fun finish(id: String, status: String, detail: String) {
         require(status in setOf("COMPLETE", "FAILED", "CANCELLED", "AWAITING_APPROVAL"))
         require(detail.length <= 1_000)
-        val existing = dao.observeRecentSnapshotUnsupported()
+        val existing = dao.getById(id) ?: return
+        dao.upsert(existing.copy(status = status, detail = detail, completedAt = System.currentTimeMillis()))
     }
 
     suspend fun delete(id: String) = dao.deleteById(id)
