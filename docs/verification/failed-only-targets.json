@@ -1,10 +1,11 @@
 {
   "source_runs": [
     290,
-    292
+    292,
+    1
   ],
   "suite": "android-instrumentation",
-  "rationale": "Only branches whose Android instrumentation job failed in run 292. Run 290's JVM/KSP failures are excluded because the corresponding JVM checks passed in run 292; lint checks passed and are excluded.",
+  "rationale": "Retry the latest tips of every branch whose dashboard instrumentation test contained the invalid androidx.compose.ui.test.assertExists import. The import has been removed while retaining the assertExists() SemanticsNodeInteraction calls. Earlier passing branches are included because their branch tips changed after run 1 snapshot. JVM and lint are not repeated because run 292 verified those suites; Maven Central 429 is retried as part of instrumentation dependency resolution.",
   "branches": [
     "development/batch-2-flow-input-hardening",
     "development/batch-1-execution-safety",
@@ -16,10 +17,7 @@
     "feature/app-usage-context",
     "feature/automate-this-observation",
     "development/batch-1-event-integrity",
-    "feature/automate-this-passive-matching",
-    "feature/automate-this-passive-matching-verify",
     "feature/flo-binary-reader-foundation",
-    "feature/evolve-passive-learning-privacy",
     "feature/flo-header-hardening",
     "feature/flo-compatibility-reporting",
     "feature/flo-byte-preserving-export",
