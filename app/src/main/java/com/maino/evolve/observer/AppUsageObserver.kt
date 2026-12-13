@@ -29,16 +29,7 @@ class AppUsageObserver(
     private var lastQueryTime = System.currentTimeMillis() - pollIntervalMillis
     private val usageManager = appContext.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
 
-    fun hasUsageAccess(): Boolean {
-        val appOps = appContext.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
-        return runCatching {
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                appContext.packageName
-            ) == AppOpsManager.MODE_ALLOWED
-        }.getOrDefault(false)
-    }
+    fun hasUsageAccess(): Boolean = hasUsageAccess(appContext)
 
     fun start() {
         if (pollingJob?.isActive == true) return
@@ -92,5 +83,17 @@ class AppUsageObserver(
 
     companion object {
         const val DEFAULT_POLL_INTERVAL_MILLIS = 30_000L
+
+        fun hasUsageAccess(context: Context): Boolean {
+            val app = context.applicationContext
+            val appOps = app.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+            return runCatching {
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    app.packageName
+                ) == AppOpsManager.MODE_ALLOWED
+            }.getOrDefault(false)
+        }
     }
 }
