@@ -51,6 +51,8 @@ import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var storageAudit by mutableStateOf<StorageScanResult?>(null)
     private var storageAuditStatus by mutableStateOf("No storage scan yet")
     private var storageScanning by mutableStateOf(false)
+    private var storageScanJob: Job? = null
     private var appUsageAccessGranted by mutableStateOf(false)
     private var writeSettingsAccessGranted by mutableStateOf(false)
     private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -77,15 +80,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val storageFolderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) lifecycleScope.launch {
-            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            storageScanning = true
-            storageAuditStatus = "Scanning the folder you selected…"
-            runCatching { AndroidStorageScanner().scanSelectedTree(this@MainActivity, uri) }
-                .onSuccess { storageAudit = it; storageAuditStatus = "Folder scan complete" }
-                .onFailure { storageAuditStatus = "Folder scan failed: ${it.message}" }
-            storageScanning = false
-        }
+        if (uri != null) startFolderStorageScan(uri)
     }
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
@@ -271,6 +266,7 @@ class MainActivity : ComponentActivity() {
                     storageAuditStatus = storageAuditStatus,
                     storageScanning = storageScanning,
                     onScanSharedMedia = { requestStorageScan() },
+                    onCancelStorageScan = { cancelStorageScan() },
                     onSelectStorageFolder = { storageFolderLauncher.launch(null) },
                     onDeleteMediaDuplicates = { uris -> requestMediaDuplicateDeletion(uris) },
                     onCreateWorkflow = {
@@ -442,17 +438,60 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startSharedMediaScan() {
-        lifecycleScope.launch {
+        storageScanJob?.cancel()
+        storageScanJob = lifecycleScope.launch {
             storageScanning = true
             storageAuditStatus = "Scanning accessible photos, videos and shared files…"
-            runCatching { AndroidStorageScanner().scanSharedMedia(this@MainActivity) }
-                .onSuccess {
-                    storageAudit = it
-                    storageAuditStatus = if (it.scanLimitReached) "Partial scan complete — item limit reached" else "Device media scan complete"
+            try {
+                val result = AndroidStorageScanner().scanSharedMedia(this@MainActivity) { count ->
+                    storageAuditStatus = "Scanned $count accessible items…"
                 }
-                .onFailure { storageAuditStatus = "Media scan failed: ${it.message}" }
-            storageScanning = false
+                storageAudit = result
+                storageAuditStatus = if (result.scanLimitReached) {
+                    "Partial scan complete — item limit reached"
+                } else {
+                    "Device media scan complete"
+                }
+            } catch (cancelled: CancellationException) {
+                storageAuditStatus = "Storage scan cancelled."
+            } catch (error: Exception) {
+                storageAuditStatus = "Media scan failed: ${error.message}"
+            } finally {
+                storageScanning = false
+                storageScanJob = null
+            }
         }
+    }
+
+    private fun startFolderStorageScan(uri: Uri) {
+        storageScanJob?.cancel()
+        storageScanJob = lifecycleScope.launch {
+            storageScanning = true
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            storageAuditStatus = "Scanning the folder you selected…"
+            try {
+                val result = AndroidStorageScanner().scanSelectedTree(this@MainActivity, uri) { count ->
+                    storageAuditStatus = "Scanned $count items in selected folder…"
+                }
+                storageAudit = result
+                storageAuditStatus = if (result.scanLimitReached) {
+                    "Partial folder scan complete — item limit reached"
+                } else {
+                    "Folder scan complete"
+                }
+            } catch (cancelled: CancellationException) {
+                storageAuditStatus = "Folder scan cancelled."
+            } catch (error: Exception) {
+                storageAuditStatus = "Folder scan failed: ${error.message}"
+            } finally {
+                storageScanning = false
+                storageScanJob = null
+            }
+        }
+    }
+
+    private fun cancelStorageScan() {
+        storageScanJob?.cancel()
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
