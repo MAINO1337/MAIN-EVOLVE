@@ -53,3 +53,25 @@ class StorageAuditEngine {
         )
     }
 }
+
+
+data class StorageDeletionPlan(
+    val originalUri: String,
+    val duplicateUris: List<String>,
+    val expectedReclaimableBytes: Long,
+    val requiresUserConfirmation: Boolean = true
+)
+
+/** Creates a reviewable plan only; execution belongs to a separate Android consent flow. */
+class StorageCleanupPlanner {
+    fun plan(group: DuplicateGroup, keepUri: String): StorageDeletionPlan {
+        require(group.items.any { it.uri == keepUri }) { "The selected original must belong to this duplicate group." }
+        val duplicates = group.items.filterNot { it.uri == keepUri }
+        require(duplicates.isNotEmpty()) { "There are no duplicate copies to remove." }
+        return StorageDeletionPlan(
+            originalUri = keepUri,
+            duplicateUris = duplicates.map { it.uri },
+            expectedReclaimableBytes = duplicates.sumOf { it.sizeBytes }
+        )
+    }
+}
