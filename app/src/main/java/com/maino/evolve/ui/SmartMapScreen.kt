@@ -52,11 +52,22 @@ fun SmartMapScreen(onClose: () -> Unit) {
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var offlineRegions by remember { mutableStateOf<List<OfflineRegion>>(emptyList()) }
     val offlineController = remember(context) { OfflineMapPackController(context) }
-    val hasValidatedInternet = remember(context) {
+    var hasValidatedInternet by remember(context) { mutableStateOf(isValidatedNetwork(context)) }
+    DisposableEffect(context) {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val network = connectivity.activeNetwork
-        val capabilities = network?.let(connectivity::getNetworkCapabilities)
-        capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                hasValidatedInternet = isValidatedNetwork(context)
+            }
+            override fun onCapabilitiesChanged(network: android.net.Network, capabilities: NetworkCapabilities) {
+                hasValidatedInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+            override fun onLost(network: android.net.Network) {
+                hasValidatedInternet = isValidatedNetwork(context)
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        onDispose { connectivity.unregisterNetworkCallback(callback) }
     }
     val routeBrief = remember(destination, hasValidatedInternet) {
         SmartRouteAdvisor().advise(
@@ -230,4 +241,11 @@ fun SmartMapScreen(onClose: () -> Unit) {
             }
         }
     }
+}
+
+private fun isValidatedNetwork(context: android.content.Context): Boolean {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val network = connectivity.activeNetwork
+    val capabilities = network?.let(connectivity::getNetworkCapabilities)
+    return capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 }
