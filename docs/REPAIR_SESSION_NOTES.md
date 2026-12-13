@@ -134,3 +134,13 @@
   udev permissions rule, then allow hardware acceleration. If run #1's
   TCG fallback fails to boot, apply that KVM-permission fix and rerun only
   the branches still failing; do not rerun any passed instrumentation job.
+
+
+## 2026-12-13 — Failed-only retry follow-up
+
+- Failed-only run #1 (GitHub run ID 49120482647) exposed a repeated Android instrumentation compile error: `import androidx.compose.ui.test.assertExists` was unresolved in the dashboard instrumentation test. The Compose UI test dependency was present; the invalid explicit import was the common source failure.
+- Removed only that import from the test file on 20 affected branch tips. Existing `.assertExists()` calls were retained; the next run must verify that these calls compile and execute on the actual Android emulator.
+- The other observed failure was Maven Central HTTP 429 while resolving `kotlinx-coroutines-test-jvm:1.7.3`, a transient dependency-download failure rather than an application assertion failure. It remains in the instrumentation retry scope.
+- Updated `docs/verification/failed-only-targets.json` to test the 20 changed branch tips. New selective run #2 was created (run ID 49138818168) and is pending behind run #1 because workflow concurrency does not cancel in-progress runs.
+- Three unchanged branches whose prior instrumentation jobs passed were excluded. JVM and lint remain excluded because run #292 verified all 23 JVM and all 23 lint jobs successfully.
+- No APK is authorized until the complete required verification gate passes.
