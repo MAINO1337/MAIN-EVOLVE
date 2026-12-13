@@ -1,0 +1,55 @@
+package com.maino.evolve.storage
+
+data class StorageItem(
+    val uri: String,
+    val displayName: String,
+    val mimeType: String?,
+    val sizeBytes: Long,
+    val modifiedEpochSeconds: Long?,
+    val sha256: String? = null
+) {
+    init {
+        require(uri.isNotBlank())
+        require(sizeBytes >= 0)
+        require(sha256 == null || sha256.matches(Regex("[a-fA-F0-9]{64}")))
+    }
+}
+
+data class DuplicateGroup(val sha256: String, val items: List<StorageItem>) {
+    val reclaimableBytes: Long
+        get() = items.drop(1).sumOf { it.sizeBytes }
+}
+
+data class StorageAuditReport(
+    val scannedItems: Int,
+    val totalBytes: Long,
+    val duplicateGroups: List<DuplicateGroup>,
+    val unsupportedItems: Int
+) {
+    val potentialReclaimableBytes: Long
+        get() = duplicateGroups.sumOf { it.reclaimableBytes }
+}
+
+/** Groups exact-content duplicates only. Similar names/sizes are never treated as duplicates. */
+class StorageAuditEngine {
+    fun analyse(items: List<StorageItem>, unsupportedItems: Int = 0): StorageAuditReport {
+        require(unsupportedItems >= 0)
+        val groups = items.asSequence()
+            .filter { !it.sha256.isNullOrBlank() }
+            .groupBy { it.sha256!!.lowercase() }
+            .filterValues { it.size > 1 }
+            .map { (hash, matches) ->
+                DuplicateGroup(hash, matches.sortedWith(
+                    compareByDescending<StorageItem> { it.modifiedEpochSeconds ?: 0L }
+                        .thenBy { it.displayName.lowercase() }
+                ))
+            }
+            .sortedByDescending { it.reclaimableBytes }
+        return StorageAuditReport(
+            scannedItems = items.size,
+            totalBytes = items.sumOf { it.sizeBytes },
+            duplicateGroups = groups,
+            unsupportedItems = unsupportedItems
+        )
+    }
+}
