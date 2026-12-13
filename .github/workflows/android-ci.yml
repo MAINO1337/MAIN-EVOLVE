@@ -5,6 +5,7 @@ run-name: MAJOR VERIFICATION — All Branches, All Suites
 # One manual launch snapshots every repository branch and runs the complete
 # configured Android verification suite against each exact branch-tip commit.
 # No push/PR triggers: development commits do not create separate runs.
+# Each launch snapshots current branch tips; commits made after discovery are covered by the next launch.
 on:
   workflow_dispatch:
   push:
