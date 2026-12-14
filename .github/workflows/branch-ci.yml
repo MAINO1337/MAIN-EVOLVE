@@ -1,4 +1,4 @@
-# PASS reuse keys are versioned per test-suite contract; bump v2 when test commands or runtime configuration change.
+# Shared pass ledger: bump the v3 contract when test commands or runtime configuration change.
 name: MAINO EVOLVE — Branch Commit Verification
 run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
 on:
@@ -8,6 +8,7 @@ on:
 env:
   ACTIONS_STEP_DEBUG: "true"
   ACTIONS_RUNNER_DEBUG: "true"
+  MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 concurrency:
   group: maino-evolve-branch-ci-${{ github.ref }}
   cancel-in-progress: true
