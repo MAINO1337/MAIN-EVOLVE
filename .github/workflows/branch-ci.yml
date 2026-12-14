@@ -4,6 +4,9 @@ on:
   push:
     branches: ["**"]
   workflow_dispatch:
+concurrency:
+  group: maino-evolve-branch-ci-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
