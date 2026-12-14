@@ -1,0 +1,141 @@
+name: MAINO EVOLVE — Branch Commit Verification
+
+run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
+
+# Every pushed commit on every branch receives its own independent verification run.
+# Keep this separate from android-ci.yml, which remains the full-repository release gate.
+on:
+  push:
+    branches:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-gradle-check:
+    name: JVM tests + Gradle checks — ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run JVM tests and configured Gradle checks
+        run: gradle --no-daemon --no-parallel --max-workers=1 testDebugUnitTest check --stacktrace
+      - name: Upload JVM and Gradle reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: branch-jvm-reports-${{ github.run_id }}
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-instrumentation:
+    name: Android instrumentation — ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
+          emulator-boot-timeout: 900
+          script: 'gradle --no-daemon --no-parallel --max-workers=1 connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
+      - name: Upload instrumentation reports and emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: branch-instrumentation-reports-${{ github.run_id }}
+          path: |
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  android-lint:
+    name: Android lint — ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run Android debug lint
+        run: gradle --no-daemon --no-parallel --max-workers=1 lintDebug --stacktrace
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: branch-lint-reports-${{ github.run_id }}
+          path: app/build/reports/lint-results*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  branch-verification-summary:
+    name: Branch verification verdict — ${{ github.ref_name }}
+    if: always()
+    needs:
+      - unit-and-gradle-check
+      - android-instrumentation
+      - android-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish branch and commit status
+        env:
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          JVM: ${{ needs.unit-and-gradle-check.result }}
+          INSTRUMENTATION: ${{ needs.android-instrumentation.result }}
+          LINT: ${{ needs.android-lint.result }}
+        run: |
+          {
+            echo "## MAINO EVOLVE — Branch commit verification"
+            echo
+            echo "- Branch: ${BRANCH}"
+            echo "- Commit: ${COMMIT}"
+            echo "- JVM tests + Gradle checks: ${JVM}"
+            echo "- Android instrumentation: ${INSTRUMENTATION}"
+            echo "- Android lint: ${LINT}"
+            echo
+            if [ "${JVM}" = "success" ] && [ "${INSTRUMENTATION}" = "success" ] && [ "${LINT}" = "success" ]; then
+              echo "### VERDICT: BRANCH COMMIT PASSED"
+            else
+              echo "### VERDICT: REPAIR REQUIRED"
+              echo
+              echo "Use GitHub Actions → this run → Re-run failed jobs to retry only failed suite jobs. Successful suite jobs are not rerun."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
