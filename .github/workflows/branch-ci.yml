@@ -119,3 +119,7 @@ jobs:
               echo "### VERDICT: REPAIR REQUIRED — rerun failed jobs only from this workflow run."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${JVM}" != "success" ] || [ "${INSTRUMENTATION}" != "success" ] || [ "${LINT}" != "success" ]; then
+            echo "::error::Branch verification failed: at least one required suite did not pass."
+            exit 1
+          fi
