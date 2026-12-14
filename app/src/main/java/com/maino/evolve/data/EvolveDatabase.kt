@@ -16,6 +16,7 @@ abstract class EvolveDatabase : RoomDatabase() {
     abstract fun eventDao(): EventDao
     abstract fun workflowDao(): WorkflowDao
     abstract fun genomeDao(): GenomeDao
+    abstract fun autonomousActionDao(): AutonomousActionDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
