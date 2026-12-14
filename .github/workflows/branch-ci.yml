@@ -21,14 +21,73 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - name: Restore exact successful lint result
+        id: pass-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .maino-evolve-pass/lint.pass
+          key: maino-evolve-pass-v1-${{ github.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+      - name: Restore exact successful instrumentation result
+        id: pass-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .maino-evolve-pass/instrumentation.pass
+          key: maino-evolve-pass-v1-${{ github.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+      - name: Restore exact successful jvm result
+        id: pass-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .maino-evolve-pass/jvm.pass
+          key: maino-evolve-pass-v1-${{ github.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
       - uses: actions/setup-java@v4
+        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-cache.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-cache.outputs.cache-hit != 'true'
         with:
           gradle-version: "8.9"
-      - run: gradle --build-cache --parallel --stacktrace --info testDebugUnitTest check --stacktrace --info
+      - name: Run JVM tests and Gradle checks
+        if: steps.pass-cache.outputs.cache-hit != 'true'
+        run: gradle --build-cache --parallel --stacktrace --info testDebugUnitTest check
+      - name: Record successful jvm result
+        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .maino-evolve-pass
+          printf '%s\\n' 'PASS jvm github.sha' > .maino-evolve-pass/jvm.pass
+      - name: Save successful jvm result for reuse
+        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .maino-evolve-pass/jvm.pass
+          key: maino-evolve-pass-v1-${{ github.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+      - name: Record successful instrumentation result
+        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .maino-evolve-pass
+          printf '%s\\n' 'PASS instrumentation github.sha' > .maino-evolve-pass/instrumentation.pass
+      - name: Save successful instrumentation result for reuse
+        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .maino-evolve-pass/instrumentation.pass
+          key: maino-evolve-pass-v1-${{ github.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+      - name: Record successful lint result
+        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .maino-evolve-pass
+          printf '%s\\n' 'PASS lint github.sha' > .maino-evolve-pass/lint.pass
+      - name: Save successful lint result for reuse
+        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .maino-evolve-pass/lint.pass
+          key: maino-evolve-pass-v1-${{ github.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
       - name: Upload JVM reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -57,6 +116,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - uses: reactivecircus/android-emulator-runner@v2
+        if: steps.pass-cache.outputs.cache-hit != 'true'
         with:
           api-level: 34
           target: default
@@ -91,7 +151,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle --build-cache --parallel --stacktrace --info lintDebug --stacktrace --info
+      - name: Run Android debug lint
+        if: steps.pass-cache.outputs.cache-hit != 'true'
+        run: gradle --build-cache --parallel --stacktrace --info lintDebug
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
