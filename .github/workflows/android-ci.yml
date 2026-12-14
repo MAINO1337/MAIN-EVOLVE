@@ -15,7 +15,7 @@ on:
       - ".github/workflows/android-ci.yml"
 
 concurrency:
-  group: maino-evolve-major-verification
+  group: maino-evolve-major-verification-release
   cancel-in-progress: false
 
 permissions:
@@ -169,29 +169,50 @@ jobs:
       - android-lint
     runs-on: ubuntu-latest
     steps:
-      - name: Publish master verification report
+      - name: Publish branch-by-branch verification report
+        uses: actions/github-script@v7
         env:
+          TARGETS_JSON: ${{ needs.discover-branches.outputs.matrix }}
           BRANCH_COUNT: ${{ needs.discover-branches.outputs.branch-count }}
           DISCOVERY: ${{ needs.discover-branches.result }}
-          GRADLE_CHECKS: ${{ needs.unit-and-gradle-check.result }}
-          INSTRUMENTATION: ${{ needs.android-instrumentation.result }}
-          LINT: ${{ needs.android-lint.result }}
-        run: |
-          {
-            echo "## MAINO EVOLVE — Major verification"
-            echo
-            echo "- Branches snapshotted: ${BRANCH_COUNT:-unknown}"
-            echo "- Branch discovery: ${DISCOVERY}"
-            echo "- JVM tests + Gradle checks: ${GRADLE_CHECKS}"
-            echo "- Android instrumentation: ${INSTRUMENTATION}"
-            echo "- Android lint: ${LINT}"
-            echo
-            if [ "$DISCOVERY" = "success" ] && [ "$GRADLE_CHECKS" = "success" ] && [ "$INSTRUMENTATION" = "success" ] && [ "$LINT" = "success" ]; then
-              echo "### VERDICT: ALL REQUIRED CHECKS PASSED"
-            else
-              echo "### VERDICT: REPAIR REQUIRED — one or more checks failed or did not complete"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        with:
+          script: |
+            const targets = JSON.parse(process.env.TARGETS_JSON || '[]');
+            const jobs = await github.paginate(
+              github.rest.actions.listJobsForWorkflowRun,
+              { owner: context.repo.owner, repo: context.repo.repo, run_id: context.runId, per_page: 100 }
+            );
+            const suites = new Map();
+            for (const job of jobs) {
+              const separator = job.name.indexOf(' — ');
+              if (separator < 0) continue;
+              const suite = job.name.slice(0, separator);
+              const branch = job.name.slice(separator + 3);
+              if (!['JVM tests + Gradle check', 'Android instrumentation', 'Android lint'].includes(suite)) continue;
+              if (!suites.has(branch)) suites.set(branch, {});
+              suites.get(branch)[suite] = job.conclusion || job.status;
+            }
+            const columns = ['Branch', 'JVM + Gradle', 'Instrumentation', 'Lint', 'Branch verdict'];
+            const rows = [columns];
+            let allPassed = process.env.DISCOVERY === 'success' && targets.length > 0;
+            for (const target of targets) {
+              const state = suites.get(target.branch) || {};
+              const jvm = state['JVM tests + Gradle check'] || 'missing';
+              const instrumentation = state['Android instrumentation'] || 'missing';
+              const lint = state['Android lint'] || 'missing';
+              const passed = jvm === 'success' && instrumentation === 'success' && lint === 'success';
+              if (!passed) allPassed = false;
+              rows.push([target.branch, jvm, instrumentation, lint, passed ? 'PASS' : 'REPAIR REQUIRED']);
+            }
+            await core.summary
+              .addHeading('MAINO EVOLVE — Consolidated branch verification')
+              .addRaw('Branches snapshotted: ' + (process.env.BRANCH_COUNT || targets.length))
+              .addTable(rows)
+              .addHeading(allPassed ? 'VERDICT: ALL REQUIRED CHECKS PASSED' : 'VERDICT: REPAIR REQUIRED', 2)
+              .addRaw('Each branch is evaluated independently across JVM/Gradle, Android instrumentation and Android lint.')
+              .write();
+            core.info('Branch-by-branch report generated for ' + targets.length + ' branches.');
+            if (!allPassed) core.setFailed('Release verification is not green. APK generation remains blocked.');
 
   build-debug-apk:
     name: Gated APK — only after every branch passes
@@ -200,7 +221,8 @@ jobs:
       - unit-and-gradle-check
       - android-instrumentation
       - android-lint
-    if: ${{ always() && needs.discover-branches.result == 'success' && needs.unit-and-gradle-check.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' }}
+      - verification-summary
+    if: ${{ always() && needs.discover-branches.result == 'success' && needs.unit-and-gradle-check.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' && needs.verification-summary.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
