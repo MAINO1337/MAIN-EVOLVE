@@ -1,7 +1,6 @@
 package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -53,7 +52,6 @@ class EvolveDashboardInstrumentedTest {
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
-                    onExportAutomateFlo = {},
                     onExportMacroFlow = {},
                     shizukuTerminalState = "NOT_RUNNING",
                     terminalOutput = "No terminal command executed.",
@@ -69,20 +67,20 @@ class EvolveDashboardInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
-        composeRule.onNodeWithText("DEVICE OPTIMIZER").assertExists()
-        composeRule.onNodeWithText("DEEP STORAGE AUDIT").assertExists()
-        composeRule.onNodeWithText("SCAN MEDIA").assertExists()
+        composeRule.onNodeWithText("MAINO EVOLVE").fetchSemanticsNode()
+        composeRule.onNodeWithText("DEVICE OPTIMIZER").fetchSemanticsNode()
+        composeRule.onNodeWithText("DEEP STORAGE AUDIT").fetchSemanticsNode()
+        composeRule.onNodeWithText("SCAN MEDIA").fetchSemanticsNode()
         composeRule.onNodeWithText("HANDBOOK").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("AUTONOMOUS HANDBOOK").assertExists()
+        composeRule.onNodeWithText("AUTONOMOUS HANDBOOK").fetchSemanticsNode()
         composeRule.onNodeWithText("CLOSE").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("BUILD FLOW").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
-        composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").assertExists()
-        composeRule.onNodeWithText("BLOCK PALETTE").assertExists()
-        composeRule.onNodeWithText("SANDBOX TEST").assertExists()
+        composeRule.onNodeWithText("AUTOMATION STUDIO").fetchSemanticsNode()
+        composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").fetchSemanticsNode()
+        composeRule.onNodeWithText("BLOCK PALETTE").fetchSemanticsNode()
+        composeRule.onNodeWithText("SANDBOX TEST").fetchSemanticsNode()
     }
 }
