@@ -58,7 +58,34 @@ jobs:
               check.output?.title === 'Exact test passed'
             );
             let passed = validLedgerPass;
-            if (!passed && validLegacyPass) {
+            let legacySourceSha = process.env.TARGET_SHA;
+            let foundLegacyPass = validLegacyPass;
+            let cursorSha = process.env.TARGET_SHA;
+            // A workflow-only synchronization commit changes the branch SHA but not the
+            // source/config fingerprint. Search recent ancestors for the same exact v2 key.
+            for (let depth = 0; !passed && !foundLegacyPass && depth < 20; depth++) {
+              const commit = await github.rest.repos.getCommit({
+                owner: context.repo.owner, repo: context.repo.repo, ref: cursorSha
+              });
+              const parentSha = commit.data.parents?.[0]?.sha;
+              if (!parentSha) break;
+              const parentChecks = await github.paginate(github.rest.checks.listForRef, {
+                owner: context.repo.owner, repo: context.repo.repo,
+                ref: parentSha, check_name: legacyName, per_page: 100
+              });
+              const parentPass = parentChecks.some(check =>
+                check.name === legacyName &&
+                check.conclusion === 'success' &&
+                check.output?.title === 'Exact test passed'
+              );
+              if (parentPass) {
+                foundLegacyPass = true;
+                legacySourceSha = parentSha;
+                break;
+              }
+              cursorSha = parentSha;
+            }
+            if (!passed && foundLegacyPass) {
               await github.rest.checks.create({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -69,11 +96,11 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + process.env.TARGET_SHA
+                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
                 }
               });
               passed = true;
-              core.info('MIGRATED compatible v2 green result into the shared ledger.');
+              core.info('MIGRATED compatible v2 green result from ' + legacySourceSha + ' into the shared ledger.');
             }
             core.setOutput('reused', passed ? 'true' : 'false');
             core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No compatible green result; executing this test fingerprint.');
@@ -167,7 +194,34 @@ jobs:
               check.output?.title === 'Exact test passed'
             );
             let passed = validLedgerPass;
-            if (!passed && validLegacyPass) {
+            let legacySourceSha = process.env.TARGET_SHA;
+            let foundLegacyPass = validLegacyPass;
+            let cursorSha = process.env.TARGET_SHA;
+            // A workflow-only synchronization commit changes the branch SHA but not the
+            // source/config fingerprint. Search recent ancestors for the same exact v2 key.
+            for (let depth = 0; !passed && !foundLegacyPass && depth < 20; depth++) {
+              const commit = await github.rest.repos.getCommit({
+                owner: context.repo.owner, repo: context.repo.repo, ref: cursorSha
+              });
+              const parentSha = commit.data.parents?.[0]?.sha;
+              if (!parentSha) break;
+              const parentChecks = await github.paginate(github.rest.checks.listForRef, {
+                owner: context.repo.owner, repo: context.repo.repo,
+                ref: parentSha, check_name: legacyName, per_page: 100
+              });
+              const parentPass = parentChecks.some(check =>
+                check.name === legacyName &&
+                check.conclusion === 'success' &&
+                check.output?.title === 'Exact test passed'
+              );
+              if (parentPass) {
+                foundLegacyPass = true;
+                legacySourceSha = parentSha;
+                break;
+              }
+              cursorSha = parentSha;
+            }
+            if (!passed && foundLegacyPass) {
               await github.rest.checks.create({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -178,11 +232,11 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + process.env.TARGET_SHA
+                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
                 }
               });
               passed = true;
-              core.info('MIGRATED compatible v2 green result into the shared ledger.');
+              core.info('MIGRATED compatible v2 green result from ' + legacySourceSha + ' into the shared ledger.');
             }
             core.setOutput('reused', passed ? 'true' : 'false');
             core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No compatible green result; executing this test fingerprint.');
@@ -282,7 +336,34 @@ jobs:
               check.output?.title === 'Exact test passed'
             );
             let passed = validLedgerPass;
-            if (!passed && validLegacyPass) {
+            let legacySourceSha = process.env.TARGET_SHA;
+            let foundLegacyPass = validLegacyPass;
+            let cursorSha = process.env.TARGET_SHA;
+            // A workflow-only synchronization commit changes the branch SHA but not the
+            // source/config fingerprint. Search recent ancestors for the same exact v2 key.
+            for (let depth = 0; !passed && !foundLegacyPass && depth < 20; depth++) {
+              const commit = await github.rest.repos.getCommit({
+                owner: context.repo.owner, repo: context.repo.repo, ref: cursorSha
+              });
+              const parentSha = commit.data.parents?.[0]?.sha;
+              if (!parentSha) break;
+              const parentChecks = await github.paginate(github.rest.checks.listForRef, {
+                owner: context.repo.owner, repo: context.repo.repo,
+                ref: parentSha, check_name: legacyName, per_page: 100
+              });
+              const parentPass = parentChecks.some(check =>
+                check.name === legacyName &&
+                check.conclusion === 'success' &&
+                check.output?.title === 'Exact test passed'
+              );
+              if (parentPass) {
+                foundLegacyPass = true;
+                legacySourceSha = parentSha;
+                break;
+              }
+              cursorSha = parentSha;
+            }
+            if (!passed && foundLegacyPass) {
               await github.rest.checks.create({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -293,11 +374,11 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + process.env.TARGET_SHA
+                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
                 }
               });
               passed = true;
-              core.info('MIGRATED compatible v2 green result into the shared ledger.');
+              core.info('MIGRATED compatible v2 green result from ' + legacySourceSha + ' into the shared ledger.');
             }
             core.setOutput('reused', passed ? 'true' : 'false');
             core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No compatible green result; executing this test fingerprint.');
