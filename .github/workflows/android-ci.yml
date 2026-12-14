@@ -15,7 +15,7 @@ on:
       - ".github/workflows/android-ci.yml"
 
 concurrency:
-  group: maino-evolve-major-verification-release-release
+  group: maino-evolve-major-verification-release
   cancel-in-progress: false
 
 permissions:
@@ -88,8 +88,11 @@ jobs:
   android-instrumentation:
     name: Android instrumentation — ${{ matrix.target.branch }}
     needs: discover-branches
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    concurrency:
+      group: maino-evolve-android-emulator
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -115,7 +118,7 @@ jobs:
           disable-animations: true
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
           script: 'gradle --no-daemon connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Upload instrumentation reports and diagnostics
         if: always()
