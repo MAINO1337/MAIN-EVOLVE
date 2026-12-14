@@ -55,16 +55,14 @@ jobs:
         with:
           gradle-version: "8.9"
       - uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_TCG: "yes"
         with:
           api-level: 34
           target: default
           arch: x86_64
           disable-animations: true
-          disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
           emulator-boot-timeout: 1200
+          channel: stable
           script: 'gradle --no-daemon --no-parallel --max-workers=1 connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Upload instrumentation reports
         if: always()
