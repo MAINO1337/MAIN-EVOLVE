@@ -1,3 +1,4 @@
+# PASS reuse keys are versioned per test-suite contract; bump v2 when test commands or runtime configuration change.
 name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
 run-name: MAJOR VERIFICATION — All Branches, All Suites
@@ -75,7 +76,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .maino-evolve-pass/jvm.pass
-          key: maino-evolve-pass-v1-${{ matrix.target.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
       - uses: actions/setup-java@v4
         if: steps.pass-cache.outputs.cache-hit != 'true'
         with:
@@ -98,7 +99,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .maino-evolve-pass/jvm.pass
-          key: maino-evolve-pass-v1-${{ matrix.target.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
       - name: Upload unit and Gradle-check reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -131,7 +132,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .maino-evolve-pass/instrumentation.pass
-          key: maino-evolve-pass-v1-${{ matrix.target.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
       - uses: actions/setup-java@v4
         if: steps.pass-cache.outputs.cache-hit != 'true'
         with:
@@ -163,7 +164,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .maino-evolve-pass/instrumentation.pass
-          key: maino-evolve-pass-v1-${{ matrix.target.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
       - name: Upload instrumentation reports and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -194,7 +195,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .maino-evolve-pass/lint.pass
-          key: maino-evolve-pass-v1-${{ matrix.target.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
       - uses: actions/setup-java@v4
         if: steps.pass-cache.outputs.cache-hit != 'true'
         with:
@@ -217,7 +218,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .maino-evolve-pass/lint.pass
-          key: maino-evolve-pass-v1-${{ matrix.target.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*', '.github/workflows/*.yml') }}
+          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
