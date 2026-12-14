@@ -2,6 +2,7 @@ package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -59,7 +60,9 @@ class EvolveDashboardInstrumentedTest {
 
         // Then verify the navigation action and the destination independently.
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("BLOCK PALETTE").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
         composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").assertExists()
         composeRule.onNodeWithText("BLOCK PALETTE").assertExists()
