@@ -28,7 +28,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle --build-cache --stacktrace --info testDebugUnitTest check --stacktrace --info
+      - run: gradle --build-cache --parallel --stacktrace --info testDebugUnitTest check --stacktrace --info
       - name: Upload JVM reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -63,7 +63,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
           emulator-boot-timeout: 1200
           channel: stable
-          script: 'gradle --build-cache --stacktrace --info connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
+          script: 'gradle --build-cache --parallel --stacktrace --info connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Upload instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -89,7 +89,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle --build-cache --stacktrace --info lintDebug --stacktrace --info
+      - run: gradle --build-cache --parallel --stacktrace --info lintDebug --stacktrace --info
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
