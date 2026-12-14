@@ -15,7 +15,7 @@ on:
       - ".github/workflows/android-ci.yml"
 
 concurrency:
-  group: maino-evolve-major-verification
+  group: maino-evolve-major-verification-repair
   cancel-in-progress: false
 
 permissions:
