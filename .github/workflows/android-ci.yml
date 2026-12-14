@@ -114,8 +114,8 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          disable-linux-hw-accel: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -cores 2
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
           emulator-boot-timeout: 900
           script: 'gradle --no-daemon connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Upload instrumentation reports and diagnostics
