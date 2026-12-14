@@ -107,8 +107,6 @@ jobs:
           gradle-version: "8.9"
       - name: Run all configured Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: default
