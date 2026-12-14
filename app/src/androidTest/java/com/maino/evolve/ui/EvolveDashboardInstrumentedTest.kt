@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maino.evolve.data.DeviceEvent
 import org.junit.Rule
@@ -48,11 +49,11 @@ class EvolveDashboardInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("MAINO EVOLVE").assertIsDisplayed()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertIsDisplayed()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertIsDisplayed()
-        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertIsDisplayed()
-        composeRule.onNodeWithText("CLEAR HISTORY").assertIsDisplayed()
-        composeRule.onNodeWithText("> Real-world automation: disabled").assertIsDisplayed()
+        composeRule.onNodeWithText("MAINO EVOLVE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CLEAR HISTORY").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("> Real-world automation: disabled").performScrollTo().assertIsDisplayed()
     }
 }
