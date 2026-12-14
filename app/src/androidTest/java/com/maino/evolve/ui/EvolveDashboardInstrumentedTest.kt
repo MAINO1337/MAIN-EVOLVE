@@ -1,7 +1,6 @@
 package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +34,6 @@ class EvolveDashboardInstrumentedTest {
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
-                    onExportAutomateFlo = {},
                     onExportMacroFlow = {},
                     onClearHistory = {},
                     onDeleteWorkflow = {},
@@ -53,21 +51,21 @@ class EvolveDashboardInstrumentedTest {
         }
 
         // Verify dashboard content before navigating away from it.
-        composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertExists()
-        composeRule.onNodeWithText("> Real-world automation: disabled").assertExists()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
-        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
-        composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
+        composeRule.onNodeWithText("MAINO EVOLVE").fetchSemanticsNode()
+        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").fetchSemanticsNode()
+        composeRule.onNodeWithText("> Real-world automation: disabled").fetchSemanticsNode()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").fetchSemanticsNode()
+        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").fetchSemanticsNode()
+        composeRule.onNodeWithText("CLEAR HISTORY").fetchSemanticsNode()
 
         // Then verify the navigation action and the destination independently.
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("BLOCK PALETTE").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("AUTOMATION STUDIO").assertExists()
-        composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").assertExists()
-        composeRule.onNodeWithText("BLOCK PALETTE").assertExists()
-        composeRule.onNodeWithText("SANDBOX TEST").assertExists()
+        composeRule.onNodeWithText("AUTOMATION STUDIO").fetchSemanticsNode()
+        composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").fetchSemanticsNode()
+        composeRule.onNodeWithText("BLOCK PALETTE").fetchSemanticsNode()
+        composeRule.onNodeWithText("SANDBOX TEST").fetchSemanticsNode()
     }
 }
