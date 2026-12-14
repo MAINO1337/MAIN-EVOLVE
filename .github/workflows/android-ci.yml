@@ -19,6 +19,11 @@ on:
       - "repair/**"
     paths:
       - ".github/workflows/android-ci.yml"
+      - "app/**"
+      - "gradle/**"
+      - "**/*.gradle*"
+      - "**/*.properties"
+      - "gradlew*"
 
 concurrency:
   group: maino-evolve-major-verification-release-v2
