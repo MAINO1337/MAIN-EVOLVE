@@ -32,7 +32,6 @@ class EvolveDashboardInstrumentedTest {
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
-                    onExportAutomateFlo = {},
                     onExportMacroFlow = {},
                     onClearHistory = {},
                     onDeleteWorkflow = {},
