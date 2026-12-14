@@ -88,7 +88,7 @@ class OfflineMapPackController(context: Context) {
 
     fun listRegions(onResult: (List<OfflineRegion>) -> Unit, onFailure: (String) -> Unit) {
         manager.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
-            override fun onList(offlineRegions: Array<OfflineRegion>) = onResult(offlineRegions.toList())
+            override fun onList(offlineRegions: Array<OfflineRegion>?) = onResult(offlineRegions?.toList().orEmpty())
             override fun onError(error: String) = onFailure(error)
         })
     }
