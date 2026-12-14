@@ -21,12 +21,13 @@ on:
       - ".github/workflows/android-ci.yml"
 
 concurrency:
-  group: maino-evolve-major-verification-release
+  group: maino-evolve-major-verification-release-v2
   cancel-in-progress: false
 
 permissions:
   actions: read
   contents: read
+  checks: write
 
 jobs:
   discover-branches:
@@ -71,35 +72,59 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.target.sha }}
-      - name: Restore exact successful jvm result
-        id: pass-cache
-        uses: actions/cache/restore@v4
+      - name: Check for an existing exact successful JVM + Gradle test
+        id: pass-check
+        uses: actions/github-script@v7
+        env:
+          TARGET_SHA: ${{ matrix.target.sha }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
-          path: .maino-evolve-pass/jvm.pass
-          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
+          script: |
+            const name = process.env.PASS_CHECK_NAME;
+            const checks = await github.paginate(github.rest.checks.listForRef, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: process.env.TARGET_SHA,
+              check_name: name,
+              per_page: 100
+            });
+            const passed = checks.some(check => check.name === name && check.conclusion === 'success');
+            core.setOutput('reused', passed ? 'true' : 'false');
+            core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No matching successful pass; running test.');
       - uses: actions/setup-java@v4
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
       - name: Run JVM tests and every configured Gradle check dependency
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         run: gradle --build-cache --parallel testDebugUnitTest check --stacktrace --info
-      - name: Record successful jvm result
-        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p .maino-evolve-pass
-          printf '%s\n' 'PASS jvm matrix.target.sha' > .maino-evolve-pass/jvm.pass
-      - name: Save successful jvm result for reuse
-        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+      - name: Record durable successful JVM + Gradle check
+        if: success() && steps.pass-check.outputs.reused != 'true'
+        uses: actions/github-script@v7
+        env:
+          TARGET_SHA: ${{ matrix.target.sha }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
-          path: .maino-evolve-pass/jvm.pass
-          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-jvm-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
+          script: |
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: process.env.PASS_CHECK_NAME,
+              head_sha: process.env.TARGET_SHA,
+              status: 'completed',
+              conclusion: 'success',
+              completed_at: new Date().toISOString(),
+              output: {
+                title: 'Exact test passed',
+                summary: 'Successful JVM + Gradle verification. Reusable only for this commit SHA and matching source/config fingerprint.'
+              }
+            });
+            core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
       - name: Upload unit and Gradle-check reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -127,23 +152,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.target.sha }}
-      - name: Restore exact successful instrumentation result
-        id: pass-cache
-        uses: actions/cache/restore@v4
+      - name: Check for an existing exact successful Android instrumentation test
+        id: pass-check
+        uses: actions/github-script@v7
+        env:
+          TARGET_SHA: ${{ matrix.target.sha }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
-          path: .maino-evolve-pass/instrumentation.pass
-          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
+          script: |
+            const name = process.env.PASS_CHECK_NAME;
+            const checks = await github.paginate(github.rest.checks.listForRef, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: process.env.TARGET_SHA,
+              check_name: name,
+              per_page: 100
+            });
+            const passed = checks.some(check => check.name === name && check.conclusion === 'success');
+            core.setOutput('reused', passed ? 'true' : 'false');
+            core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No matching successful pass; running test.');
       - uses: actions/setup-java@v4
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
       - name: Run all configured Android instrumentation tests
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -154,17 +192,28 @@ jobs:
           emulator-boot-timeout: 1200
           channel: stable
           script: 'gradle --build-cache --parallel connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
-      - name: Record successful instrumentation result
-        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p .maino-evolve-pass
-          printf '%s\n' 'PASS instrumentation matrix.target.sha' > .maino-evolve-pass/instrumentation.pass
-      - name: Save successful instrumentation result for reuse
-        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+      - name: Record durable successful Android instrumentation check
+        if: success() && steps.pass-check.outputs.reused != 'true'
+        uses: actions/github-script@v7
+        env:
+          TARGET_SHA: ${{ matrix.target.sha }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
-          path: .maino-evolve-pass/instrumentation.pass
-          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-instrumentation-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
+          script: |
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: process.env.PASS_CHECK_NAME,
+              head_sha: process.env.TARGET_SHA,
+              status: 'completed',
+              conclusion: 'success',
+              completed_at: new Date().toISOString(),
+              output: {
+                title: 'Exact test passed',
+                summary: 'Successful Android instrumentation verification. Reusable only for this commit SHA and matching source/config fingerprint.'
+              }
+            });
+            core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
       - name: Upload instrumentation reports and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -190,35 +239,59 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.target.sha }}
-      - name: Restore exact successful lint result
-        id: pass-cache
-        uses: actions/cache/restore@v4
+      - name: Check for an existing exact successful Android lint test
+        id: pass-check
+        uses: actions/github-script@v7
+        env:
+          TARGET_SHA: ${{ matrix.target.sha }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
-          path: .maino-evolve-pass/lint.pass
-          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
+          script: |
+            const name = process.env.PASS_CHECK_NAME;
+            const checks = await github.paginate(github.rest.checks.listForRef, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: process.env.TARGET_SHA,
+              check_name: name,
+              per_page: 100
+            });
+            const passed = checks.some(check => check.name === name && check.conclusion === 'success');
+            core.setOutput('reused', passed ? 'true' : 'false');
+            core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No matching successful pass; running test.');
       - uses: actions/setup-java@v4
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
       - name: Run Android debug lint
-        if: steps.pass-cache.outputs.cache-hit != 'true'
+        if: steps.pass-check.outputs.reused != 'true'
         run: gradle --build-cache --parallel lintDebug --stacktrace --info
-      - name: Record successful lint result
-        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p .maino-evolve-pass
-          printf '%s\n' 'PASS lint matrix.target.sha' > .maino-evolve-pass/lint.pass
-      - name: Save successful lint result for reuse
-        if: success() && steps.pass-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+      - name: Record durable successful Android lint check
+        if: success() && steps.pass-check.outputs.reused != 'true'
+        uses: actions/github-script@v7
+        env:
+          TARGET_SHA: ${{ matrix.target.sha }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
-          path: .maino-evolve-pass/lint.pass
-          key: maino-evolve-pass-v2-${{ matrix.target.sha }}-lint-${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}
+          script: |
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: process.env.PASS_CHECK_NAME,
+              head_sha: process.env.TARGET_SHA,
+              status: 'completed',
+              conclusion: 'success',
+              completed_at: new Date().toISOString(),
+              output: {
+                title: 'Exact test passed',
+                summary: 'Successful Android lint verification. Reusable only for this commit SHA and matching source/config fingerprint.'
+              }
+            });
+            core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
