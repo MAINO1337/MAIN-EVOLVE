@@ -20,6 +20,14 @@ android {
  kotlinOptions { jvmTarget = "17" }
 }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+// Room debug and release KSP tasks export to the same schema directory.
+// Serialize them to prevent concurrent writes from truncating a schema JSON file.
+tasks.configureEach {
+ if (name == "kspReleaseKotlin") {
+  mustRunAfter("kspDebugKotlin")
+ }
+}
 dependencies {
  val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
  implementation(composeBom)
