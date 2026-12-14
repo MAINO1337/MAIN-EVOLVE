@@ -4,7 +4,8 @@ run-name: MAJOR VERIFICATION — All Branches, All Suites
 
 # One manual launch snapshots every repository branch and runs the complete
 # configured Android verification suite against each exact branch-tip commit.
-# No push/PR triggers: development commits do not create separate runs.
+# Development commits are checked by branch-ci.yml; this workflow remains the all-branches release gate.
+# Each launch snapshots current branch tips; commits made after discovery are covered by the next launch.
 on:
   workflow_dispatch:
   push:
@@ -56,7 +57,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
@@ -90,7 +91,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
@@ -108,10 +109,11 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
           emulator-boot-timeout: 900
           script: 'gradle --no-daemon connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Upload instrumentation reports and diagnostics
@@ -132,7 +134,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
