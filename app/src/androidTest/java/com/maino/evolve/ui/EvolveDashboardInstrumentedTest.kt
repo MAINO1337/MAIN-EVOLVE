@@ -1,8 +1,10 @@
 package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maino.evolve.data.DeviceEvent
 import org.junit.Rule
@@ -30,6 +32,7 @@ class EvolveDashboardInstrumentedTest {
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
+                    onExportAutomateFlo = {},
                     onExportMacroFlow = {},
                     onClearHistory = {},
                     onDeleteWorkflow = {},
@@ -46,11 +49,11 @@ class EvolveDashboardInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("MAINO EVOLVE").fetchSemanticsNode()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").fetchSemanticsNode()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").fetchSemanticsNode()
-        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").fetchSemanticsNode()
-        composeRule.onNodeWithText("CLEAR HISTORY").fetchSemanticsNode()
-        composeRule.onNodeWithText("> Real-world automation: disabled").fetchSemanticsNode()
+        composeRule.onNodeWithText("MAINO EVOLVE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CLEAR HISTORY").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("> Real-world automation: disabled").performScrollTo().assertIsDisplayed()
     }
 }
