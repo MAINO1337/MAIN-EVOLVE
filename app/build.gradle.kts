@@ -20,6 +20,13 @@ android {
  kotlinOptions { jvmTarget = "17" }
 }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+// Prevent Room debug/release KSP workers from truncating the shared schema JSON.
+tasks.configureEach {
+ if (name == "kspReleaseKotlin") {
+  mustRunAfter("kspDebugKotlin")
+ }
+}
 dependencies {
  val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
  implementation(composeBom)
