@@ -1,7 +1,7 @@
 package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,11 +49,11 @@ class EvolveDashboardInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("MAINO EVOLVE").assertExists()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertExists()
-        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertExists()
-        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertExists()
-        composeRule.onNodeWithText("CLEAR HISTORY").assertExists()
-        composeRule.onNodeWithText("> Real-world automation: disabled").assertExists()
+        composeRule.onNodeWithText("MAINO EVOLVE").assertIsDisplayed()
+        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").assertIsDisplayed()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").assertIsDisplayed()
+        composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").assertIsDisplayed()
+        composeRule.onNodeWithText("CLEAR HISTORY").assertIsDisplayed()
+        composeRule.onNodeWithText("> Real-world automation: disabled").assertIsDisplayed()
     }
 }
