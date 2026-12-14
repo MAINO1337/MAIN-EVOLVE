@@ -90,9 +90,6 @@ jobs:
     needs: discover-branches
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    concurrency:
-      group: maino-evolve-android-emulator
-      cancel-in-progress: false
     strategy:
       fail-fast: false
       max-parallel: 1
