@@ -36,7 +36,6 @@ class EvolveDashboardInstrumentedTest {
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
-                    onExportAutomateFlo = {},
                     onExportMacroFlow = {},
                     shizukuTerminalState = "NOT_RUNNING",
                     terminalOutput = "No terminal command executed.",
