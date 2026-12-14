@@ -4,6 +4,9 @@ on:
   push:
     branches: ["**"]
   workflow_dispatch:
+env:
+  ACTIONS_STEP_DEBUG: "true"
+  ACTIONS_RUNNER_DEBUG: "true"
 concurrency:
   group: maino-evolve-branch-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -25,7 +28,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle --no-daemon --no-parallel --max-workers=1 testDebugUnitTest check --stacktrace
+      - run: gradle --no-daemon --no-parallel --max-workers=1 testDebugUnitTest check --stacktrace --info
       - name: Upload JVM reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,7 +65,7 @@ jobs:
           disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
           emulator-boot-timeout: 1200
-          script: 'gradle --no-daemon --no-parallel --max-workers=1 connectedDebugAndroidTest --stacktrace; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
+          script: 'gradle --no-daemon --no-parallel --max-workers=1 connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Upload instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -88,7 +91,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle --no-daemon --no-parallel --max-workers=1 lintDebug --stacktrace
+      - run: gradle --no-daemon --no-parallel --max-workers=1 lintDebug --stacktrace --info
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
