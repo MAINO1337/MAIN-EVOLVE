@@ -12,7 +12,8 @@
  <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
  <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
- <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+ <!-- Required for user-authorized Usage Access observation; granted through Android special app access, not a runtime permission. -->
+ <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
  <uses-permission android:name="android.permission.WRITE_SETTINGS" />
  <application android:allowBackup="false" android:label="MAINO EVOLVE" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
   <provider
