@@ -91,6 +91,8 @@ jobs:
           retention-days: 14
 
   android-instrumentation:
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     name: Android instrumentation — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-24.04
@@ -118,7 +120,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 4096 -cores 4
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 2048 -no-metrics
           emulator-boot-timeout: 1200
           channel: stable
           script: 'gradle --build-cache --parallel connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
