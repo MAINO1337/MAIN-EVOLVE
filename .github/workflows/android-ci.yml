@@ -1,4 +1,4 @@
-# PASS reuse keys are versioned per test-suite contract; bump v2 when test commands or runtime configuration change.
+# Shared pass ledger: bump the v3 contract when test commands or runtime configuration change.
 name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
 run-name: MAJOR VERIFICATION — All Branches, All Suites
@@ -10,6 +10,7 @@ run-name: MAJOR VERIFICATION — All Branches, All Suites
 env:
   ACTIONS_STEP_DEBUG: "true"
   ACTIONS_RUNNER_DEBUG: "true"
+  MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 
 on:
   workflow_dispatch:
@@ -199,7 +200,7 @@ jobs:
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
           script: |
@@ -273,7 +274,7 @@ jobs:
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
           script: |
@@ -322,7 +323,7 @@ jobs:
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
           script: |
@@ -387,7 +388,7 @@ jobs:
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
         with:
           script: |
