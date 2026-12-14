@@ -200,7 +200,7 @@ jobs:
               if (!suites.has(branch)) suites.set(branch, {});
               suites.get(branch)[suite] = job.conclusion || job.status;
             }
-            const columns = ['Branch', 'JVM + Gradle', 'Instrumentation', 'Lint', 'Branch verdict'];
+            const columns = ['Branch', 'Commit SHA', 'JVM + Gradle', 'Instrumentation', 'Lint', 'Branch verdict'];
             const rows = [columns];
             let allPassed = process.env.DISCOVERY === 'success' && targets.length > 0;
             for (const target of targets) {
@@ -210,7 +210,7 @@ jobs:
               const lint = state['Android lint'] || 'missing';
               const passed = jvm === 'success' && instrumentation === 'success' && lint === 'success';
               if (!passed) allPassed = false;
-              rows.push([target.branch, jvm, instrumentation, lint, passed ? 'PASS' : 'REPAIR REQUIRED']);
+              rows.push([target.branch, target.sha, jvm, instrumentation, lint, passed ? 'PASS' : 'REPAIR REQUIRED']);
             }
             await core.summary
               .addHeading('MAINO EVOLVE — Consolidated branch verification')
