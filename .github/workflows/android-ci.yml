@@ -14,6 +14,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - "repair/**"
     paths:
       - ".github/workflows/android-ci.yml"
