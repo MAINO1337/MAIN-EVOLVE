@@ -1,8 +1,10 @@
 package com.maino.evolve.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maino.evolve.data.DeviceEvent
@@ -71,12 +73,12 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("DEVICE OPTIMIZER").fetchSemanticsNode()
         composeRule.onNodeWithText("DEEP STORAGE AUDIT").fetchSemanticsNode()
         composeRule.onNodeWithText("SCAN MEDIA").fetchSemanticsNode()
-        composeRule.onNodeWithText("HANDBOOK").performClick()
+        composeRule.onNodeWithText("HANDBOOK").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("AUTONOMOUS HANDBOOK").fetchSemanticsNode()
-        composeRule.onNodeWithText("CLOSE").performClick()
+        composeRule.onNodeWithText("AUTONOMOUS HANDBOOK").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CLOSE").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("BUILD FLOW").performClick()
+        composeRule.onNodeWithText("BUILD FLOW").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("AUTOMATION STUDIO").fetchSemanticsNode()
         composeRule.onNodeWithText("VISUAL FLOW + MACRO BUILDER").fetchSemanticsNode()
