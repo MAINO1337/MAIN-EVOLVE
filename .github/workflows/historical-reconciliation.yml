@@ -91,8 +91,9 @@ jobs:
                   const response = await listJobsWithRetry({
                     owner, repo, run_id: run.id, per_page: 100, page
                   });
-                  jobs.push(...response.data);
-                  if (response.data.length < 100) break;
+                  const pageJobs = response.data.jobs || [];
+                  jobs.push(...pageJobs);
+                  if (pageJobs.length < 100) break;
                 }
                 const jobRows = jobs.map(job => {
                   const suite = suiteFor(job.name);
