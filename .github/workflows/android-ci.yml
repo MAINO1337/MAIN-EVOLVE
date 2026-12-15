@@ -297,7 +297,7 @@ jobs:
           gradle-version: "8.9"
       - name: Run JVM tests and every configured Gradle check dependency
         if: steps.pass-check.outputs.reused != 'true'
-        run: gradle --build-cache --no-parallel testDebugUnitTest check --stacktrace --info
+        run: gradle --daemon --build-cache --parallel testDebugUnitTest check --stacktrace --info
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
@@ -452,8 +452,8 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
-          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
+          emulator-boot-timeout: 600
           channel: stable
           script: 'gradle --build-cache --parallel connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Record durable successful Android instrumentation check
