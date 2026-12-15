@@ -3,8 +3,9 @@ name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
 run-name: MAJOR VERIFICATION — All Branches, All Suites
 
-# One manual launch snapshots every repository branch and runs the complete
-# configured Android verification suite against each exact branch-tip commit.
+# One manual launch snapshots every repository branch and verifies each exact branch-tip commit.
+# The shared v3 pass ledger reuses an existing successful result only when the suite and
+# source/config fingerprint match exactly. Reused checks count as satisfied without rerunning tests.
 # Development commits are checked by branch-ci.yml; this workflow remains the all-branches release gate.
 # Each launch snapshots current branch tips; commits made after discovery are covered by the next launch.
 env:
@@ -26,8 +27,10 @@ on:
       - "**/*.properties"
       - "gradlew*"
 
+# Serialize major verification launches. This prevents overlapping runs from
+# racing to execute the same uncovered test fingerprints in parallel.
 concurrency:
-  group: maino-evolve-major-verification-${{ github.run_id }}
+  group: maino-evolve-major-verification
   cancel-in-progress: false
 
 permissions:
@@ -214,7 +217,8 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 2
+      # Parallelize only the fingerprints that have no reusable successful ledger pass.
+      max-parallel: 4
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
@@ -546,7 +550,7 @@ jobs:
               .addRaw('Branches snapshotted: ' + (process.env.BRANCH_COUNT || targets.length))
               .addTable(rows)
               .addHeading(allPassed ? 'VERDICT: ALL REQUIRED CHECKS PASSED' : 'VERDICT: REPAIR REQUIRED', 2)
-              .addRaw('Each branch is evaluated independently across JVM/Gradle, Android instrumentation and Android lint.')
+              .addRaw('Each branch is evaluated independently across JVM/Gradle, Android instrumentation and Android lint. A suite job that finds an exact successful v3 ledger pass skips test execution and is counted as satisfied; failed or fingerprint-mismatched suites still execute.')
               .write();
             core.info('Branch-by-branch report generated for ' + targets.length + ' branches.');
             if (!allPassed) core.setFailed('Release verification is not green. APK generation remains blocked.');
