@@ -92,8 +92,7 @@ jobs:
               for (const path of paths) {
                 const bytes = execFileSync('git', ['show', sha + ':' + path], { maxBuffer: 64 * 1024 * 1024 });
                 const fileHash = crypto.createHash('sha256').update(bytes).digest('hex');
-                aggregate.update(path);
-                aggregate.update(fileHash);
+                aggregate.update(Buffer.from(fileHash, 'hex'));
               }
               return aggregate.digest('hex');
             }
@@ -106,6 +105,11 @@ jobs:
             const matrices = { jvm: [], instrumentation: [], lint: [] };
             const plan = [];
             const ledgerCache = new Map();
+            const scheduled = {
+              jvm: new Map(),
+              instrumentation: new Map(),
+              lint: new Map()
+            };
 
             for (const target of targets) {
               const fp = fingerprint(target.sha);
@@ -152,9 +156,19 @@ jobs:
                   }
                 }
 
-                row.suites[suite.key] = passed ? 'reused' : 'pending';
-                if (!passed) matrices[suite.key].push(target);
-                else core.info('REUSED PASS — no runner job will be created: ' + suite.label + ' — ' + target.branch);
+                if (passed) {
+                  row.suites[suite.key] = { status: 'reused' };
+                  core.info('REUSED PASS — no runner job will be created: ' + suite.label + ' — ' + target.branch);
+                } else if (scheduled[suite.key].has(v3Name)) {
+                  const first = scheduled[suite.key].get(v3Name);
+                  row.suites[suite.key] = { status: 'covered-by', branch: first.branch };
+                  core.info('DEDUPLICATED — ' + suite.label + ' — ' + target.branch +
+                    ' is covered by the same fingerprint scheduled on ' + first.branch);
+                } else {
+                  row.suites[suite.key] = { status: 'scheduled' };
+                  scheduled[suite.key].set(v3Name, target);
+                  matrices[suite.key].push(target);
+                }
               }
               plan.push(row);
             }
@@ -664,7 +678,12 @@ jobs:
               const planned = planByBranch.get(target.branch);
               const state = suites.get(target.branch) || {};
               const result = (key, jobName) => {
-                if (planned?.suites?.[key] === 'reused') return 'reused-pass';
+                const suitePlan = planned?.suites?.[key];
+                if (suitePlan?.status === 'reused') return 'reused-pass';
+                if (suitePlan?.status === 'covered-by') {
+                  const coveringState = suites.get(suitePlan.branch) || {};
+                  return coveringState[jobName] || 'missing';
+                }
                 return state[jobName] || 'missing';
               };
               const jvm = result('jvm', 'JVM tests + Gradle check');
