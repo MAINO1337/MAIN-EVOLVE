@@ -27,11 +27,11 @@ on:
       - "**/*.properties"
       - "gradlew*"
 
-# Serialize major verification launches. This prevents overlapping runs from
-# racing to execute the same uncovered test fingerprints in parallel.
+# Keep only the newest major plan active. Any completed passes remain in the shared
+# ledger, so superseding an older run does not cause those tests to execute again.
 concurrency:
   group: maino-evolve-major-verification
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   actions: read
