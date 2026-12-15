@@ -515,10 +515,39 @@ jobs:
         with:
           script: |
             const targets = JSON.parse(process.env.TARGETS_JSON || '[]');
-            const jobs = await github.paginate(
-              github.rest.actions.listJobsForWorkflowRun,
-              { owner: context.repo.owner, repo: context.repo.repo, run_id: context.runId, per_page: 100 }
-            );
+            // GitHub's Actions jobs endpoint intermittently returns 502 for large
+            // matrix runs. Retry transient gateway/rate-limit failures before failing
+            // the release gate; do not rerun any test jobs to regenerate this report.
+            const requestJobsPage = async (page) => {
+              let lastError;
+              for (let attempt = 0; attempt < 6; attempt++) {
+                try {
+                  return await github.rest.actions.listJobsForWorkflowRun({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: context.runId,
+                    per_page: 100,
+                    page
+                  });
+                } catch (error) {
+                  lastError = error;
+                  const status = error.status || error.response?.status;
+                  const transient = status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+                  if (!transient || attempt === 5) throw error;
+                  const delayMs = Math.min(30000, 1000 * (2 ** attempt));
+                  core.warning(`Actions jobs API returned HTTP ${status}; retry ${attempt + 1}/5 in ${delayMs}ms.`);
+                  await new Promise(resolve => setTimeout(resolve, delayMs));
+                }
+              }
+              throw lastError;
+            };
+            const jobs = [];
+            for (let page = 1; ; page++) {
+              const response = await requestJobsPage(page);
+              jobs.push(...response.data.jobs);
+              if (response.data.jobs.length < 100) break;
+            }
+            core.info(`Loaded ${jobs.length} verification jobs for the consolidated verdict.`);
             const suites = new Map();
             for (const job of jobs) {
               const separator = job.name.indexOf(' — ');
