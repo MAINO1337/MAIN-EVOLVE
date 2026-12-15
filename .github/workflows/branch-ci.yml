@@ -17,6 +17,10 @@ permissions:
   checks: write
 jobs:
   jvm-gradle:
+    # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
+    concurrency:
+      group: maino-evolve-test-${{ github.sha }}-jvm-gradle
+      cancel-in-progress: false
     name: JVM tests + Gradle checks — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -115,7 +119,7 @@ jobs:
           gradle-version: "8.9"
       - name: Run JVM tests and Gradle checks
         if: steps.pass-check.outputs.reused != 'true'
-        run: gradle --build-cache --no-parallel --stacktrace --info testDebugUnitTest check
+        run: gradle --daemon --build-cache --parallel --stacktrace --info testDebugUnitTest check
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
@@ -151,6 +155,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   android-instrumentation:
+    # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
+    concurrency:
+      group: maino-evolve-test-${{ github.sha }}-android-instrumentation
+      cancel-in-progress: false
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
     name: Android instrumentation — ${{ github.ref_name }}
@@ -256,8 +264,8 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
-          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
+          emulator-boot-timeout: 600
           channel: stable
           script: 'gradle --build-cache --parallel --stacktrace --info connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
       - name: Record durable successful Android instrumentation check
@@ -295,6 +303,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   android-lint:
+    # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
+    concurrency:
+      group: maino-evolve-test-${{ github.sha }}-android-lint
+      cancel-in-progress: false
     name: Android lint — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
