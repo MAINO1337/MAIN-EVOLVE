@@ -44,13 +44,28 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
+      jvm-matrix: ${{ steps.list.outputs.jvm-matrix }}
+      instrumentation-matrix: ${{ steps.list.outputs.instrumentation-matrix }}
+      lint-matrix: ${{ steps.list.outputs.lint-matrix }}
+      plan: ${{ steps.list.outputs.plan }}
+      jvm-count: ${{ steps.list.outputs.jvm-count }}
+      instrumentation-count: ${{ steps.list.outputs.instrumentation-count }}
+      lint-count: ${{ steps.list.outputs.lint-count }}
       branch-count: ${{ steps.list.outputs.branch-count }}
     steps:
-      - name: Build immutable branch matrix
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Build only the uncovered test matrices
         id: list
         uses: actions/github-script@v7
+        env:
+          PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
         with:
           script: |
+            const crypto = require('crypto');
+            const { execFileSync } = require('child_process');
             const branches = await github.paginate(
               github.rest.repos.listBranches,
               { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
@@ -62,12 +77,104 @@ jobs:
               core.setFailed('No repository branches were discovered; verification cannot continue.');
               return;
             }
-            core.info(`Discovered ${targets.length} branches.`);
-            for (const target of targets) core.info(`${target.branch} @ ${target.sha}`);
+
+            // Match the hashFiles() input set used by the test jobs. A fingerprint is
+            // shared only when the actual test source/configuration files are identical.
+            function fingerprint(sha) {
+              const paths = execFileSync('git', ['ls-tree', '-r', '--name-only', sha], { encoding: 'utf8' })
+                .split('\n').filter(Boolean)
+                .filter(p => p.startsWith('app/') || p.startsWith('gradle/') ||
+                  (/^[^/]+\.gradle[^/]*$/.test(p)) ||
+                  (/^[^/]+\.properties$/.test(p)) ||
+                  (/^settings\.gradle[^/]*$/.test(p)))
+                .sort();
+              const aggregate = crypto.createHash('sha256');
+              for (const path of paths) {
+                const bytes = execFileSync('git', ['show', sha + ':' + path], { maxBuffer: 64 * 1024 * 1024 });
+                const fileHash = crypto.createHash('sha256').update(bytes).digest('hex');
+                aggregate.update(path);
+                aggregate.update(fileHash);
+              }
+              return aggregate.digest('hex');
+            }
+
+            const suites = [
+              { key: 'jvm', label: 'JVM + Gradle', v3: 'MAINO EVOLVE PASS v3 — JVM + Gradle', v2: 'MAINO EVOLVE PASS v2 — JVM + Gradle' },
+              { key: 'instrumentation', label: 'Android instrumentation', v3: 'MAINO EVOLVE PASS v3 — Android instrumentation', v2: 'MAINO EVOLVE PASS v2 — Android instrumentation' },
+              { key: 'lint', label: 'Android lint', v3: 'MAINO EVOLVE PASS v3 — Android lint', v2: 'MAINO EVOLVE PASS v2 — Android lint' }
+            ];
+            const matrices = { jvm: [], instrumentation: [], lint: [] };
+            const plan = [];
+            const ledgerCache = new Map();
+
+            for (const target of targets) {
+              const fp = fingerprint(target.sha);
+              const row = { ...target, fingerprint: fp, suites: {} };
+              for (const suite of suites) {
+                const v3Name = suite.v3 + ' — ' + fp;
+                const v2Name = suite.v2 + ' — ' + fp;
+                let ledger = ledgerCache.get(v3Name);
+                if (!ledger) {
+                  ledger = await github.paginate(github.rest.checks.listForRef, {
+                    owner: context.repo.owner, repo: context.repo.repo,
+                    ref: process.env.PASS_LEDGER_SHA, check_name: v3Name, per_page: 100
+                  });
+                  ledgerCache.set(v3Name, ledger);
+                }
+                let passed = ledger.some(check =>
+                  check.name === v3Name && check.conclusion === 'success' &&
+                  check.output?.title === 'Reusable test pass'
+                );
+
+                // Migrate a compatible v2 pass on this exact commit without running the suite.
+                if (!passed) {
+                  const legacy = await github.paginate(github.rest.checks.listForRef, {
+                    owner: context.repo.owner, repo: context.repo.repo,
+                    ref: target.sha, check_name: v2Name, per_page: 100
+                  });
+                  const oldPass = legacy.find(check =>
+                    check.name === v2Name && check.conclusion === 'success' &&
+                    check.output?.title === 'Exact test passed'
+                  );
+                  if (oldPass) {
+                    await github.rest.checks.create({
+                      owner: context.repo.owner, repo: context.repo.repo,
+                      name: v3Name, head_sha: process.env.PASS_LEDGER_SHA,
+                      status: 'completed', conclusion: 'success',
+                      completed_at: new Date().toISOString(),
+                      output: {
+                        title: 'Reusable test pass',
+                        summary: 'Migrated exact compatible v2 pass. Original successful Actions run and check remain preserved. Source commit: ' + target.sha
+                      }
+                    });
+                    passed = true;
+                    core.info('Migrated v2 pass; skipping ' + suite.label + ' for ' + target.branch);
+                  }
+                }
+
+                row.suites[suite.key] = passed ? 'reused' : 'pending';
+                if (!passed) matrices[suite.key].push(target);
+                else core.info('REUSED PASS — no runner job will be created: ' + suite.label + ' — ' + target.branch);
+              }
+              plan.push(row);
+            }
+
             core.setOutput('matrix', JSON.stringify(targets));
+            core.setOutput('jvm-matrix', JSON.stringify(matrices.jvm));
+            core.setOutput('instrumentation-matrix', JSON.stringify(matrices.instrumentation));
+            core.setOutput('lint-matrix', JSON.stringify(matrices.lint));
+            core.setOutput('plan', JSON.stringify(plan));
+            core.setOutput('jvm-count', String(matrices.jvm.length));
+            core.setOutput('instrumentation-count', String(matrices.instrumentation.length));
+            core.setOutput('lint-count', String(matrices.lint.length));
             core.setOutput('branch-count', String(targets.length));
+            core.info('Branches: ' + targets.length +
+              '; jobs to create — JVM: ' + matrices.jvm.length +
+              ', instrumentation: ' + matrices.instrumentation.length +
+              ', lint: ' + matrices.lint.length);
 
   unit-and-gradle-check:
+    if: needs.discover-branches.outputs.jvm-count != '0'
     # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
     concurrency:
       group: maino-evolve-test-${{ matrix.target.sha }}-jvm-gradle
@@ -80,7 +187,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
+        target: ${{ fromJSON(needs.discover-branches.outputs.jvm-matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -213,6 +320,7 @@ jobs:
           retention-days: 14
 
   android-instrumentation:
+    if: needs.discover-branches.outputs.instrumentation-count != '0'
     # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
     concurrency:
       group: maino-evolve-test-${{ matrix.target.sha }}-android-instrumentation
@@ -228,7 +336,7 @@ jobs:
       # Parallelize only the fingerprints that have no reusable successful ledger pass.
       max-parallel: 4
       matrix:
-        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
+        target: ${{ fromJSON(needs.discover-branches.outputs.instrumentation-matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -370,6 +478,7 @@ jobs:
           retention-days: 14
 
   android-lint:
+    if: needs.discover-branches.outputs.lint-count != '0'
     # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
     concurrency:
       group: maino-evolve-test-${{ matrix.target.sha }}-android-lint
@@ -382,7 +491,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
+        target: ${{ fromJSON(needs.discover-branches.outputs.lint-matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -526,6 +635,7 @@ jobs:
         uses: actions/github-script@v7
         env:
           TARGETS_JSON: ${{ needs.discover-branches.outputs.matrix }}
+          PLAN_JSON: ${{ needs.discover-branches.outputs.plan }}
           BRANCH_COUNT: ${{ needs.discover-branches.outputs.branch-count }}
           DISCOVERY: ${{ needs.discover-branches.result }}
         with:
@@ -535,6 +645,8 @@ jobs:
               github.rest.actions.listJobsForWorkflowRun,
               { owner: context.repo.owner, repo: context.repo.repo, run_id: context.runId, per_page: 100 }
             );
+            const plan = JSON.parse(process.env.PLAN_JSON || '[]');
+            const planByBranch = new Map(plan.map(item => [item.branch, item]));
             const suites = new Map();
             for (const job of jobs) {
               const separator = job.name.indexOf(' — ');
@@ -547,13 +659,20 @@ jobs:
             }
             const columns = ['Branch', 'Commit SHA', 'JVM + Gradle', 'Instrumentation', 'Lint', 'Branch verdict'];
             const rows = [columns];
-            let allPassed = process.env.DISCOVERY === 'success' && targets.length > 0;
+            let allPassed = process.env.DISCOVERY === 'success' && targets.length > 0 && plan.length === targets.length;
             for (const target of targets) {
+              const planned = planByBranch.get(target.branch);
               const state = suites.get(target.branch) || {};
-              const jvm = state['JVM tests + Gradle check'] || 'missing';
-              const instrumentation = state['Android instrumentation'] || 'missing';
-              const lint = state['Android lint'] || 'missing';
-              const passed = jvm === 'success' && instrumentation === 'success' && lint === 'success';
+              const result = (key, jobName) => {
+                if (planned?.suites?.[key] === 'reused') return 'reused-pass';
+                return state[jobName] || 'missing';
+              };
+              const jvm = result('jvm', 'JVM tests + Gradle check');
+              const instrumentation = result('instrumentation', 'Android instrumentation');
+              const lint = result('lint', 'Android lint');
+              const passed = ['success', 'reused-pass'].includes(jvm) &&
+                ['success', 'reused-pass'].includes(instrumentation) &&
+                ['success', 'reused-pass'].includes(lint);
               if (!passed) allPassed = false;
               rows.push([target.branch, target.sha, jvm, instrumentation, lint, passed ? 'PASS' : 'REPAIR REQUIRED']);
             }
@@ -575,7 +694,7 @@ jobs:
       - android-instrumentation
       - android-lint
       - verification-summary
-    if: ${{ always() && needs.discover-branches.result == 'success' && needs.unit-and-gradle-check.result == 'success' && needs.android-instrumentation.result == 'success' && needs.android-lint.result == 'success' && needs.verification-summary.result == 'success' }}
+    if: ${{ always() && needs.discover-branches.result == 'success' && (needs.unit-and-gradle-check.result == 'success' || needs.unit-and-gradle-check.result == 'skipped') && (needs.android-instrumentation.result == 'success' || needs.android-instrumentation.result == 'skipped') && (needs.android-lint.result == 'success' || needs.android-lint.result == 'skipped') && needs.verification-summary.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
