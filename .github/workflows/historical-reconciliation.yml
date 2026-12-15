@@ -86,9 +86,14 @@ jobs:
             for (let i = 0; i < runs.length; i += width) {
               const batch = runs.slice(i, i + width);
               const inspected = await Promise.all(batch.map(async run => {
-                const jobs = await github.paginate(listJobsWithRetry, {
-                  owner, repo, run_id: run.id, per_page: 100
-                });
+                const jobs = [];
+                for (let page = 1; ; page++) {
+                  const response = await listJobsWithRetry({
+                    owner, repo, run_id: run.id, per_page: 100, page
+                  });
+                  jobs.push(...response.data);
+                  if (response.data.length < 100) break;
+                }
                 const jobRows = jobs.map(job => {
                   const suite = suiteFor(job.name);
                   const state = bucket(job.conclusion, job.status);
