@@ -68,6 +68,10 @@ jobs:
             core.setOutput('branch-count', String(targets.length));
 
   unit-and-gradle-check:
+    # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
+    concurrency:
+      group: maino-evolve-test-${{ matrix.target.sha }}-jvm-gradle
+      cancel-in-progress: false
     name: JVM tests + Gradle check — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
@@ -209,6 +213,10 @@ jobs:
           retention-days: 14
 
   android-instrumentation:
+    # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
+    concurrency:
+      group: maino-evolve-test-${{ matrix.target.sha }}-android-instrumentation
+      cancel-in-progress: false
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
     name: Android instrumentation — ${{ matrix.target.branch }}
@@ -362,6 +370,10 @@ jobs:
           retention-days: 14
 
   android-lint:
+    # Same commit+suite lock across workflows: a waiting duplicate sees the durable pass ledger.
+    concurrency:
+      group: maino-evolve-test-${{ matrix.target.sha }}-android-lint
+      cancel-in-progress: false
     name: Android lint — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
