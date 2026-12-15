@@ -36,9 +36,9 @@ jobs:
 
             const records = [];
             const suiteCounts = {
-              jvm: { success: 0, failure: 0, cancelled: 0, skipped: 0, other: 0 },
-              instrumentation: { success: 0, failure: 0, cancelled: 0, skipped: 0, other: 0 },
-              lint: { success: 0, failure: 0, cancelled: 0, skipped: 0, other: 0 },
+              jvm: { success: 0, failure: 0, cancelled: 0, skipped: 0, in_progress: 0, queued: 0, other: 0 },
+              instrumentation: { success: 0, failure: 0, cancelled: 0, skipped: 0, in_progress: 0, queued: 0, other: 0 },
+              lint: { success: 0, failure: 0, cancelled: 0, skipped: 0, in_progress: 0, queued: 0, other: 0 },
               unclassified: 0
             };
             const runCounts = { success: 0, failure: 0, cancelled: 0, skipped: 0, in_progress: 0, queued: 0, other: 0 };
@@ -60,20 +60,40 @@ jobs:
               return 'other';
             }
 
-            // Bounded concurrency avoids hammering the Actions API while keeping the
-            // 500+ run inventory practical. Every run is inspected; no history is changed.
-            const width = 8;
+            // GitHub occasionally returns transient 5xx responses for old run job lists.
+            // Retry those responses with backoff; never silently omit a historical run.
+            async function listJobsWithRetry(params) {
+              let lastError;
+              for (let attempt = 0; attempt < 6; attempt++) {
+                try {
+                  return await github.rest.actions.listJobsForWorkflowRun(params);
+                } catch (error) {
+                  lastError = error;
+                  const status = error.status || error.response?.status;
+                  if (![429, 500, 502, 503, 504].includes(status) || attempt === 5) throw error;
+                  const delay = Math.min(30000, 1000 * (2 ** attempt));
+                  core.warning('Temporary GitHub API error for run ' + params.run_id +
+                    ' (HTTP ' + status + '); retry ' + (attempt + 1) + '/5 after ' + delay + 'ms');
+                  await new Promise(resolve => setTimeout(resolve, delay));
+                }
+              }
+              throw lastError;
+            }
+
+            // Lower concurrency reduces burst pressure against the Actions API.
+            // Every run must be inspected; a persistent API error fails the audit visibly.
+            const width = 3;
             for (let i = 0; i < runs.length; i += width) {
               const batch = runs.slice(i, i + width);
               const inspected = await Promise.all(batch.map(async run => {
-                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                const jobs = await github.paginate(listJobsWithRetry, {
                   owner, repo, run_id: run.id, per_page: 100
                 });
                 const jobRows = jobs.map(job => {
                   const suite = suiteFor(job.name);
                   const state = bucket(job.conclusion, job.status);
                   if (suite === 'unclassified') suiteCounts.unclassified++;
-                  else suiteCounts[suite][state === 'in_progress' || state === 'queued' ? 'other' : state]++;
+                  else suiteCounts[suite][state]++;
                   return {
                     job_id: job.id, name: job.name, suite,
                     status: job.status, conclusion: job.conclusion,
