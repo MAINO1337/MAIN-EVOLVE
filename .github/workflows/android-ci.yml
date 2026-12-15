@@ -13,8 +13,6 @@ env:
   MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
   push:
     branches:
