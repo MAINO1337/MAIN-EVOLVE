@@ -1,0 +1,134 @@
+name: MAINO EVOLVE — Historical Workflow Reconciliation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  ACTIONS_STEP_DEBUG: "true"
+  ACTIONS_RUNNER_DEBUG: "true"
+
+jobs:
+  inventory:
+    name: Inventory every historical Actions run
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Enumerate all workflow runs and inspect their jobs
+        id: audit
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              owner, repo, per_page: 100
+            });
+            core.info('Historical workflow runs discovered: ' + runs.length);
+
+            const records = [];
+            const suiteCounts = {
+              jvm: { success: 0, failure: 0, cancelled: 0, skipped: 0, other: 0 },
+              instrumentation: { success: 0, failure: 0, cancelled: 0, skipped: 0, other: 0 },
+              lint: { success: 0, failure: 0, cancelled: 0, skipped: 0, other: 0 },
+              unclassified: 0
+            };
+            const runCounts = { success: 0, failure: 0, cancelled: 0, skipped: 0, in_progress: 0, queued: 0, other: 0 };
+
+            function suiteFor(name) {
+              const n = name.toLowerCase();
+              if (n.includes('instrumentation') || n.includes('connecteddebugandroidtest')) return 'instrumentation';
+              if (n.includes('lint')) return 'lint';
+              if (n.includes('jvm') || n.includes('gradle') || n.includes('unit test')) return 'jvm';
+              return 'unclassified';
+            }
+            function bucket(conclusion, status) {
+              if (status === 'in_progress') return 'in_progress';
+              if (status === 'queued' || status === 'pending' || status === 'requested' || status === 'waiting') return 'queued';
+              if (conclusion === 'success') return 'success';
+              if (conclusion === 'failure' || conclusion === 'timed_out' || conclusion === 'action_required') return 'failure';
+              if (conclusion === 'cancelled') return 'cancelled';
+              if (conclusion === 'skipped' || conclusion === 'neutral') return 'skipped';
+              return 'other';
+            }
+
+            // Bounded concurrency avoids hammering the Actions API while keeping the
+            // 500+ run inventory practical. Every run is inspected; no history is changed.
+            const width = 8;
+            for (let i = 0; i < runs.length; i += width) {
+              const batch = runs.slice(i, i + width);
+              const inspected = await Promise.all(batch.map(async run => {
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  owner, repo, run_id: run.id, per_page: 100
+                });
+                const jobRows = jobs.map(job => {
+                  const suite = suiteFor(job.name);
+                  const state = bucket(job.conclusion, job.status);
+                  if (suite === 'unclassified') suiteCounts.unclassified++;
+                  else suiteCounts[suite][state === 'in_progress' || state === 'queued' ? 'other' : state]++;
+                  return {
+                    job_id: job.id, name: job.name, suite,
+                    status: job.status, conclusion: job.conclusion,
+                    started_at: job.started_at, completed_at: job.completed_at,
+                    html_url: job.html_url
+                  };
+                });
+                const runState = bucket(run.conclusion, run.status);
+                runCounts[runState] = (runCounts[runState] || 0) + 1;
+                return {
+                  run_id: run.id, run_number: run.run_number, workflow_id: run.workflow_id,
+                  workflow_name: run.name, path: run.path, event: run.event,
+                  branch: run.head_branch, head_sha: run.head_sha,
+                  status: run.status, conclusion: run.conclusion,
+                  created_at: run.created_at, updated_at: run.updated_at,
+                  html_url: run.html_url, jobs: jobRows
+                };
+              }));
+              records.push(...inspected);
+              core.info('Inspected ' + records.length + ' / ' + runs.length + ' workflow runs');
+            }
+
+            const inventory = {
+              generated_at: new Date().toISOString(),
+              repository: owner + '/' + repo,
+              total_runs_returned_by_github: runs.length,
+              run_counts: runCounts,
+              suite_job_counts: suiteCounts,
+              records
+            };
+            fs.writeFileSync('historical-workflow-inventory.json', JSON.stringify(inventory, null, 2));
+            const csv = [
+              ['run_id','run_number','workflow_name','branch','head_sha','run_status','run_conclusion','job_id','job_name','suite','job_status','job_conclusion','html_url'].join(','),
+              ...records.flatMap(r => r.jobs.map(j => [
+                r.run_id,r.run_number,r.workflow_name,r.branch,r.head_sha,r.status,r.conclusion,
+                j.job_id,j.name,j.suite,j.status,j.conclusion,j.html_url
+              ].map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')))
+            ].join('\n');
+            fs.writeFileSync('historical-workflow-inventory.csv', csv);
+
+            core.summary
+              .addHeading('MAINO EVOLVE — Historical workflow inventory')
+              .addTable([
+                [{data:'Metric',header:true},{data:'Count',header:true}],
+                ['Workflow runs inspected', String(records.length)],
+                ['Run-level results', JSON.stringify(runCounts)],
+                ['Suite job results', JSON.stringify(suiteCounts)]
+              ])
+              .addQuote('This is an inventory of original GitHub Actions records. It does not rewrite statuses, infer source-fingerprint equivalence, or declare historical failures passed.')
+              .addLink('Open Actions run', context.serverUrl + '/' + owner + '/' + repo + '/actions/runs/' + context.runId)
+              .write();
+            core.setOutput('runs', String(records.length));
+            core.setOutput('jobs', String(records.reduce((n, r) => n + r.jobs.length, 0)));
+      - name: Upload complete historical inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maino-evolve-historical-workflow-inventory
+          path: |
+            historical-workflow-inventory.json
+            historical-workflow-inventory.csv
+          if-no-files-found: error
+          retention-days: 90
