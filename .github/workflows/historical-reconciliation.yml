@@ -2,6 +2,11 @@ name: MAINO EVOLVE — Historical Workflow Reconciliation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "repair/**"
+    paths:
+      - ".github/workflows/historical-reconciliation.yml"
 
 permissions:
   actions: read
