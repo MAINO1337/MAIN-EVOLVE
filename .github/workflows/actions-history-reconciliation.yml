@@ -5,6 +5,9 @@ run-name: ACTIONS INVENTORY — ${{ github.ref_name }}
 on:
   workflow_dispatch:
   workflow_call:
+  workflow_run:
+    workflows: ["MAINO EVOLVE — ONE MAJOR TEST RUN"]
+    types: [completed]
   push:
     branches: [main]
     paths:
@@ -76,8 +79,28 @@ jobs:
               }
             }
 
-            // A later successful run on the same branch/workflow may supersede an older
-            // failure or cancellation, but only when GitHub proves the old commit is an ancestor.
+            // Reusable test passes are recorded on the fixed ledger commit with the exact
+            // source commit in the check summary. Major Verification tests every branch tip
+            // in one bounded matrix, so its ledger checks also cover older branch-specific
+            // Android Verification runs without launching one emulator per branch workflow.
+            const ledgerSha = '70400796677efcde1635868d0f0e99a5bae9e448';
+            const ledgerChecks = await github.paginate(github.rest.checks.listForRef, {
+              owner, repo, ref: ledgerSha, per_page: 100
+            });
+            const passCoverage = new Map();
+            for (const check of ledgerChecks) {
+              if (check.status !== 'completed' || check.conclusion !== 'success' || check.output?.title !== 'Reusable test pass') continue;
+              const summary = check.output?.summary || '';
+              const match = summary.match(/Source commit: ([0-9a-f]{40})/i);
+              if (!match) continue;
+              const suite = check.name.includes('Android instrumentation') ? 'instrumentation'
+                : check.name.includes('JVM + Gradle') ? 'jvm'
+                : check.name.includes('Android lint') ? 'lint' : null;
+              if (!suite) continue;
+              const sha = match[1];
+              if (!passCoverage.has(sha)) passCoverage.set(sha, new Set());
+              passCoverage.get(sha).add(suite);
+            }
             const ancestryCache = new Map();
             const isAncestor = async (base, head) => {
               const k = base + '...' + head;
@@ -87,13 +110,32 @@ jobs:
               ancestryCache.set(k, ok);
               return ok;
             };
+            const supersededReason = new Map();
             const oldUnresolved = runs.filter(r => r.status === 'completed' && ['failure','cancelled'].includes(r.conclusion) && !superseded.has(r.id));
             for (const r of oldUnresolved) {
               const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.event === r.event && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
               for (const w of laterPasses) {
                 try {
-                  if (await isAncestor(r.head_sha, w.head_sha)) { superseded.add(r.id); core.info('Covered cancelled/failed run #' + r.run_number + ' by descendant success #' + w.run_number + '.'); break; }
+                  if (await isAncestor(r.head_sha, w.head_sha)) {
+                    superseded.add(r.id);
+                    supersededReason.set(r.id, 'descendant workflow success #' + w.run_number);
+                    core.info('Covered cancelled/failed run #' + r.run_number + ' by descendant success #' + w.run_number + '.');
+                    break;
+                  }
                 } catch (error) { core.warning('Could not prove ancestry for run #' + r.run_number + ': ' + error.message); }
+              }
+              if (!superseded.has(r.id) && r.workflow_id === 447574312) {
+                for (const [sourceSha, suites] of passCoverage.entries()) {
+                  if (!['jvm','instrumentation','lint'].every(s => suites.has(s))) continue;
+                  try {
+                    if (await isAncestor(r.head_sha, sourceSha)) {
+                      superseded.add(r.id);
+                      supersededReason.set(r.id, 'all three durable suite passes on descendant commit ' + sourceSha);
+                      core.info('Covered historical Android verification run #' + r.run_number + ' with complete durable suite coverage on ' + sourceSha + '.');
+                      break;
+                    }
+                  } catch (error) { core.warning('Could not prove ledger coverage ancestry for run #' + r.run_number + ': ' + error.message); }
+                }
               }
             }
             const unresolvedCancelled = runs.filter(r => r.status === 'completed' && r.conclusion === 'cancelled' && !superseded.has(r.id)).length;
@@ -115,7 +157,7 @@ jobs:
               else if (state === 'cancelled') s.cancelled++;
               else if (state !== 'skipped') s.active++;
               if (superseded.has(r.id)) s.superseded++;
-              return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), superseded_by_equivalent_success:superseded.has(r.id), superseded_by_verified_success:superseded.has(r.id), repair_queue:!superseded.has(r.id) && r.status==='completed' && ['failure','cancelled'].includes(r.conclusion), url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
+              return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), superseded_by_equivalent_success:superseded.has(r.id), superseded_by_verified_success:superseded.has(r.id), superseded_reason:supersededReason.get(r.id) || (superseded.has(r.id) ? 'exact same-commit successful run' : null), repair_queue:!superseded.has(r.id) && r.status==='completed' && ['failure','cancelled'].includes(r.conclusion), url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
             });
             const report = { generated_at:new Date().toISOString(), repository:owner+'/'+repo, api_reported_total:total, retrieved_total:runs.length, inventory_complete:runs.length===total, counts, workflows:[...byWorkflow.entries()].map(([name,s])=>({name,...s})).sort((a,b)=>b.failure-a.failure), runs:rows };
             require('fs').writeFileSync('actions-history-reconciliation.json', JSON.stringify(report,null,2));
@@ -126,7 +168,7 @@ jobs:
               .addRaw('Retrieved **'+runs.length+'** of **'+total+'** API-reported runs. Inventory complete: **'+report.inventory_complete+'**.')
               .addTable([['Metric','Count'],...Object.entries(counts).map(([k,v])=>[k,String(v)])])
               .addHeading('Workflow breakdown',2).addTable(table)
-              .addRaw('A failed/cancelled run is superseded only by an exact same-commit success or a later successful run on the same branch and workflow when GitHub proves the old commit is an ancestor. Diverged commits and runs without a verified successor remain outstanding. No history is deleted.')
+              .addRaw('A failed/cancelled run is superseded only by an exact equivalent success, a verified descendant workflow success, or complete durable JVM + instrumentation + lint coverage on a descendant commit. Unproven or incomplete runs remain outstanding. No history is deleted.')
               .write();
             core.setOutput('complete',String(report.inventory_complete));
 
