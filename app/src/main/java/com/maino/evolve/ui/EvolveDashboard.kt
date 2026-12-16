@@ -140,6 +140,7 @@ fun EvolveDashboard(
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
         Text("Observation is user-controlled. Optional app-usage learning records package identifiers and foreground timing only; it does not read screen content, keystrokes, notifications or messages.", color = Color(0xFF82949F), fontSize = 10.sp)
+        SystemAccessReadinessPanel()
         if (!usageAccessGranted) {
             OutlinedButton(onClick = {
                 runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
