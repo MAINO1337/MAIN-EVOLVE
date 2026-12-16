@@ -209,4 +209,65 @@ class AutomateFloDecoderTest {
         }
     }.toByteArray()
 
+    @Test fun decodesBatteryChargingDecisionAndSimulatesBothBranches() {
+        val flow = AutomateFloDecoder.decode(sampleFlowWithBatteryChargingDecision(), "Battery charging")
+        val condition = flow.nodes.first { it.type == AutomationBlockType.CONDITION }
+        assertEquals("batteryCharging", condition.config["expression"])
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+
+        val charging = AutomationFlowSimulator().run(flow, "MANUAL", VirtualDeviceState(charging = true))
+        val notCharging = AutomationFlowSimulator().run(flow, "MANUAL", VirtualDeviceState(charging = false))
+        assertTrue(charging.completed)
+        assertTrue(notCharging.completed)
+        assertEquals(1, charging.finalState.simulatedLogEntries)
+        assertEquals(1, notCharging.finalState.simulatedLogEntries)
+    }
+
+    private fun sampleFlowWithBatteryChargingDecision(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 10)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 2144) // FlowBeginning
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2738) // BatteryCharging 1369
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 2186)
+            writeUnsigned(out, 6)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 24)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 212)
+            val positive = "charging".toByteArray(Charsets.UTF_8)
+            writeUnsigned(out, positive.size.toLong())
+            out.write(positive)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2186)
+            writeUnsigned(out, 8)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 36)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 212)
+            val negative = "not charging".toByteArray(Charsets.UTF_8)
+            writeUnsigned(out, negative.size.toLong())
+            out.write(negative)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0) // continuity
+            writeUnsigned(out, 0) // varUntilFullyCharged
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0)
+            out.writeByte(0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 3)
+            writeUnsigned(out, 5)
+            writeUnsigned(out, 9)
+        }
+    }.toByteArray()
+
 }

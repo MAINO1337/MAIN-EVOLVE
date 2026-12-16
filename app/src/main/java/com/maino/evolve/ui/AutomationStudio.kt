@@ -230,6 +230,22 @@ fun AutomationStudio(
                                     singleLine = true
                                 )
                             }
+                            "appInstalled" -> OutlinedTextField(
+                                value = node.config["packageName"] ?: "",
+                                onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("packageName" to value)) else it } },
+                                label = { Text("packageName") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            "screenBrightness" -> listOf("minLevel", "maxLevel").forEach { key ->
+                                OutlinedTextField(
+                                    value = node.config[key] ?: "",
+                                    onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it } },
+                                    label = { Text(key) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
                         }
                     }
                     if (node.type == AutomationBlockType.SET_VARIABLE) {

@@ -110,6 +110,19 @@ class AutomationFlowSimulator(
                             val maximum = node.config["maxLevel"]?.toDoubleOrNull() ?: 100.0
                             state.batteryPercent.toDouble() in minimum..maximum
                         }
+                        "batteryCharging" -> state.charging
+                        "deviceDocked" -> state.variables["deviceDocked"] == "true"
+                        "appInstalled" -> {
+                            val expected = node.config["packageName"].orEmpty()
+                            val installed = state.variables["installedPackages"].orEmpty().split(",").map { it.trim() }
+                            if (expected.isBlank()) state.variables["appInstalled"] == "true" else expected in installed
+                        }
+                        "screenBrightness" -> {
+                            val actual = state.variables["screenBrightness"]?.toDoubleOrNull() ?: -1.0
+                            val minimum = node.config["minLevel"]?.toDoubleOrNull() ?: 0.0
+                            val maximum = node.config["maxLevel"]?.toDoubleOrNull() ?: 100.0
+                            actual in minimum..maximum
+                        }
                         else -> state.variables[expression] == "true" || expression.equals("true", true)
                     }
                     trace += "BRANCH " + expression + " => " + passed

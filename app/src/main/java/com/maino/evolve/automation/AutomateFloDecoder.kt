@@ -11,8 +11,8 @@ import java.nio.ByteOrder
  * callers can preserve the original attachment instead of guessing fields.
  *
  * Verified block coverage includes FlowBeginning, AppKill, Delay, AppForeground,
- * Wi-Fi, Bluetooth, airplane-mode and battery decisions/actions, plus
- * VariableAssign, ToastShow and LogAppend and their expression wrappers.
+ * App, Wi-Fi, Bluetooth, airplane-mode, battery and device-state decisions/actions,
+ * plus VariableAssign, ToastShow and LogAppend and their expression wrappers.
  * This is not yet a claim of full .flo compatibility.
  */
 object AutomateFloDecoder {
@@ -68,6 +68,26 @@ object AutomateFloDecoder {
                     id = ids.getValue(block), type = AutomationBlockType.CONDITION,
                     title = "Wi-Fi enabled?",
                     config = mapOf("expression" to "wifiEnabled", "sourceBlockTypeId" to WIFI_ENABLED.toString())
+                )
+                APP_INSTALLED -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "App installed" + (block.packageName?.let { ": " + it } ?: ""),
+                    config = mapOf("expression" to "appInstalled", "packageName" to block.packageName.orEmpty(), "sourceBlockTypeId" to APP_INSTALLED.toString())
+                )
+                BATTERY_CHARGING -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Battery charging?",
+                    config = mapOf("expression" to "batteryCharging", "sourceBlockTypeId" to BATTERY_CHARGING.toString())
+                )
+                DEVICE_DOCKED -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Device docked?",
+                    config = mapOf("expression" to "deviceDocked", "modes" to (block.modes ?: 0.0).toString(), "sourceBlockTypeId" to DEVICE_DOCKED.toString())
+                )
+                SCREEN_BRIGHTNESS -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Screen brightness",
+                    config = mapOf("expression" to "screenBrightness", "minLevel" to (block.minLevel ?: 0.0).toString(), "maxLevel" to (block.maxLevel ?: 100.0).toString(), "sourceBlockTypeId" to SCREEN_BRIGHTNESS.toString())
                 )
                 BATTERY_LEVEL -> AutomationNode(
                     id = ids.getValue(block), type = AutomationBlockType.CONDITION,
@@ -191,6 +211,7 @@ object AutomateFloDecoder {
         var enabled: Boolean? = null
         var minLevel: Double? = null
         var maxLevel: Double? = null
+        var modes: Double? = null
         var message: String? = null
         var seconds: Double? = null
         var stringValue: String? = null
@@ -250,6 +271,29 @@ object AutomateFloDecoder {
                     readObject(depth + 1) // optional class-name variable
                 }
                 WIFI_ENABLED, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED -> readDecisionHeader(obj, depth)
+                APP_INSTALLED -> {
+                    readDecisionHeader(obj, depth)
+                    obj.packageName = readObject(depth + 1)?.stringValue
+                    repeat(8) { readObject(depth + 1) } // optional app metadata variables
+                }
+                BATTERY_CHARGING -> {
+                    readDecisionHeader(obj, depth)
+                    readObject(depth + 1) // optional time-until-fully-charged variable
+                }
+                DEVICE_DOCKED -> {
+                    readDecisionHeader(obj, depth)
+                    obj.modes = readObject(depth + 1)?.doubleValue
+                }
+                SCREEN_BRIGHTNESS -> {
+                    readDecisionHeader(obj, depth)
+                    obj.minLevel = readObject(depth + 1)?.doubleValue
+                    obj.maxLevel = readObject(depth + 1)?.doubleValue
+                    readObject(depth + 1) // optional brightness variable
+                    readObject(depth + 1) // scale
+                    readObject(depth + 1) // automatic mode
+                    readObject(depth + 1) // automatic-mode variable
+                    readObject(depth + 1) // adjustment variable
+                }
                 BATTERY_LEVEL -> {
                     readDecisionHeader(obj, depth)
                     obj.minLevel = readObject(depth + 1)?.doubleValue
@@ -413,6 +457,10 @@ object AutomateFloDecoder {
     private const val WIFI_ENABLED = 1147
     private const val WIFI_SET_STATE = 1149
     private const val BATTERY_LEVEL = 1021
+    private const val APP_INSTALLED = 1007
+    private const val BATTERY_CHARGING = 1369
+    private const val DEVICE_DOCKED = 1047
+    private const val SCREEN_BRIGHTNESS = 1113
     private const val BLUETOOTH_ENABLED = 1155
     private const val AIRPLANE_MODE_ENABLED = 1003
     private const val BLUETOOTH_SET_STATE = 1156
@@ -421,7 +469,7 @@ object AutomateFloDecoder {
     private const val VARIABLE_ASSIGN = 1012
     private const val TOAST_SHOW = 1120
     private const val LOG_APPEND = 1093
-    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED)
+    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, APP_INSTALLED, BATTERY_CHARGING, DEVICE_DOCKED, SCREEN_BRIGHTNESS, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED)
     private const val STRING_EXPR = 106
     private const val VARIABLE_EXPR = 102
     private const val DOUBLE_EXPR = 104
