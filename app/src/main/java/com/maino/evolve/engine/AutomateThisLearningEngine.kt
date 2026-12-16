@@ -38,15 +38,28 @@ class AutomateThisLearningEngine(
     ): AutomateThisLearningReport {
         val validEvents = events.filter { it.timestamp > 0L && it.type.isNotBlank() }
         val capture = TaskCaptureWindowSelector.latest(validEvents)
-        val analysisEvents = (capture?.events ?: validEvents)
+        // Keep autonomous habit learning active across the full local history.
+        // The explicit capture is analyzed separately at a one-observation
+        // threshold so a single performed task can be reviewed without being
+        // misrepresented as a recurring habit.
+        val analysisEvents = validEvents.filterNot { TaskCaptureWindowSelector.isControlEvent(it.type) }
+        val captureEvents = capture?.events.orEmpty()
             .filterNot { TaskCaptureWindowSelector.isControlEvent(it.type) }
-        val sequences = if (capture != null) {
-            sequenceDetector.detectSingleOccurrence(analysisEvents, maximumGapMillis = maximumSequenceGapMillis)
-        } else sequenceDetector.detect(
+        val backgroundSequences = sequenceDetector.detect(
             analysisEvents,
             minimumOccurrences = minimumSequenceOccurrences,
             maximumGapMillis = maximumSequenceGapMillis
         )
+        val captureSequences = if (capture != null) {
+            sequenceDetector.detectSingleOccurrence(captureEvents, maximumGapMillis = maximumSequenceGapMillis)
+        } else emptyList()
+        val sequences = (backgroundSequences + captureSequences)
+            .groupBy { it.firstEventType to it.secondEventType }
+            .values
+            .map { candidates ->
+                candidates.maxWith(compareBy<PatternSequence> { it.occurrences }.thenBy { it.confidence })
+            }
+            .sortedWith(compareByDescending<PatternSequence> { it.occurrences }.thenBy { it.key })
         val sessions = taskSessionAnalyzer.analyse(analysisEvents)
         val activityHypotheses = activityInferenceEngine.infer(sessions)
         val recurringTaskPatterns = recurringTaskPatternAnalyzer.analyse(sessions)
@@ -63,7 +76,7 @@ class AutomateThisLearningEngine(
             recurringTaskPatterns = recurringTaskPatterns,
             draftOpportunities = opportunityEngine.suggest(sequences),
             captureActive = capture?.active ?: false,
-            captureEventCount = analysisEvents.size,
+            captureEventCount = captureEvents.size,
             captureStartTimestamp = capture?.startedAt,
             captureCompleted = capture?.endedAt != null
         )

@@ -60,7 +60,7 @@ class AutomateThisLearningEngineTest {
             event("after", "POWER_CONNECTED", 600L)
         )
         val report = AutomateThisLearningEngine().analyse(events)
-        assertEquals(2, report.analysedEventCount)
+        assertEquals(4, report.analysedEventCount)
         assertEquals(2, report.captureEventCount)
         assertEquals(200L, report.captureStartTimestamp)
         assertFalse(report.captureActive)
@@ -71,4 +71,22 @@ class AutomateThisLearningEngineTest {
 
     private fun event(id: String, type: String, timestamp: Long) =
         DeviceEvent(id, type, "test", timestamp, "fixture")
+    @Test fun explicitCaptureDoesNotDisableBackgroundHabitLearning() {
+        val events = listOf(
+            event("screen1", "SCREEN_ON", 100L),
+            event("screen2", "SCREEN_OFF", 200L),
+            event("screen3", "SCREEN_ON", 300L),
+            event("screen4", "SCREEN_OFF", 400L),
+            event("start", "TASK_CAPTURE_STARTED", 500L),
+            event("app-open", "APP_FOREGROUND", 600L),
+            event("app-close", "APP_BACKGROUND", 700L),
+            event("stop", "TASK_CAPTURE_STOPPED", 800L)
+        )
+        val report = AutomateThisLearningEngine().analyse(events)
+        assertTrue(report.sequences.any { it.firstEventType == "SCREEN_ON" && it.secondEventType == "SCREEN_OFF" && it.occurrences == 2 })
+        assertTrue(report.sequences.any { it.firstEventType == "APP_FOREGROUND" && it.secondEventType == "APP_BACKGROUND" && it.occurrences == 1 })
+        assertTrue(report.draftOpportunities.any { it.trigger == "APP_FOREGROUND" })
+        assertEquals(2, report.captureEventCount)
+    }
+
 }
