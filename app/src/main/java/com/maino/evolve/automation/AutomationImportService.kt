@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 sealed class AutomationImportResult {
     data class NativeFlow(val flow: AutomationFlow) : AutomationImportResult()
-    data class AutomateFloDecoded(val header: AutomateFloHeader, val flow: AutomationFlow)
+    data class AutomateFloDecoded(val header: AutomateFloHeader, val flow: AutomationFlow) : AutomationImportResult()
     data class AutomateFloRecognized(
         val header: AutomateFloHeader,
         val originalBase64: String,
