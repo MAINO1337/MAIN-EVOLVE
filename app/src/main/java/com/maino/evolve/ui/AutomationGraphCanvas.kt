@@ -1,6 +1,7 @@
 package com.maino.evolve.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +44,9 @@ import kotlin.math.roundToInt
 fun AutomationGraphCanvas(
     nodes: List<AutomationNode>,
     connections: List<AutomationConnection>,
+    pendingConnection: Pair<String, String>?,
+    onOutputPortSelected: (String, String) -> Unit,
+    onNodeTargetSelected: (String) -> Unit,
     onNodePositionChanged: (String, Float, Float) -> Unit
 ) {
     val density = LocalDensity.current
@@ -117,6 +121,7 @@ fun AutomationGraphCanvas(
                     }
                     .width(NODE_WIDTH_DP.dp)
                     .heightIn(min = NODE_HEIGHT_DP.dp)
+                    .clickable(enabled = pendingConnection != null) { onNodeTargetSelected(node.id) }
                     .pointerInput(node.id, widthDp, heightDp) {
                         detectDragGestures(
                             onDrag = { change, dragAmount ->
@@ -141,6 +146,28 @@ fun AutomationGraphCanvas(
                     Text(node.type.family + " · " + node.type.name, color = Color(0xFF8DE6C5), fontSize = 9.sp)
                     Text(node.title, color = Color(0xFFE0E8ED), fontSize = 11.sp, maxLines = 2)
                     Text(node.id.take(8), color = Color(0xFF91A3AE), fontSize = 8.sp)
+                    val outputPorts = when (node.type) {
+                        com.maino.evolve.automation.AutomationBlockType.END -> emptyList()
+                        com.maino.evolve.automation.AutomationBlockType.CONDITION,
+                        com.maino.evolve.automation.AutomationBlockType.BRANCH,
+                        com.maino.evolve.automation.AutomationBlockType.CHECK_NETWORK,
+                        com.maino.evolve.automation.AutomationBlockType.CHECK_BATTERY,
+                        com.maino.evolve.automation.AutomationBlockType.CHECK_CHARGING,
+                        com.maino.evolve.automation.AutomationBlockType.CHECK_WIFI_SSID,
+                        com.maino.evolve.automation.AutomationBlockType.CHECK_TIME_RANGE -> listOf("YES", "NO")
+                        com.maino.evolve.automation.AutomationBlockType.LOOP -> listOf("NEXT", "ERROR")
+                        else -> listOf("NEXT")
+                    }
+                    androidx.compose.foundation.layout.Row {
+                        outputPorts.forEach { port ->
+                            Text(
+                                if (pendingConnection == (node.id to port)) "● " + port else port,
+                                modifier = Modifier.clickable { onOutputPortSelected(node.id, port) }.padding(horizontal = 5.dp, vertical = 2.dp),
+                                color = if (pendingConnection == (node.id to port)) Color(0xFF8DE6C5) else Color(0xFF91A3AE),
+                                fontSize = 8.sp
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -148,4 +175,4 @@ fun AutomationGraphCanvas(
 }
 
 private const val NODE_WIDTH_DP = 210f
-private const val NODE_HEIGHT_DP = 76f
+private const val NODE_HEIGHT_DP = 100f

@@ -60,6 +60,7 @@ fun AutomationStudio(
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingCanvasConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
     var simulationTrigger by remember { mutableStateOf("MANUAL") }
     var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
@@ -120,10 +121,27 @@ fun AutomationStudio(
             singleLine = true
         )
         Text("VISUAL FLOW GRAPH", style = MaterialTheme.typography.titleMedium)
-        Text("Drag blocks to arrange the graph. Connector branches are configured in each block below.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        Text(
+            if (pendingCanvasConnection == null) "Drag blocks to arrange. Tap an output port, then tap a target block to connect it."
+            else "CONNECTING " + pendingCanvasConnection!!.second + " · tap the destination block.",
+            color = if (pendingCanvasConnection == null) Color(0xFF91A3AE) else Color(0xFF8DE6C5),
+            fontSize = 10.sp
+        )
         AutomationGraphCanvas(
             nodes = nodes,
             connections = edges,
+            pendingConnection = pendingCanvasConnection,
+            onOutputPortSelected = { nodeId, port -> pendingCanvasConnection = nodeId to port },
+            onNodeTargetSelected = { targetId ->
+                val pending = pendingCanvasConnection
+                if (pending != null && pending.first != targetId) {
+                    edges = edges.filterNot { it.fromNodeId == pending.first && it.fromPort == pending.second } +
+                        AutomationConnection(pending.first, pending.second, targetId)
+                    pendingCanvasConnection = null
+                    simulationResult = null
+                    status = "CONNECTED " + pending.second + " TO " + targetId.take(8)
+                }
+            },
             onNodePositionChanged = { nodeId, x, y ->
                 nodes = nodes.map { node ->
                     if (node.id == nodeId) node.copy(config = node.config + mapOf("canvasX" to x.toString(), "canvasY" to y.toString())) else node
