@@ -73,6 +73,7 @@ class TaskSessionAnalyzer {
                         val band = when { it < 20 -> "low"; it < 80 -> "medium"; else -> "high" }
                         facts += "battery=$band"
                     }
+                    "package" -> if (value.matches(Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+"))) facts += "app=$value"
                 }
             }
         }
@@ -85,7 +86,7 @@ class TaskSessionAnalyzer {
         private val RELEVANT_EVENT_TYPES = setOf(
             "NETWORK_AVAILABLE", "NETWORK_LOST", "NETWORK_CAPABILITIES",
             "BATTERY_STATE", "POWER_CONNECTED", "POWER_DISCONNECTED",
-            "SCREEN_ON", "SCREEN_OFF"
+            "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND", "APP_BACKGROUND"
         )
     }
 }

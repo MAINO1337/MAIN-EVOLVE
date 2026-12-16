@@ -5,6 +5,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -34,6 +42,7 @@ import java.util.Date
 import java.util.Locale
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
+import com.maino.evolve.observer.UsageStatsObserver
 
 @Composable
 fun EvolveDashboard(
@@ -63,6 +72,16 @@ fun EvolveDashboard(
     onRunTerminalCommand: (String) -> Unit,
     onRequestShizukuPermission: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var usageAccessGranted by remember { mutableStateOf(UsageStatsObserver.hasUsageAccess(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) usageAccessGranted = UsageStatsObserver.hasUsageAccess(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var showAutomationStudio by remember { mutableStateOf(false) }
     if (showAutomationStudio) {
         AutomationStudio(
@@ -118,7 +137,16 @@ fun EvolveDashboard(
             }
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
-        Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
+        Text("Observation is user-controlled. Optional app-usage learning records package identifiers and foreground timing only; it does not read screen content, keystrokes, notifications or messages.", color = Color(0xFF82949F), fontSize = 10.sp)
+        if (!usageAccessGranted) {
+            OutlinedButton(onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                    .onFailure { Toast.makeText(context, "Unable to open Usage Access settings: " + it.message, Toast.LENGTH_LONG).show() }
+            }, modifier = Modifier.fillMaxWidth()) { Text("ENABLE OPTIONAL APP-USAGE LEARNING") }
+            Text("Android requires separate Usage Access approval. Network, battery, power and display observation still work without it.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+        } else {
+            Text("Usage Access granted: package-level foreground transitions are available to the local learner.", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
