@@ -1,0 +1,120 @@
+name: MAINO EVOLVE — Actions History Reconciliation
+
+run-name: ACTIONS INVENTORY — ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: maino-evolve-actions-history-reconciliation
+  cancel-in-progress: false
+
+env:
+  ACTIONS_STEP_DEBUG: "true"
+  ACTIONS_RUNNER_DEBUG: "true"
+
+jobs:
+  reconcile-history:
+    name: Inventory every Actions run and identify exact duplicates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Inventory all pages and reconcile exact pass duplicates
+        id: inventory
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const runs = [];
+            let total = null;
+            for (let page = 1; page <= 100; page++) {
+              let response;
+              for (let attempt = 0; attempt < 6; attempt++) {
+                try {
+                  response = await github.rest.actions.listWorkflowRunsForRepo({ owner, repo, per_page: 100, page });
+                  break;
+                } catch (error) {
+                  const status = error.status || error.response?.status;
+                  if (![429,500,502,503,504].includes(status) || attempt === 5) throw error;
+                  const delay = Math.min(30000, 1000 * (2 ** attempt));
+                  core.warning(`Actions API HTTP ${status}; retry ${attempt + 1}/5 after ${delay}ms.`);
+                  await new Promise(resolve => setTimeout(resolve, delay));
+                }
+              }
+              const pageRuns = response.data.workflow_runs || [];
+              if (total === null) total = response.data.total_count;
+              runs.push(...pageRuns);
+              core.info(`Page ${page}: ${pageRuns.length} runs; accumulated ${runs.length}/${total}.`);
+              if (pageRuns.length < 100 || runs.length >= total) break;
+            }
+
+            // Exact duplicate means same workflow definition ID, exact commit, event and path.
+            // A green equivalent supersedes old failures/cancellations, but never another commit.
+            const key = r => [r.workflow_id, r.head_sha, r.event, r.path].join('|');
+            const groups = new Map();
+            for (const r of runs) {
+              const k = key(r);
+              if (!groups.has(k)) groups.set(k, []);
+              groups.get(k).push(r);
+            }
+            const superseded = new Set();
+            for (const group of groups.values()) {
+              if (group.some(r => r.status === 'completed' && r.conclusion === 'success')) {
+                for (const r of group) if (r.status === 'completed' && r.conclusion !== 'success') superseded.add(r.id);
+              }
+            }
+
+            const counts = { total: runs.length, success: 0, failure: 0, cancelled: 0, skipped: 0, active: 0, superseded: superseded.size, unique_exact_coverage_keys: groups.size };
+            const byWorkflow = new Map();
+            const rows = runs.map(r => {
+              const state = r.status === 'completed' ? (r.conclusion || 'unknown') : r.status;
+              if (state === 'success') counts.success++;
+              else if (state === 'failure') counts.failure++;
+              else if (state === 'cancelled') counts.cancelled++;
+              else if (state === 'skipped') counts.skipped++;
+              else counts.active++;
+              const name = r.name || String(r.workflow_id);
+              if (!byWorkflow.has(name)) byWorkflow.set(name, { workflow_id:r.workflow_id, total:0, success:0, failure:0, cancelled:0, active:0, superseded:0 });
+              const s = byWorkflow.get(name); s.total++;
+              if (state === 'success') s.success++;
+              else if (state === 'failure') s.failure++;
+              else if (state === 'cancelled') s.cancelled++;
+              else if (state !== 'skipped') s.active++;
+              if (superseded.has(r.id)) s.superseded++;
+              return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), superseded_by_equivalent_success:superseded.has(r.id), url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
+            });
+            const report = { generated_at:new Date().toISOString(), repository:owner+'/'+repo, api_reported_total:total, retrieved_total:runs.length, inventory_complete:runs.length===total, counts, workflows:[...byWorkflow.entries()].map(([name,s])=>({name,...s})).sort((a,b)=>b.failure-a.failure), runs:rows };
+            require('fs').writeFileSync('actions-history-reconciliation.json', JSON.stringify(report,null,2));
+            const csv = [['run_id','run_number','attempt','workflow_id','workflow_name','path','event','branch','commit_sha','status','conclusion','superseded','url'].join(','), ...rows.map(r => [r.id,r.run_number,r.attempt,r.workflow_id,r.name,r.path,r.event,r.branch,r.sha,r.status,r.conclusion,r.superseded_by_equivalent_success,r.url].map(v => '"'+String(v ?? '').replaceAll('"','""')+'"').join(','))].join('\n');
+            require('fs').writeFileSync('actions-history-reconciliation.csv',csv);
+            const table = [['Workflow','Runs','Pass','Fail','Cancelled','Active','Superseded'], ...report.workflows.map(w=>[w.name,String(w.total),String(w.success),String(w.failure),String(w.cancelled),String(w.active),String(w.superseded)])];
+            await core.summary.addHeading('MAINO EVOLVE — Actions history reconciliation')
+              .addRaw('Retrieved **'+runs.length+'** of **'+total+'** API-reported runs. Inventory complete: **'+report.inventory_complete+'**.')
+              .addTable([['Metric','Count'],...Object.entries(counts).map(([k,v])=>[k,String(v)])])
+              .addHeading('Workflow breakdown',2).addTable(table)
+              .addRaw('Only the same workflow ID + exact source SHA + event + workflow path can be deduplicated. A successful equivalent run supersedes failed/cancelled duplicates. No history is deleted; different commits are never assumed equivalent.')
+              .write();
+            core.setOutput('complete',String(report.inventory_complete));
+
+      - name: Upload machine-readable run ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maino-evolve-actions-history-${{ github.run_id }}
+          path: |
+            actions-history-reconciliation.json
+            actions-history-reconciliation.csv
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Reject incomplete inventory
+        if: steps.inventory.outputs.complete != 'true'
+        run: |
+          echo "::error::Incomplete Actions inventory. Do not declare repository completion."
+          exit 1
