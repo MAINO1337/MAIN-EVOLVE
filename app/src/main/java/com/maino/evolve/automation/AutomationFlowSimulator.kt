@@ -92,7 +92,19 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> {
                     val expression = node.config["expression"].orEmpty()
-                    val passed = state.variables[expression] == "true" || expression.equals("true", true)
+                    val passed = when (expression) {
+                        "appForeground" -> {
+                            val expected = node.config["packageName"].orEmpty()
+                            val actual = state.variables["foregroundPackage"].orEmpty()
+                            actual.isNotBlank() && (expected.isBlank() || actual == expected)
+                        }
+                        "wifiEnabled" -> state.variables["wifiEnabled"] == "true"
+                        "wifiConnected" -> {
+                            val expected = node.config["ssid"].orEmpty()
+                            state.wifiSsid.isNotBlank() && (expected.isBlank() || state.wifiSsid == expected)
+                        }
+                        else -> state.variables[expression] == "true" || expression.equals("true", true)
+                    }
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
                 }
@@ -120,6 +132,8 @@ class AutomationFlowSimulator(
                 AutomationBlockType.SHOW_NOTIFICATION,
                 AutomationBlockType.OPEN_APP,
                 AutomationBlockType.APP_KILL,
+                AutomationBlockType.SET_WIFI_STATE,
+                AutomationBlockType.SHOW_TOAST,
                 AutomationBlockType.HTTP_REQUEST,
                 AutomationBlockType.SHELL_COMMAND -> {
                     val reason = "External side effect is not enabled in the virtual simulator: " + node.type.name

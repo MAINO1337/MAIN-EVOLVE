@@ -11,13 +11,16 @@ class AutomateFloDecoderTest {
         val bytes = sampleFlowBeginningToAppKill()
         val flow = AutomateFloDecoder.decode(bytes, "Sample flow")
         assertEquals("Sample flow", flow.name)
-        assertEquals(2, flow.nodes.size)
+        assertEquals(3, flow.nodes.size)
         assertEquals(AutomationBlockType.TRIGGER, flow.nodes[0].type)
         assertEquals(AutomationBlockType.APP_KILL, flow.nodes[1].type)
+        assertEquals(AutomationBlockType.END, flow.nodes[2].type)
         assertEquals("com.example.targetapp", flow.nodes[1].config["packageName"])
-        assertEquals(1, flow.connections.size)
+        assertEquals(2, flow.connections.size)
         assertEquals(flow.nodes[0].id, flow.connections.single().fromNodeId)
-        assertEquals(flow.nodes[1].id, flow.connections.single().toNodeId)
+        assertEquals(flow.nodes[1].id, flow.connections.first().toNodeId)
+        assertEquals(flow.nodes[1].id, flow.connections.first().toNodeId)
+        assertEquals(flow.nodes[2].id, flow.connections.last().toNodeId)
         assertTrue(AutomationFlowValidator().validate(flow).valid)
     }
 
@@ -74,4 +77,70 @@ class AutomateFloDecoderTest {
         }
         out.writeByte(remaining.toInt())
     }
+    @Test fun decodesWifiDecisionAndPreservesBothBranches() {
+        val flow = AutomateFloDecoder.decode(sampleFlowWithWifiDecision(), "Wi-Fi decision")
+        val condition = flow.nodes.first { it.type == AutomationBlockType.CONDITION }
+        assertEquals("wifiEnabled", condition.config["expression"])
+        assertTrue(flow.connections.any { it.fromNodeId == condition.id && it.fromPort == "YES" })
+        assertTrue(flow.connections.any { it.fromNodeId == condition.id && it.fromPort == "NO" })
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+
+        val enabled = AutomationFlowSimulator().run(
+            flow, "MANUAL", VirtualDeviceState(variables = mapOf("wifiEnabled" to "true"))
+        )
+        val disabled = AutomationFlowSimulator().run(
+            flow, "MANUAL", VirtualDeviceState(variables = mapOf("wifiEnabled" to "false"))
+        )
+        assertTrue(enabled.completed)
+        assertTrue(disabled.completed)
+        assertEquals(1, enabled.finalState.simulatedLogEntries)
+        assertEquals(1, disabled.finalState.simulatedLogEntries)
+    }
+
+    private fun sampleFlowWithWifiDecision(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 10) // zigzag(next statement ID 5)
+            writeUnsigned(out, 4) // top-level object count
+            writeUnsigned(out, 2144) // FlowBeginning 1072
+            writeUnsigned(out, 2) // statement ID 1
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2294) // WifiEnabled 1147
+            writeUnsigned(out, 4) // statement ID 2
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 2186) // LogAppend 1093, positive
+            writeUnsigned(out, 6) // statement ID 3
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 24)
+            writeUnsigned(out, 0) // next
+            writeUnsigned(out, 212) // StringExpr
+            val positiveMessage = "wifi enabled".toByteArray(Charsets.UTF_8)
+            writeUnsigned(out, positiveMessage.size.toLong())
+            out.write(positiveMessage)
+            writeUnsigned(out, 0) // whenLogging
+            writeUnsigned(out, 2186) // LogAppend 1093, negative
+            writeUnsigned(out, 8) // statement ID 4
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 36)
+            writeUnsigned(out, 0) // next
+            writeUnsigned(out, 212) // StringExpr
+            val negativeMessage = "wifi disabled".toByteArray(Charsets.UTF_8)
+            writeUnsigned(out, negativeMessage.size.toLong())
+            out.write(negativeMessage)
+            writeUnsigned(out, 0) // whenLogging
+            writeUnsigned(out, 0) // WifiEnabled continuity
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0) // hidden
+            out.writeByte(0) // parallel
+            writeUnsigned(out, 0) // varPayload
+            writeUnsigned(out, 0) // varFiberUri
+            writeUnsigned(out, 3) // back-reference to WifiEnabled
+            writeUnsigned(out, 5) // back-reference to positive LogAppend
+            writeUnsigned(out, 9) // back-reference to negative LogAppend
+        }
+    }.toByteArray()
+
 }

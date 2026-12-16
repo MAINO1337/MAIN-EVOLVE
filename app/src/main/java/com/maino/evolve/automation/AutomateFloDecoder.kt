@@ -10,8 +10,9 @@ import java.nio.ByteOrder
  * LlamaLab Automate .flo wire format. Unknown block types are rejected so
  * callers can preserve the original attachment instead of guessing fields.
  *
- * Initial block coverage: FlowBeginning (1072), AppKill (1221), Delay (1046),
- * plus StringExpr (106), VariableExpr (102), DoubleExpr (104) and Boolean (1).
+ * Verified block coverage includes FlowBeginning, AppKill, Delay, AppForeground,
+ * Wi-Fi decisions/actions, VariableAssign, ToastShow and LogAppend, plus the
+ * required String/Variable/Double/Boolean expression wrappers.
  * This is not yet a claim of full .flo compatibility.
  */
 object AutomateFloDecoder {
@@ -57,6 +58,41 @@ object AutomateFloDecoder {
                         "sourceBlockTypeId" to APP_KILL.toString()
                     )
                 )
+                APP_FOREGROUND -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "App foreground" + (block.packageName?.let { ": " + it } ?: ""),
+                    config = mapOf("expression" to "appForeground", "packageName" to block.packageName.orEmpty(), "className" to block.className.orEmpty(), "sourceBlockTypeId" to APP_FOREGROUND.toString())
+                )
+                WIFI_ENABLED -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Wi-Fi enabled?",
+                    config = mapOf("expression" to "wifiEnabled", "sourceBlockTypeId" to WIFI_ENABLED.toString())
+                )
+                WIFI_NETWORK_CONNECTED -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Wi-Fi network connected" + (block.ssid?.let { ": " + it } ?: ""),
+                    config = mapOf("expression" to "wifiConnected", "ssid" to block.ssid.orEmpty(), "sourceBlockTypeId" to WIFI_NETWORK_CONNECTED.toString())
+                )
+                VARIABLE_ASSIGN -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.SET_VARIABLE,
+                    title = "Assign variable: " + block.variableName.orEmpty(),
+                    config = mapOf("name" to block.variableName.orEmpty(), "value" to block.value.orEmpty(), "sourceBlockTypeId" to VARIABLE_ASSIGN.toString())
+                )
+                WIFI_SET_STATE -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.SET_WIFI_STATE,
+                    title = "Set Wi-Fi state",
+                    config = mapOf("enabled" to block.enabled.toString(), "sourceBlockTypeId" to WIFI_SET_STATE.toString())
+                )
+                TOAST_SHOW -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.SHOW_TOAST,
+                    title = "Show toast",
+                    config = mapOf("message" to block.message.orEmpty(), "sourceBlockTypeId" to TOAST_SHOW.toString())
+                )
+                LOG_APPEND -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.LOG_EVENT,
+                    title = "Append to log",
+                    config = mapOf("message" to block.message.orEmpty(), "sourceBlockTypeId" to LOG_APPEND.toString())
+                )
                 DELAY -> {
                     val millis = ((block.seconds ?: error("Delay block has no decoded duration.")) * 1_000.0)
                     require(millis.isFinite() && millis in 0.0..86_400_000.0) {
@@ -75,15 +111,38 @@ object AutomateFloDecoder {
                 else -> error("Unsupported Automate statement block type ID " + block.typeId + ".")
             }
         }
-        val connections = blocks.mapNotNull { block ->
-            val next = block.next ?: return@mapNotNull null
+        val connections = mutableListOf<AutomationConnection>()
+        val syntheticEnds = mutableListOf<AutomationNode>()
+        blocks.forEach { block ->
             val from = ids[block] ?: error("Source block was not indexed.")
-            val to = ids[next] ?: error("A statement connection targets an unsupported or missing block.")
-            AutomationConnection(fromNodeId = from, fromPort = "NEXT", toNodeId = to)
+            if (block.typeId in DECISION_TYPES) {
+                val positive = block.positive
+                if (positive != null) connections += AutomationConnection(from, "YES", ids[positive] ?: error("Positive branch targets an unsupported block."))
+                else {
+                    val end = AutomationNode(type = AutomationBlockType.END, title = "End (positive branch)")
+                    syntheticEnds += end
+                    connections += AutomationConnection(from, "YES", end.id)
+                }
+                val negative = block.negative
+                if (negative != null) connections += AutomationConnection(from, "NO", ids[negative] ?: error("Negative branch targets an unsupported block."))
+                else {
+                    val end = AutomationNode(type = AutomationBlockType.END, title = "End (negative branch)")
+                    syntheticEnds += end
+                    connections += AutomationConnection(from, "NO", end.id)
+                }
+            } else {
+                val next = block.next
+                if (next != null) connections += AutomationConnection(from, "NEXT", ids[next] ?: error("A statement connection targets an unsupported block."))
+                else {
+                    val end = AutomationNode(type = AutomationBlockType.END, title = "End (imported flow)")
+                    syntheticEnds += end
+                    connections += AutomationConnection(from, "NEXT", end.id)
+                }
+            }
         }
         return AutomationFlow(
             name = flowName.ifBlank { "Imported Automate flow" }.take(80),
-            nodes = nodes,
+            nodes = nodes + syntheticEnds,
             connections = connections,
             sourceFormat = "LLAMALAB_FLO_PARTIAL",
             sourceVersion = header.version.toString()
@@ -95,8 +154,16 @@ object AutomateFloDecoder {
         var cellX: Long? = null
         var cellY: Long? = null
         var next: FloObject? = null
+        var positive: FloObject? = null
+        var negative: FloObject? = null
         var title: String? = null
         var packageName: String? = null
+        var className: String? = null
+        var ssid: String? = null
+        var variableName: String? = null
+        var value: String? = null
+        var enabled: Boolean? = null
+        var message: String? = null
         var seconds: Double? = null
         var stringValue: String? = null
         var doubleValue: Double? = null
@@ -143,15 +210,49 @@ object AutomateFloDecoder {
                     readObject(depth + 1) // optional fiber URI
                 }
                 APP_KILL -> {
-                    readStatementHeader(obj)
-                    obj.next = readObject(depth + 1)
+                    readActionHeader(obj)
                     obj.packageName = readObject(depth + 1)?.stringValue
                     require(!obj.packageName.isNullOrBlank()) { "Automate Stop app block has no package name." }
                 }
+                APP_FOREGROUND -> {
+                    readDecisionHeader(obj, depth)
+                    obj.packageName = readObject(depth + 1)?.stringValue
+                    obj.className = readObject(depth + 1)?.stringValue
+                    readObject(depth + 1) // optional package-name variable
+                    readObject(depth + 1) // optional class-name variable
+                }
+                WIFI_ENABLED -> readDecisionHeader(obj, depth)
+                WIFI_NETWORK_CONNECTED -> {
+                    readDecisionHeader(obj, depth)
+                    obj.ssid = readObject(depth + 1)?.stringValue
+                    readObject(depth + 1) // BSSID filter
+                    repeat(6) { readObject(depth + 1) } // optional connected-network variables
+                }
+                VARIABLE_ASSIGN -> {
+                    readActionHeader(obj, depth)
+                    obj.value = readObject(depth + 1)?.stringValue
+                    obj.variableName = readObject(depth + 1)?.stringValue
+                    require(!obj.variableName.isNullOrBlank()) { "Automate variable assignment has no variable name." }
+                }
+                WIFI_SET_STATE -> {
+                    readActionHeader(obj, depth)
+                    obj.enabled = readObject(depth + 1)?.booleanValue
+                    require(obj.enabled != null) { "Automate Wi-Fi state block has an unsupported state expression." }
+                }
+                TOAST_SHOW -> {
+                    readIntermittentActionHeader(obj, depth)
+                    obj.message = readObject(depth + 1)?.stringValue
+                    readObject(depth + 1) // optional toast duration
+                    require(obj.message != null) { "Automate toast block has no message expression." }
+                }
+                LOG_APPEND -> {
+                    readActionHeader(obj, depth)
+                    obj.message = readObject(depth + 1)?.stringValue
+                    readObject(depth + 1) // optional log timestamp expression
+                    require(obj.message != null) { "Automate log block has no message expression." }
+                }
                 DELAY -> {
-                    readStatementHeader(obj)
-                    obj.next = readObject(depth + 1)
-                    readObject(depth + 1) // optional continuity
+                    readIntermittentActionHeader(obj, depth)
                     readObject(depth + 1) // optional wakeup boolean
                     obj.seconds = readObject(depth + 1)?.doubleValue
                     require(obj.seconds != null) { "Automate Delay block has an unsupported duration expression." }
@@ -171,6 +272,23 @@ object AutomateFloDecoder {
             obj.statementId = readSignedVarInt()
             obj.cellX = readSignedVarInt()
             obj.cellY = readSignedVarInt()
+        }
+
+        private fun readActionHeader(obj: FloObject, depth: Int = 0) {
+            readStatementHeader(obj)
+            obj.next = readObject(depth + 1)
+        }
+
+        private fun readIntermittentActionHeader(obj: FloObject, depth: Int) {
+            readActionHeader(obj, depth)
+            readObject(depth + 1) // continuity
+        }
+
+        private fun readDecisionHeader(obj: FloObject, depth: Int) {
+            readStatementHeader(obj)
+            obj.positive = readObject(depth + 1)
+            obj.negative = readObject(depth + 1)
+            readObject(depth + 1) // continuity
         }
 
         private fun readBooleanByte(): Boolean {
@@ -251,6 +369,14 @@ object AutomateFloDecoder {
     private const val FLOW_BEGINNING = 1072
     private const val APP_KILL = 1221
     private const val DELAY = 1046
+    private const val APP_FOREGROUND = 1006
+    private const val WIFI_NETWORK_CONNECTED = 1146
+    private const val WIFI_ENABLED = 1147
+    private const val WIFI_SET_STATE = 1149
+    private const val VARIABLE_ASSIGN = 1012
+    private const val TOAST_SHOW = 1120
+    private const val LOG_APPEND = 1093
+    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED)
     private const val STRING_EXPR = 106
     private const val VARIABLE_EXPR = 102
     private const val DOUBLE_EXPR = 104
