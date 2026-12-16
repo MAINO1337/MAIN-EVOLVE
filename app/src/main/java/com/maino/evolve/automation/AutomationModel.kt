@@ -27,6 +27,8 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     APP_KILL("ACTION", "Stop app"),
     SET_WIFI_STATE("ACTION", "Set Wi-Fi state"),
     SHOW_TOAST("ACTION", "Show toast"),
+    SET_BLUETOOTH_STATE("ACTION", "Set Bluetooth state"),
+    SET_AIRPLANE_MODE_STATE("ACTION", "Set airplane mode state"),
     HTTP_REQUEST("ACTION", "HTTP request"),
     SHELL_COMMAND("PRIVILEGED", "Shizuku shell command"),
     BRANCH("CONTROL", "If / else"),

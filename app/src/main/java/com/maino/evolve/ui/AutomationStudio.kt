@@ -171,7 +171,8 @@ fun AutomationStudio(
                         AutomationBlockType.TIME_OF_DAY, AutomationBlockType.CHECK_TIME_RANGE -> "time"
                         AutomationBlockType.APP_FOREGROUND, AutomationBlockType.OPEN_APP,
                         AutomationBlockType.APP_KILL, AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
-                        AutomationBlockType.SET_WIFI_STATE -> "enabled"
+                        AutomationBlockType.SET_WIFI_STATE, AutomationBlockType.SET_BLUETOOTH_STATE,
+                        AutomationBlockType.SET_AIRPLANE_MODE_STATE -> "enabled"
                         AutomationBlockType.SHOW_TOAST -> "message"
                         AutomationBlockType.WAIT, AutomationBlockType.DELAY_UNTIL -> "durationMs"
                         AutomationBlockType.SET_VARIABLE -> "value"
@@ -181,6 +182,37 @@ fun AutomationStudio(
                         AutomationBlockType.LOOP -> "maxIterations"
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
                         else -> "filter"
+                    }
+                    if (node.type == AutomationBlockType.CONDITION) {
+                        when (node.config["expression"]) {
+                            "appForeground" -> {
+                                listOf("packageName", "className").forEach { key ->
+                                    OutlinedTextField(
+                                        value = node.config[key] ?: "",
+                                        onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it } },
+                                        label = { Text(key) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true
+                                    )
+                                }
+                            }
+                            "wifiConnected" -> OutlinedTextField(
+                                value = node.config["ssid"] ?: "",
+                                onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("ssid" to value)) else it } },
+                                label = { Text("ssid") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            "batteryLevel" -> listOf("minLevel", "maxLevel").forEach { key ->
+                                OutlinedTextField(
+                                    value = node.config[key] ?: "",
+                                    onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it } },
+                                    label = { Text(key) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                        }
                     }
                     if (node.type == AutomationBlockType.SET_VARIABLE) {
                         OutlinedTextField(

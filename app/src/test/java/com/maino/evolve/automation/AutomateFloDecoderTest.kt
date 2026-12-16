@@ -142,4 +142,71 @@ class AutomateFloDecoderTest {
         }
     }.toByteArray()
 
+    @Test fun decodesBatteryLevelDecisionAndUsesVirtualBatteryState() {
+        val flow = AutomateFloDecoder.decode(sampleFlowWithBatteryDecision(), "Battery decision")
+        val condition = flow.nodes.first { it.type == AutomationBlockType.CONDITION }
+        assertEquals("batteryLevel", condition.config["expression"])
+        assertEquals("20.0", condition.config["minLevel"])
+        assertEquals("80.0", condition.config["maxLevel"])
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+
+        val inRange = AutomationFlowSimulator().run(flow, "MANUAL", VirtualDeviceState(batteryPercent = 50))
+        val belowRange = AutomationFlowSimulator().run(flow, "MANUAL", VirtualDeviceState(batteryPercent = 10))
+        assertTrue(inRange.completed)
+        assertTrue(belowRange.completed)
+        assertEquals(1, inRange.finalState.simulatedLogEntries)
+        assertEquals(1, belowRange.finalState.simulatedLogEntries)
+    }
+
+    private fun sampleFlowWithBatteryDecision(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 10)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 2144) // FlowBeginning
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2042) // BatteryLevel 1021
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 2186) // positive LogAppend
+            writeUnsigned(out, 6)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 24)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 212)
+            val positive = "battery in range".toByteArray(Charsets.UTF_8)
+            writeUnsigned(out, positive.size.toLong())
+            out.write(positive)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2186) // negative LogAppend
+            writeUnsigned(out, 8)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 36)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 212)
+            val negative = "battery out of range".toByteArray(Charsets.UTF_8)
+            writeUnsigned(out, negative.size.toLong())
+            out.write(negative)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0) // continuity
+            writeUnsigned(out, 208) // DoubleExpr 104
+            out.writeDouble(20.0)
+            writeUnsigned(out, 208) // DoubleExpr 104
+            out.writeDouble(80.0)
+            writeUnsigned(out, 0) // varLevel
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0)
+            out.writeByte(0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 3)
+            writeUnsigned(out, 5)
+            writeUnsigned(out, 9)
+        }
+    }.toByteArray()
+
 }

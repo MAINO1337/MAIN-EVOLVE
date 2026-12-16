@@ -11,8 +11,8 @@ import java.nio.ByteOrder
  * callers can preserve the original attachment instead of guessing fields.
  *
  * Verified block coverage includes FlowBeginning, AppKill, Delay, AppForeground,
- * Wi-Fi decisions/actions, VariableAssign, ToastShow and LogAppend, plus the
- * required String/Variable/Double/Boolean expression wrappers.
+ * Wi-Fi, Bluetooth, airplane-mode and battery decisions/actions, plus
+ * VariableAssign, ToastShow and LogAppend and their expression wrappers.
  * This is not yet a claim of full .flo compatibility.
  */
 object AutomateFloDecoder {
@@ -26,6 +26,7 @@ object AutomateFloDecoder {
         require(bytes.size in 1..(5 * 1024 * 1024)) { ".flo file size is outside the supported 1–5 MB range." }
         val reader = Reader(bytes)
         val header = reader.readHeader()
+        require(header.version == SUPPORTED_VERSION) { "Only Automate .flo version " + SUPPORTED_VERSION + " has a verified field layout." }
         require(header.topLevelObjectCount in 1..MAX_BLOCKS) {
             "This .flo flow exceeds the current 250-block import limit."
         }
@@ -67,6 +68,31 @@ object AutomateFloDecoder {
                     id = ids.getValue(block), type = AutomationBlockType.CONDITION,
                     title = "Wi-Fi enabled?",
                     config = mapOf("expression" to "wifiEnabled", "sourceBlockTypeId" to WIFI_ENABLED.toString())
+                )
+                BATTERY_LEVEL -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Battery level",
+                    config = mapOf("expression" to "batteryLevel", "minLevel" to (block.minLevel ?: 0.0).toString(), "maxLevel" to (block.maxLevel ?: 100.0).toString(), "sourceBlockTypeId" to BATTERY_LEVEL.toString())
+                )
+                BLUETOOTH_ENABLED -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Bluetooth enabled?",
+                    config = mapOf("expression" to "bluetoothEnabled", "sourceBlockTypeId" to BLUETOOTH_ENABLED.toString())
+                )
+                AIRPLANE_MODE_ENABLED -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Airplane mode enabled?",
+                    config = mapOf("expression" to "airplaneModeEnabled", "sourceBlockTypeId" to AIRPLANE_MODE_ENABLED.toString())
+                )
+                BLUETOOTH_SET_STATE -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.SET_BLUETOOTH_STATE,
+                    title = "Set Bluetooth state",
+                    config = mapOf("enabled" to block.enabled.toString(), "sourceBlockTypeId" to BLUETOOTH_SET_STATE.toString())
+                )
+                AIRPLANE_MODE_SET_STATE -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.SET_AIRPLANE_MODE_STATE,
+                    title = "Set airplane mode state",
+                    config = mapOf("enabled" to block.enabled.toString(), "sourceBlockTypeId" to AIRPLANE_MODE_SET_STATE.toString())
                 )
                 WIFI_NETWORK_CONNECTED -> AutomationNode(
                     id = ids.getValue(block), type = AutomationBlockType.CONDITION,
@@ -163,6 +189,8 @@ object AutomateFloDecoder {
         var variableName: String? = null
         var value: String? = null
         var enabled: Boolean? = null
+        var minLevel: Double? = null
+        var maxLevel: Double? = null
         var message: String? = null
         var seconds: Double? = null
         var stringValue: String? = null
@@ -221,7 +249,18 @@ object AutomateFloDecoder {
                     readObject(depth + 1) // optional package-name variable
                     readObject(depth + 1) // optional class-name variable
                 }
-                WIFI_ENABLED -> readDecisionHeader(obj, depth)
+                WIFI_ENABLED, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED -> readDecisionHeader(obj, depth)
+                BATTERY_LEVEL -> {
+                    readDecisionHeader(obj, depth)
+                    obj.minLevel = readObject(depth + 1)?.doubleValue
+                    obj.maxLevel = readObject(depth + 1)?.doubleValue
+                    readObject(depth + 1) // optional level variable
+                }
+                BLUETOOTH_SET_STATE, AIRPLANE_MODE_SET_STATE -> {
+                    readActionHeader(obj, depth)
+                    obj.enabled = readObject(depth + 1)?.booleanValue
+                    require(obj.enabled != null) { "Automate radio-state block has an unsupported state expression." }
+                }
                 WIFI_NETWORK_CONNECTED -> {
                     readDecisionHeader(obj, depth)
                     obj.ssid = readObject(depth + 1)?.stringValue
@@ -373,10 +412,16 @@ object AutomateFloDecoder {
     private const val WIFI_NETWORK_CONNECTED = 1146
     private const val WIFI_ENABLED = 1147
     private const val WIFI_SET_STATE = 1149
+    private const val BATTERY_LEVEL = 1021
+    private const val BLUETOOTH_ENABLED = 1155
+    private const val AIRPLANE_MODE_ENABLED = 1003
+    private const val BLUETOOTH_SET_STATE = 1156
+    private const val AIRPLANE_MODE_SET_STATE = 1165
+    private const val SUPPORTED_VERSION = 114
     private const val VARIABLE_ASSIGN = 1012
     private const val TOAST_SHOW = 1120
     private const val LOG_APPEND = 1093
-    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED)
+    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED)
     private const val STRING_EXPR = 106
     private const val VARIABLE_EXPR = 102
     private const val DOUBLE_EXPR = 104

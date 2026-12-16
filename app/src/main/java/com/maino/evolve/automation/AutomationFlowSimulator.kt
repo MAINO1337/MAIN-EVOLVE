@@ -103,6 +103,13 @@ class AutomationFlowSimulator(
                             val expected = node.config["ssid"].orEmpty()
                             state.wifiSsid.isNotBlank() && (expected.isBlank() || state.wifiSsid == expected)
                         }
+                        "bluetoothEnabled" -> state.variables["bluetoothEnabled"] == "true"
+                        "airplaneModeEnabled" -> state.variables["airplaneModeEnabled"] == "true"
+                        "batteryLevel" -> {
+                            val minimum = node.config["minLevel"]?.toDoubleOrNull() ?: 0.0
+                            val maximum = node.config["maxLevel"]?.toDoubleOrNull() ?: 100.0
+                            state.batteryPercent.toDouble() in minimum..maximum
+                        }
                         else -> state.variables[expression] == "true" || expression.equals("true", true)
                     }
                     trace += "BRANCH " + expression + " => " + passed
@@ -134,6 +141,8 @@ class AutomationFlowSimulator(
                 AutomationBlockType.APP_KILL,
                 AutomationBlockType.SET_WIFI_STATE,
                 AutomationBlockType.SHOW_TOAST,
+                AutomationBlockType.SET_BLUETOOTH_STATE,
+                AutomationBlockType.SET_AIRPLANE_MODE_STATE,
                 AutomationBlockType.HTTP_REQUEST,
                 AutomationBlockType.SHELL_COMMAND -> {
                     val reason = "External side effect is not enabled in the virtual simulator: " + node.type.name
