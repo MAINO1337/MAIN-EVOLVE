@@ -17,4 +17,12 @@ class OpportunityEngineTest {
         val pattern = PatternSequence("APP_OPEN", "UNKNOWN_ACTION", 5, 0.8)
         assertTrue(OpportunityEngine().suggest(listOf(pattern)).isEmpty())
     }
+    @Test fun usesAppForegroundAsTriggerForCapturedAppSession() {
+        val pattern = PatternSequence("APP_FOREGROUND", "APP_BACKGROUND", 1, 0.5)
+        val opportunity = OpportunityEngine().suggest(listOf(pattern)).single()
+        assertEquals("APP_FOREGROUND", opportunity.trigger)
+        assertEquals("TRIGGER:APP_FOREGROUND", opportunity.steps.first())
+        assertTrue(opportunity.steps.contains("CHECK_APP_CONTEXT"))
+    }
+
 }

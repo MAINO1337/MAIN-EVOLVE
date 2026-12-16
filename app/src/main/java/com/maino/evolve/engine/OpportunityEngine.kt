@@ -17,7 +17,9 @@ class OpportunityEngine {
 
     fun suggest(patterns: List<PatternSequence>): List<AutomationOpportunity> =
         patterns.mapNotNull { pattern ->
-            val trigger = pattern.secondEventType
+            val trigger = if (pattern.firstEventType == "APP_FOREGROUND" && pattern.secondEventType == "APP_BACKGROUND") {
+                "APP_FOREGROUND"
+            } else pattern.secondEventType
             if (trigger !in supportedTriggers) return@mapNotNull null
             val check = when (trigger) {
                 "NETWORK_AVAILABLE", "NETWORK_LOST" -> "CHECK_NETWORK"
