@@ -29,7 +29,7 @@ class OpportunityEngineTest {
         val pattern = PatternSequence("APP_FOREGROUND", "APP_BACKGROUND", 1, 0.5)
         val events = listOf(
             com.maino.evolve.data.DeviceEvent("app", "APP_FOREGROUND", "UsageStats", 100L, "Foreground",
-                "packageName=com.example.work;eventType=ACTIVITY_RESUMED")
+                "package=com.example.work;eventType=ACTIVITY_RESUMED")
         )
         val opportunity = OpportunityEngine().suggest(listOf(pattern), events).single()
         assertEquals("Use app com.example.work", opportunity.name)

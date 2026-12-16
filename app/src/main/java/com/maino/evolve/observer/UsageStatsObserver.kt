@@ -92,7 +92,7 @@ class UsageStatsObserver(context: Context, private val repository: EventReposito
                     type = transition.type,
                     source = "UsageStatsManager",
                     summary = transition.type + ": " + transition.packageName,
-                    attributes = "package=" + transition.packageName,
+                    attributes = "packageName=" + transition.packageName,
                     timestamp = event.timeStamp
                 )
             }

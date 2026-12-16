@@ -46,7 +46,7 @@ class OpportunityEngine {
             .filter { it.type == "APP_FOREGROUND" }
             .mapNotNull { event ->
                 event.attributes.split(';')
-                    .firstOrNull { it.trim().startsWith("packageName=") }
+                    .firstOrNull { it.trim().startsWith("packageName=") || it.trim().startsWith("package=") }
                     ?.substringAfter('=')
                     ?.trim()
                     ?.takeIf { it.isNotBlank() && it.length <= 255 }
