@@ -20,6 +20,7 @@ on:
       - "repair/**"
     paths:
       - ".github/workflows/android-ci.yml"
+      - ".github/workflows/branch-ci.yml"
       - "app/**"
       - "gradle/**"
       - "**/*.gradle*"
