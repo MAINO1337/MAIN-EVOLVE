@@ -24,7 +24,9 @@ object TaskCaptureWindowSelector {
 
     fun latest(events: List<DeviceEvent>): TaskCaptureWindow? {
         val ordered = events.filter { it.timestamp > 0L }
-            .sortedWith(compareBy<DeviceEvent> { it.timestamp }.thenBy { it.id })
+            .sortedWith(compareBy<DeviceEvent> { it.timestamp }
+                .thenBy { when (it.type) { START -> 0; STOP -> 2; else -> 1 } }
+                .thenBy { it.id })
         val startIndex = ordered.indexOfLast { it.type == START }
         if (startIndex < 0) return null
         val stopIndex = (startIndex + 1 until ordered.size)

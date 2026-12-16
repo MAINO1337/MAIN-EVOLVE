@@ -38,6 +38,18 @@ class TaskCaptureWindowSelectorTest {
         assertEquals(listOf("app"), capture.events.map { it.id })
     }
 
+    @Test fun ordersCaptureMarkersAroundSameTimestampEventsDeterministically() {
+        val capture = TaskCaptureWindowSelector.latest(listOf(
+            event("stop", "TASK_CAPTURE_STOPPED", 500L),
+            event("app", "APP_FOREGROUND", 500L),
+            event("start", "TASK_CAPTURE_STARTED", 500L)
+        ))!!
+        assertEquals(500L, capture.startedAt)
+        assertEquals(500L, capture.endedAt)
+        assertFalse(capture.active)
+        assertEquals(listOf("app"), capture.events.map { it.id })
+    }
+
     private fun event(id: String, type: String, timestamp: Long) =
         DeviceEvent(id, type, "test", timestamp, type)
 }
