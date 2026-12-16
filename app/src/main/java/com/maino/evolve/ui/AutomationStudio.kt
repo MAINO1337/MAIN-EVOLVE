@@ -159,7 +159,7 @@ fun AutomationStudio(
                         AutomationBlockType.BATTERY_CHANGED, AutomationBlockType.CHECK_BATTERY -> "thresholdPercent"
                         AutomationBlockType.TIME_OF_DAY, AutomationBlockType.CHECK_TIME_RANGE -> "time"
                         AutomationBlockType.APP_FOREGROUND, AutomationBlockType.OPEN_APP,
-                        AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
+                        AutomationBlockType.APP_KILL, AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
                         AutomationBlockType.WAIT, AutomationBlockType.DELAY_UNTIL -> "durationMs"
                         AutomationBlockType.SET_VARIABLE -> "value"
                         AutomationBlockType.SHOW_NOTIFICATION, AutomationBlockType.LOG_EVENT -> "message"

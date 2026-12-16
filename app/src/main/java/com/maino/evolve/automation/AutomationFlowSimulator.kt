@@ -119,6 +119,7 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.SHOW_NOTIFICATION,
                 AutomationBlockType.OPEN_APP,
+                AutomationBlockType.APP_KILL,
                 AutomationBlockType.HTTP_REQUEST,
                 AutomationBlockType.SHELL_COMMAND -> {
                     val reason = "External side effect is not enabled in the virtual simulator: " + node.type.name

@@ -92,6 +92,10 @@ class MainActivity : ComponentActivity() {
                             workflowRepository.saveFlow(result.flow)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
+                        is AutomationImportResult.AutomateFloDecoded -> {
+                            workflowRepository.saveFlow(result.flow)
+                            Toast.makeText(this@MainActivity, "Decoded Automate flow: " + result.flow.nodes.size + " blocks. Review and simulate before use.", Toast.LENGTH_LONG).show()
+                        }
                         is AutomationImportResult.AutomateFloRecognized -> {
                             val flow = AutomationFlow(
                                 name = filename.removeSuffix(".flo"),

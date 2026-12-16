@@ -24,6 +24,7 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     LOG_EVENT("ACTION", "Log event"),
     SHOW_NOTIFICATION("ACTION", "Show notification"),
     OPEN_APP("ACTION", "Open app"),
+    APP_KILL("ACTION", "Stop app"),
     HTTP_REQUEST("ACTION", "HTTP request"),
     SHELL_COMMAND("PRIVILEGED", "Shizuku shell command"),
     BRANCH("CONTROL", "If / else"),
