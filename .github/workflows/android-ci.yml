@@ -414,7 +414,7 @@ jobs:
           image="system-images;android-34;google_apis;x86_64"
           yes | sdkmanager --licenses >/dev/null || true
           for attempt in 1 2 3; do
-            if yes | sdkmanager --install "$image" --channel=0; then
+            if sdkmanager --install "$image" --channel=0; then
               echo "Installed $image"
               exit 0
             fi
