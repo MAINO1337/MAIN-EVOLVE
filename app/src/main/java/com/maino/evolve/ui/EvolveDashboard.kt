@@ -38,6 +38,7 @@ import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
+import com.maino.evolve.engine.LearningReviewFlowFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -226,36 +227,10 @@ fun EvolveDashboard(
                         Button(
                             enabled = reviewedPurpose.isNotBlank(),
                             onClick = {
-                                val triggerNode = AutomationNode(
-                                    type = AutomationBlockType.TRIGGER,
-                                    title = "Observed trigger: " + opportunity.trigger,
-                                    config = mapOf("event" to opportunity.trigger)
-                                )
-                                val logNode = AutomationNode(
-                                    type = AutomationBlockType.LOG_EVENT,
-                                    title = "Record reviewed task",
-                                    config = mapOf("message" to "User-confirmed task: " + reviewedPurpose)
-                                )
-                                val endNode = AutomationNode(type = AutomationBlockType.END)
-                                val reviewedFlow = AutomationFlow(
-                                    name = reviewedPurpose.trim().take(80),
-                                    nodes = listOf(triggerNode, logNode, endNode),
-                                    connections = listOf(
-                                        AutomationConnection(triggerNode.id, "NEXT", logNode.id),
-                                        AutomationConnection(logNode.id, "NEXT", endNode.id)
-                                    ),
-                                    variables = mapOf(
-                                        "userPurpose" to reviewedPurpose.trim(),
-                                        "preferredTiming" to preferredTiming.trim(),
-                                        "observedPattern" to opportunity.name,
-                                        "heuristicConfidence" to opportunity.confidence.toString()
-                                    ),
-                                    constraints = listOf(
-                                        "USER_REVIEWED_LEARNING_DRAFT",
-                                        "PREFERRED_TIMING_IS_METADATA_ONLY",
-                                        "REAL_WORLD_EXECUTION_DISABLED"
-                                    ),
-                                    sourceFormat = "MAINO_LEARNING_REVIEW"
+                                val reviewedFlow = LearningReviewFlowFactory.create(
+                                    opportunity = opportunity,
+                                    purpose = reviewedPurpose,
+                                    preferredTiming = preferredTiming
                                 )
                                 onSaveAutomationFlow(reviewedFlow)
                             },
