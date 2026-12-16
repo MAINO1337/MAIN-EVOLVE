@@ -119,6 +119,17 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        Text("VISUAL FLOW GRAPH", style = MaterialTheme.typography.titleMedium)
+        Text("Drag blocks to arrange the graph. Connector branches are configured in each block below.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        AutomationGraphCanvas(
+            nodes = nodes,
+            connections = edges,
+            onNodePositionChanged = { nodeId, x, y ->
+                nodes = nodes.map { node ->
+                    if (node.id == nodeId) node.copy(config = node.config + mapOf("canvasX" to x.toString(), "canvasY" to y.toString())) else node
+                }
+            }
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("BLOCK PALETTE", style = MaterialTheme.typography.titleMedium)
             Button(onClick = { menuExpanded = true }) { Text("ADD BLOCK +") }

@@ -40,6 +40,11 @@ class ActivityInferenceEngine {
             "POWER_STATE_TRANSITION",
             setOf("POWER_CONNECTED", "POWER_DISCONNECTED"),
             "Both external-power connection and disconnection signals occurred in this session."
+        ),
+        Rule(
+            "APP_USAGE_SESSION",
+            setOf("APP_FOREGROUND", "APP_BACKGROUND"),
+            "A package-level app foreground session was observed with Usage Access; the user's purpose is not inferred."
         )
     )
 
