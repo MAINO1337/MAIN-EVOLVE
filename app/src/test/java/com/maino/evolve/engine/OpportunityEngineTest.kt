@@ -25,4 +25,15 @@ class OpportunityEngineTest {
         assertTrue(opportunity.steps.contains("CHECK_APP_CONTEXT"))
     }
 
+    @Test fun namesAppUsageCandidateFromObservedPackageButDoesNotInventPurpose() {
+        val pattern = PatternSequence("APP_FOREGROUND", "APP_BACKGROUND", 1, 0.5)
+        val events = listOf(
+            com.maino.evolve.data.DeviceEvent("app", "APP_FOREGROUND", "UsageStats", 100L, "Foreground",
+                "packageName=com.example.work;eventType=ACTIVITY_RESUMED")
+        )
+        val opportunity = OpportunityEngine().suggest(listOf(pattern), events).single()
+        assertEquals("Use app com.example.work", opportunity.name)
+        assertTrue(opportunity.rationale.contains("task purpose is not inferred"))
+    }
+
 }

@@ -213,9 +213,12 @@ fun EvolveDashboard(
             Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
             opportunities.take(3).forEach { opportunity ->
+                val timingSuggestion = learningReport.triggerTimingSuggestions.firstOrNull {
+                    it.eventType == opportunity.trigger
+                }
                 var reviewedPurpose by remember(opportunity.name) { mutableStateOf("") }
-                var preferredTiming by remember(opportunity.name) {
-                    mutableStateOf("When " + opportunity.trigger.lowercase().replace("_", " ") + " occurs")
+                var preferredTiming by remember(opportunity.name, timingSuggestion?.description) {
+                    mutableStateOf(timingSuggestion?.description ?: "When " + opportunity.trigger.lowercase().replace("_", " ") + " occurs")
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -223,6 +226,12 @@ fun EvolveDashboard(
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
                         Text("Observed trigger: ${opportunity.trigger} | Heuristic confidence: ${(opportunity.confidence * 100).toInt()}%",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        if (timingSuggestion != null) {
+                            Text(
+                                "Timing evidence: ${timingSuggestion.description} · ${timingSuggestion.observations} observations · ${(timingSuggestion.confidence * 100).toInt()}% consistency",
+                                color = Color(0xFF8DE6C5), fontSize = 10.sp
+                            )
+                        }
                         Text("The learner has detected a repeatable pattern, not your intention. Confirm what the task means before saving it.",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
                         OutlinedTextField(

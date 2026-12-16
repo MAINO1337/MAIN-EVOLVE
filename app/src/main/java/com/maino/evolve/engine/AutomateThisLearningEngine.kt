@@ -13,7 +13,8 @@ data class AutomateThisLearningReport(
     val captureActive: Boolean = false,
     val captureEventCount: Int = 0,
     val captureStartTimestamp: Long? = null,
-    val captureCompleted: Boolean = false
+    val captureCompleted: Boolean = false,
+    val triggerTimingSuggestions: List<TriggerTimingSuggestion> = emptyList()
 )
 
 /**
@@ -28,7 +29,8 @@ class AutomateThisLearningEngine(
     private val opportunityEngine: OpportunityEngine = OpportunityEngine(),
     private val taskSessionAnalyzer: TaskSessionAnalyzer = TaskSessionAnalyzer(),
     private val activityInferenceEngine: ActivityInferenceEngine = ActivityInferenceEngine(),
-    private val recurringTaskPatternAnalyzer: RecurringTaskPatternAnalyzer = RecurringTaskPatternAnalyzer()
+    private val recurringTaskPatternAnalyzer: RecurringTaskPatternAnalyzer = RecurringTaskPatternAnalyzer(),
+    private val triggerTimingPredictor: TriggerTimingPredictor = TriggerTimingPredictor()
 ) {
     fun analyse(
         events: List<DeviceEvent>,
@@ -74,11 +76,12 @@ class AutomateThisLearningEngine(
             taskSessions = sessions,
             activityHypotheses = activityHypotheses,
             recurringTaskPatterns = recurringTaskPatterns,
-            draftOpportunities = opportunityEngine.suggest(sequences),
+            draftOpportunities = opportunityEngine.suggest(sequences, analysisEvents),
             captureActive = capture?.active ?: false,
             captureEventCount = captureEvents.size,
             captureStartTimestamp = capture?.startedAt,
-            captureCompleted = capture?.endedAt != null
+            captureCompleted = capture?.endedAt != null,
+            triggerTimingSuggestions = triggerTimingPredictor.suggest(analysisEvents)
         )
     }
 }
