@@ -9,6 +9,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/actions-history-reconciliation.yml'
+      - '.github/workflows/branch-ci.yml'
+      - '.github/workflows/android-ci.yml'
 
 permissions:
   actions: read
