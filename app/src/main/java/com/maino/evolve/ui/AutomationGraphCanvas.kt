@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,13 +21,16 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -52,6 +58,12 @@ fun AutomationGraphCanvas(
     val density = LocalDensity.current
     val positions = remember { mutableStateMapOf<String, Offset>() }
     val nodeIds = nodes.map { it.id }
+    val zoom = remember { mutableStateOf(1f) }
+    val pan = remember { mutableStateOf(Offset.Zero) }
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        zoom.value = (zoom.value * zoomChange).coerceIn(0.65f, 1.8f)
+        pan.value = Offset(pan.value.x + panChange.x, pan.value.y + panChange.y)
+    }
     val canvasHeight = (nodes.size * 124 + 100).coerceAtLeast(280).dp
 
     LaunchedEffect(nodeIds) {
@@ -70,11 +82,20 @@ fun AutomationGraphCanvas(
             .height(canvasHeight)
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF0A131B))
+            .transformable(transformState)
     ) {
         val widthDp = maxWidth.value
         val heightDp = maxHeight.value
         val indexById = nodes.mapIndexed { index, node -> node.id to index }.toMap()
 
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = zoom.value
+                scaleY = zoom.value
+                translationX = pan.value.x
+                translationY = pan.value.y
+            }
+        ) {
         Canvas(Modifier.fillMaxSize()) {
             connections.forEach { edge ->
                 val fromIndex = indexById[edge.fromNodeId] ?: return@forEach
@@ -171,6 +192,16 @@ fun AutomationGraphCanvas(
                 }
             }
         }
+        }
+        Text(
+            "RESET VIEW",
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                .background(Color(0xCC101A23), RoundedCornerShape(6.dp))
+                .clickable { zoom.value = 1f; pan.value = Offset.Zero }
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+            color = Color(0xFF8DE6C5),
+            fontSize = 8.sp
+        )
     }
 }
 

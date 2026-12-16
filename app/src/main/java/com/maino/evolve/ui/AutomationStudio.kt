@@ -122,7 +122,7 @@ fun AutomationStudio(
         )
         Text("VISUAL FLOW GRAPH", style = MaterialTheme.typography.titleMedium)
         Text(
-            if (pendingCanvasConnection == null) "Drag blocks to arrange. Tap an output port, then tap a target block to connect it."
+            if (pendingCanvasConnection == null) "Drag blocks to arrange. Pinch to zoom or drag blank canvas to pan. Tap an output port, then tap a target block to connect it."
             else "CONNECTING " + pendingCanvasConnection!!.second + " · tap the destination block.",
             color = if (pendingCanvasConnection == null) Color(0xFF91A3AE) else Color(0xFF8DE6C5),
             fontSize = 10.sp
