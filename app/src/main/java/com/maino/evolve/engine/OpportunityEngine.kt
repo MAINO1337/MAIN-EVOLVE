@@ -35,7 +35,7 @@ class OpportunityEngine {
                 trigger = trigger,
                 steps = listOf("TRIGGER:$trigger", check, "RECORD_EVENT", "END"),
                 rationale = if (observedPackage != null) {
-                    "Observed package $observedPackage in the app-foreground pattern ${pattern.occurrences} times. The task purpose is not inferred; confirm it before saving."
+                    "Most frequently observed foreground package: $observedPackage. The task purpose is not inferred; confirm it before saving."
                 } else "Observed ${pattern.key} ${pattern.occurrences} times. Save as a draft for review.",
                 confidence = pattern.confidence
             )

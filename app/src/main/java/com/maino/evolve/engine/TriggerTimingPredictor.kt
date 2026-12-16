@@ -54,7 +54,8 @@ class TriggerTimingPredictor {
                 TriggerTimingSuggestion(
                     eventType = type,
                     observations = timestamps.size,
-                    confidence = maxOf(hourRatio.takeIf { stableHour } ?: 0.0, dayRatio.takeIf { stableDay } ?: 0.0),
+                    confidence = maxOf(hourRatio.takeIf { stableHour } ?: 0.0, dayRatio.takeIf { stableDay } ?: 0.0) *
+                        (timestamps.size.toDouble() / (timestamps.size + 2.0)).coerceAtMost(0.9),
                     description = description
                 )
             }

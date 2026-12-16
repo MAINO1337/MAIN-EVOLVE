@@ -43,8 +43,8 @@ import kotlin.math.roundToInt
 /**
  * Draggable graph surface. Node coordinates are persisted in the flow config;
  * connectors are rendered from the same graph model used by validation and
- * simulation. Detailed block editing and connector-port selection remain in
- * AutomationStudio below the canvas.
+ * simulation. Output ports can be connected directly on the canvas; detailed
+ * block parameters and validation remain in AutomationStudio.
  */
 @Composable
 fun AutomationGraphCanvas(
