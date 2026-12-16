@@ -90,7 +90,7 @@ fun AutomationStudio(
                 Text("ENGINE STATUS", color = Color(0xFF39D5C8), fontSize = 11.sp)
                 Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Automate .flo: header recognition + opaque preservation; block decoder in progress", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Automate .flo: partial block decoding + safe opaque preservation; unsupported blocks remain inert", color = Color(0xFFE6C27A), fontSize = 11.sp)
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
