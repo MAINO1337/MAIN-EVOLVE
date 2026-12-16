@@ -7,6 +7,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import android.content.Intent
 import android.provider.Settings
+import android.net.Uri
+import android.content.Context
+import android.content.pm.DevicePolicyManager
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -141,6 +144,7 @@ fun EvolveDashboard(
         }
         Text("Observation is user-controlled. Optional app-usage learning records package identifiers and foreground timing only; it does not read screen content, keystrokes, notifications or messages.", color = Color(0xFF82949F), fontSize = 10.sp)
         SystemAccessReadinessPanel()
+        PrivilegedIntegrationPanel(shizukuTerminalState = shizukuTerminalState, onRequestShizukuPermission = onRequestShizukuPermission)
         if (!usageAccessGranted) {
             OutlinedButton(onClick = {
                 runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
