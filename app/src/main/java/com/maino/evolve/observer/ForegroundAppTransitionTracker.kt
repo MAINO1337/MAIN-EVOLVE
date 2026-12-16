@@ -27,5 +27,7 @@ class ForegroundAppTransitionTracker(private val ownPackageName: String) {
         return listOf(ForegroundAppTransition("APP_BACKGROUND", packageName))
     }
 
+    fun currentForegroundPackage(): String? = foregroundPackage
+
     fun reset() { foregroundPackage = null }
 }
