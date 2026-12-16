@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var taskCaptureEnabled by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
+        taskCaptureEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("task_capture_enabled", false)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -182,7 +184,12 @@ class MainActivity : ComponentActivity() {
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
-                    onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                    taskCaptureEnabled = taskCaptureEnabled,
+                    onTaskCaptureToggle = { enabled -> updateTaskCaptureEnabled(enabled, eventRepository) },
+                    onObservationToggle = { enabled ->
+                        if (!enabled && taskCaptureEnabled) updateTaskCaptureEnabled(false, eventRepository)
+                        updateObservationEnabled(enabled)
+                    },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -201,6 +208,7 @@ class MainActivity : ComponentActivity() {
                         exportLauncher.launch(pendingExportFilename)
                     },
                     onClearHistory = {
+                        if (taskCaptureEnabled) updateTaskCaptureEnabled(false, eventRepository)
                         updateObservationEnabled(false)
                         lifecycleScope.launch { eventRepository.clearAll() }
                     },
@@ -248,7 +256,26 @@ class MainActivity : ComponentActivity() {
         rishReady = RishBridge.isReady(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
             .getBoolean("observation_enabled", false)
+        taskCaptureEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
+            .getBoolean("task_capture_enabled", false)
+        if (taskCaptureEnabled && !observationEnabled) updateObservationEnabled(true)
         if (observationEnabled) requestNotificationPermissionAndStart()
+    }
+
+    private fun updateTaskCaptureEnabled(enabled: Boolean, repository: EventRepository) {
+        if (taskCaptureEnabled == enabled) return
+        if (enabled && !observationEnabled) updateObservationEnabled(true)
+        taskCaptureEnabled = enabled
+        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
+            .putBoolean("task_capture_enabled", enabled).apply()
+        lifecycleScope.launch {
+            repository.record(
+                if (enabled) "TASK_CAPTURE_STARTED" else "TASK_CAPTURE_STOPPED",
+                "AutomateThis",
+                if (enabled) "User started an explicit Automate This task capture."
+                else "User ended the explicit Automate This task capture."
+            )
+        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {

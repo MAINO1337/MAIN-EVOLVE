@@ -50,6 +50,25 @@ class AutomateThisLearningEngineTest {
         }
     }
 
+    @Test fun explicitTaskCaptureUsesOnlyCapturedSignalsAndAllowsSingleSequence() {
+        val events = listOf(
+            event("before", "SCREEN_ON", 100L),
+            event("start", "TASK_CAPTURE_STARTED", 200L),
+            event("app-open", "APP_FOREGROUND", 300L),
+            event("app-close", "APP_BACKGROUND", 400L),
+            event("stop", "TASK_CAPTURE_STOPPED", 500L),
+            event("after", "POWER_CONNECTED", 600L)
+        )
+        val report = AutomateThisLearningEngine().analyse(events)
+        assertEquals(2, report.analysedEventCount)
+        assertEquals(2, report.captureEventCount)
+        assertEquals(200L, report.captureStartTimestamp)
+        assertFalse(report.captureActive)
+        assertTrue(report.captureCompleted)
+        assertEquals(1, report.sequences.size)
+        assertEquals(1, report.draftOpportunities.size)
+    }
+
     private fun event(id: String, type: String, timestamp: Long) =
         DeviceEvent(id, type, "test", timestamp, "fixture")
 }

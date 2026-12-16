@@ -54,6 +54,8 @@ fun EvolveDashboard(
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
+    taskCaptureEnabled: Boolean,
+    onTaskCaptureToggle: (Boolean) -> Unit,
     onObservationToggle: (Boolean) -> Unit,
     onCreateWorkflow: () -> Unit,
     onClearHistory: () -> Unit,
@@ -153,7 +155,25 @@ fun EvolveDashboard(
             MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
         }
 
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("AUTOMATE THIS — TASK CAPTURE", color = Color(0xFF39D5C8), fontSize = 12.sp)
+                Text(if (taskCaptureEnabled) "Capture active. Perform the task, then switch this off to finish." else "Start capture, perform one task normally, then stop to review what EVOLVE observed.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            }
+            Switch(checked = taskCaptureEnabled, onCheckedChange = onTaskCaptureToggle)
+        }
+        Text("Capture uses the currently enabled local signals. App names require optional Usage Access. No device actions are executed.", color = Color(0xFF82949F), fontSize = 10.sp)
         Text("AUTOMATE THIS — LEARNING INTELLIGENCE", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                learningReport.captureActive -> "CAPTURE ACTIVE · " + learningReport.captureEventCount + " signals collected so far"
+                learningReport.captureCompleted -> "LATEST CAPTURE COMPLETE · " + learningReport.captureEventCount + " signals analyzed"
+                learningReport.captureStartTimestamp != null -> "Latest task capture available for review"
+                else -> "No explicit task capture yet; background observations are analyzed."
+            },
+            color = if (learningReport.captureActive) Color(0xFF8DE6C5) else Color(0xFF91A3AE),
+            fontSize = 10.sp
+        )
         Text("Analysed ${learningReport.analysedEventCount} stored events | Reconstructed sessions: ${learningReport.taskSessions.size}", color = Color(0xFF91A3AE), fontSize = 11.sp)
         if (learningReport.recurrencePredictions.isNotEmpty()) {
             Text("RECURRENCE SIGNALS", color = Color(0xFF39D5C8), fontSize = 11.sp)

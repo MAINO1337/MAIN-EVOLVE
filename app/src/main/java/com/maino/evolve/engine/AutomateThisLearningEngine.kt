@@ -9,7 +9,11 @@ data class AutomateThisLearningReport(
     val taskSessions: List<TaskSession>,
     val activityHypotheses: List<ActivityHypothesis>,
     val recurringTaskPatterns: List<RecurringTaskPattern>,
-    val draftOpportunities: List<AutomationOpportunity>
+    val draftOpportunities: List<AutomationOpportunity>,
+    val captureActive: Boolean = false,
+    val captureEventCount: Int = 0,
+    val captureStartTimestamp: Long? = null,
+    val captureCompleted: Boolean = false
 )
 
 /**
@@ -33,26 +37,35 @@ class AutomateThisLearningEngine(
         minimumRecurrenceObservations: Int = 3
     ): AutomateThisLearningReport {
         val validEvents = events.filter { it.timestamp > 0L && it.type.isNotBlank() }
-        val sequences = sequenceDetector.detect(
-            validEvents,
+        val capture = TaskCaptureWindowSelector.latest(validEvents)
+        val analysisEvents = (capture?.events ?: validEvents)
+            .filterNot { TaskCaptureWindowSelector.isControlEvent(it.type) }
+        val sequences = if (capture != null) {
+            sequenceDetector.detectSingleOccurrence(analysisEvents, maximumGapMillis = maximumSequenceGapMillis)
+        } else sequenceDetector.detect(
+            analysisEvents,
             minimumOccurrences = minimumSequenceOccurrences,
             maximumGapMillis = maximumSequenceGapMillis
         )
-        val sessions = taskSessionAnalyzer.analyse(validEvents)
+        val sessions = taskSessionAnalyzer.analyse(analysisEvents)
         val activityHypotheses = activityInferenceEngine.infer(sessions)
         val recurringTaskPatterns = recurringTaskPatternAnalyzer.analyse(sessions)
         val recurrence = recurrenceAnalyzer.analyze(
-            validEvents,
+            analysisEvents,
             minimumObservations = minimumRecurrenceObservations
         )
         return AutomateThisLearningReport(
-            analysedEventCount = validEvents.size,
+            analysedEventCount = analysisEvents.size,
             sequences = sequences,
             recurrencePredictions = recurrence,
             taskSessions = sessions,
             activityHypotheses = activityHypotheses,
             recurringTaskPatterns = recurringTaskPatterns,
-            draftOpportunities = opportunityEngine.suggest(sequences)
+            draftOpportunities = opportunityEngine.suggest(sequences),
+            captureActive = capture?.active ?: false,
+            captureEventCount = analysisEvents.size,
+            captureStartTimestamp = capture?.startedAt,
+            captureCompleted = capture?.endedAt != null
         )
     }
 }
