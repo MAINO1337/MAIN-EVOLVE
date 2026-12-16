@@ -526,7 +526,7 @@ jobs:
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     run_id: context.runId,
-                    per_page: 100,
+                    per_page: 30,
                     page
                   });
                 } catch (error) {
@@ -545,7 +545,7 @@ jobs:
             for (let page = 1; ; page++) {
               const response = await requestJobsPage(page);
               jobs.push(...response.data.jobs);
-              if (response.data.jobs.length < 100) break;
+              if (response.data.jobs.length < 30) break;
             }
             core.info(`Loaded ${jobs.length} verification jobs for the consolidated verdict.`);
             const suites = new Map();
