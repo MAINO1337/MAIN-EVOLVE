@@ -24,7 +24,7 @@ env:
 
 jobs:
   reconcile-history:
-    name: Inventory every Actions run and identify exact duplicates
+    name: Inventory every Actions run and reconcile exact + descendant passes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -124,7 +124,7 @@ jobs:
               .addRaw('Retrieved **'+runs.length+'** of **'+total+'** API-reported runs. Inventory complete: **'+report.inventory_complete+'**.')
               .addTable([['Metric','Count'],...Object.entries(counts).map(([k,v])=>[k,String(v)])])
               .addHeading('Workflow breakdown',2).addTable(table)
-              .addRaw('Only the same workflow ID + exact source SHA + event + workflow path can be deduplicated. A successful equivalent run supersedes failed/cancelled duplicates. No history is deleted; different commits are never assumed equivalent.')
+              .addRaw('A failed/cancelled run is superseded only by an exact same-commit success or a later successful run on the same branch and workflow when GitHub proves the old commit is an ancestor. Diverged commits and runs without a verified successor remain outstanding. No history is deleted.')
               .write();
             core.setOutput('complete',String(report.inventory_complete));
 
