@@ -26,9 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.automation.AutomationFlow
-import com.maino.evolve.automation.AutomationBlockType
-import com.maino.evolve.automation.AutomationConnection
-import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
@@ -59,7 +56,6 @@ fun EvolveDashboard(
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
     onCreateWorkflow: () -> Unit,
-    onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,

@@ -186,9 +186,6 @@ class MainActivity : ComponentActivity() {
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
-                    onSaveOpportunity = { name, steps ->
-                        lifecycleScope.launch { workflowRepository.saveDraft(name, steps) }
-                    },
                     onSaveAutomationFlow = { flow ->
                         lifecycleScope.launch { workflowRepository.saveFlow(flow) }
                     },
