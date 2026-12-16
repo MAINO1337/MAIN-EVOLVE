@@ -74,7 +74,29 @@ jobs:
               }
             }
 
-            const counts = { total: runs.length, success: 0, failure: 0, cancelled: 0, skipped: 0, active: 0, superseded: superseded.size, unique_exact_coverage_keys: groups.size };
+            // A later successful run on the same branch/workflow may supersede an older
+            // failure or cancellation, but only when GitHub proves the old commit is an ancestor.
+            const ancestryCache = new Map();
+            const isAncestor = async (base, head) => {
+              const k = base + '...' + head;
+              if (ancestryCache.has(k)) return ancestryCache.get(k);
+              const result = await github.rest.repos.compareCommits({ owner, repo, base, head });
+              const ok = result.data.status === 'ahead' || result.data.status === 'identical';
+              ancestryCache.set(k, ok);
+              return ok;
+            };
+            const oldUnresolved = runs.filter(r => r.status === 'completed' && ['failure','cancelled'].includes(r.conclusion) && !superseded.has(r.id));
+            for (const r of oldUnresolved) {
+              const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.event === r.event && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
+              for (const w of laterPasses) {
+                try {
+                  if (await isAncestor(r.head_sha, w.head_sha)) { superseded.add(r.id); core.info('Covered cancelled/failed run #' + r.run_number + ' by descendant success #' + w.run_number + '.'); break; }
+                } catch (error) { core.warning('Could not prove ancestry for run #' + r.run_number + ': ' + error.message); }
+              }
+            }
+            const unresolvedCancelled = runs.filter(r => r.status === 'completed' && r.conclusion === 'cancelled' && !superseded.has(r.id)).length;
+            const unresolvedFailure = runs.filter(r => r.status === 'completed' && r.conclusion === 'failure' && !superseded.has(r.id)).length;
+            const counts = { total: runs.length, success: 0, failure: 0, cancelled: 0, skipped: 0, active: 0, superseded: superseded.size, unresolved_cancelled: unresolvedCancelled, unresolved_failure: unresolvedFailure, unique_exact_coverage_keys: groups.size };
             const byWorkflow = new Map();
             const rows = runs.map(r => {
               const state = r.status === 'completed' ? (r.conclusion || 'unknown') : r.status;
@@ -91,7 +113,7 @@ jobs:
               else if (state === 'cancelled') s.cancelled++;
               else if (state !== 'skipped') s.active++;
               if (superseded.has(r.id)) s.superseded++;
-              return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), superseded_by_equivalent_success:superseded.has(r.id), url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
+              return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), superseded_by_equivalent_success:superseded.has(r.id), superseded_by_verified_success:superseded.has(r.id), repair_queue:!superseded.has(r.id) && r.status==='completed' && ['failure','cancelled'].includes(r.conclusion), url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
             });
             const report = { generated_at:new Date().toISOString(), repository:owner+'/'+repo, api_reported_total:total, retrieved_total:runs.length, inventory_complete:runs.length===total, counts, workflows:[...byWorkflow.entries()].map(([name,s])=>({name,...s})).sort((a,b)=>b.failure-a.failure), runs:rows };
             require('fs').writeFileSync('actions-history-reconciliation.json', JSON.stringify(report,null,2));
