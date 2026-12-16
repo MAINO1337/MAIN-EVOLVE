@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationConnection
+import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
@@ -193,15 +196,71 @@ fun EvolveDashboard(
             Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
             opportunities.take(3).forEach { opportunity ->
+                var reviewedPurpose by remember(opportunity.name) { mutableStateOf("") }
+                var preferredTiming by remember(opportunity.name) {
+                    mutableStateOf("When " + opportunity.trigger.lowercase().replace("_", " ") + " occurs")
+                }
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
-                        Text("Trigger: ${opportunity.trigger} | Confidence: ${(opportunity.confidence * 100).toInt()}%",
+                        Text("Observed trigger: ${opportunity.trigger} | Heuristic confidence: ${(opportunity.confidence * 100).toInt()}%",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
-                        OutlinedButton(onClick = {
-                            onSaveOpportunity(opportunity.name, opportunity.steps)
-                        }) { Text("SAVE AS DRAFT") }
+                        Text("The learner has detected a repeatable pattern, not your intention. Confirm what the task means before saving it.",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        OutlinedTextField(
+                            value = reviewedPurpose,
+                            onValueChange = { reviewedPurpose = it.take(80) },
+                            label = { Text("What were you trying to accomplish?") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = preferredTiming,
+                            onValueChange = { preferredTiming = it.take(120) },
+                            label = { Text("When should this task normally trigger?") },
+                            supportingText = { Text("Saved as your timing preference; this draft does not schedule or execute anything.") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Button(
+                            enabled = reviewedPurpose.isNotBlank(),
+                            onClick = {
+                                val triggerNode = AutomationNode(
+                                    type = AutomationBlockType.TRIGGER,
+                                    title = "Observed trigger: " + opportunity.trigger,
+                                    config = mapOf("event" to opportunity.trigger)
+                                )
+                                val logNode = AutomationNode(
+                                    type = AutomationBlockType.LOG_EVENT,
+                                    title = "Record reviewed task",
+                                    config = mapOf("message" to "User-confirmed task: " + reviewedPurpose)
+                                )
+                                val endNode = AutomationNode(type = AutomationBlockType.END)
+                                val reviewedFlow = AutomationFlow(
+                                    name = reviewedPurpose.trim().take(80),
+                                    nodes = listOf(triggerNode, logNode, endNode),
+                                    connections = listOf(
+                                        AutomationConnection(triggerNode.id, "NEXT", logNode.id),
+                                        AutomationConnection(logNode.id, "NEXT", endNode.id)
+                                    ),
+                                    variables = mapOf(
+                                        "userPurpose" to reviewedPurpose.trim(),
+                                        "preferredTiming" to preferredTiming.trim(),
+                                        "observedPattern" to opportunity.name,
+                                        "heuristicConfidence" to opportunity.confidence.toString()
+                                    ),
+                                    constraints = listOf(
+                                        "USER_REVIEWED_LEARNING_DRAFT",
+                                        "PREFERRED_TIMING_IS_METADATA_ONLY",
+                                        "REAL_WORLD_EXECUTION_DISABLED"
+                                    ),
+                                    sourceFormat = "MAINO_LEARNING_REVIEW"
+                                )
+                                onSaveAutomationFlow(reviewedFlow)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("CONFIRM AND SAVE LEARNING DRAFT") }
                     }
                 }
             }
