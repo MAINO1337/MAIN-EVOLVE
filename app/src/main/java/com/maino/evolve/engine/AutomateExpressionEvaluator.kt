@@ -191,6 +191,8 @@ object AutomateExpressionEvaluator {
                     ?: throw IllegalArgumentException("Invalid number '${token.value}'.")
                 token.kind == Kind.STRING -> token.value
                 token.value == "null" -> null
+                token.value == "true" -> 1
+                token.value == "false" -> 0
                 token.value == "(" -> conditional().also { expect(")") }
                 token.value == "[" -> {
                     val result = mutableListOf<Any?>()
