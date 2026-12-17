@@ -23,6 +23,51 @@ class AutomateFloDecoderTest {
         assertTrue(AutomationFlowValidator().validate(flow).valid)
     }
 
+    @Test fun decodesVerifiedActivityStartBlockAndRetainsOriginalBytes() {
+        val bytes = sampleFlowWithActivityStart()
+        val flow = AutomateFloDecoder.decode(bytes, "Launch app")
+        val launch = flow.nodes.first { it.type == AutomationBlockType.OPEN_APP }
+        assertEquals("com.example.targetapp", launch.config["packageName"])
+        assertEquals("com.example.targetapp.MainActivity", launch.config["className"])
+        assertEquals("LLAMALAB_FLO_PARTIAL", flow.sourceFormat)
+        assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), flow.sourcePayloadBase64)
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
+    private fun sampleFlowWithActivityStart(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 4) // next statement ID 2
+            writeUnsigned(out, 2) // FlowBeginning + ActivityStart
+            writeUnsigned(out, 2144) // FlowBeginning 1072
+            writeUnsigned(out, 2) // statement ID 1
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2002) // ActivityStart 1001
+            writeUnsigned(out, 4) // statement ID 2
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 0) // onComplete
+            writeStringExpression(out, "com.example.targetapp")
+            writeStringExpression(out, "com.example.targetapp.MainActivity")
+            repeat(8) { writeUnsigned(out, 0) } // action, URI, MIME, categories, extras, flags, options, chooser
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0) // hidden
+            out.writeByte(0) // parallel
+            writeUnsigned(out, 0) // payload variable
+            writeUnsigned(out, 0) // fiber URI variable
+            writeUnsigned(out, 3) // back-reference to ActivityStart
+        }
+    }.toByteArray()
+
+    private fun writeStringExpression(out: DataOutputStream, value: String) {
+        writeUnsigned(out, 212) // StringExpr 106
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        writeUnsigned(out, bytes.size.toLong())
+        out.write(bytes)
+    }
+
     @Test fun unsupportedBlockIsNotGuessed() {
         val bytes = sampleWithUnsupportedBlock(9999)
         val result = AutomationImportService.import("unknown.flo", bytes)
