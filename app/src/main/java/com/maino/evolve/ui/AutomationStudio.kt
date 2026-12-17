@@ -357,7 +357,7 @@ fun AutomationStudio(
         ) { Text("SAVE AUTOMATION") }
 
         Button(
-            onClick = { onSave(currentFlow); onRun(currentFlow); status = "LIVE EXECUTION REQUESTED — SEE EXECUTION HISTORY" },
+            onClick = { onRun(currentFlow); status = "LIVE EXECUTION REQUESTED — SEE EXECUTION HISTORY" },
             enabled = validation.valid && selectedRecord != null,
             modifier = Modifier.fillMaxWidth()
         ) { Text("EXECUTE SAVED WORKFLOW ON DEVICE") }
@@ -371,7 +371,6 @@ fun AutomationStudio(
         )
         OutlinedButton(
             onClick = {
-                onSave(currentFlow)
                 onSchedule(currentFlow, repeatMinutes.toLong())
                 status = "PERSISTENT BACKGROUND SCHEDULE REQUESTED"
             },
