@@ -17,7 +17,6 @@ on:
   push:
     branches:
       - main
-      - "repair/**"
     paths:
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/branch-ci.yml"
