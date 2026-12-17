@@ -70,4 +70,9 @@ class AutomateExpressionEvaluatorTest {
         assertEquals("{\"count\" as Int:3.0,\"link\" as Uri:\"https://example.com\"}", AutomateExpressionEvaluator.toExpressionSource(dictionary))
     }
 
+
+    @Test fun formatsAutomateTimestamps() {
+        assertEquals("1970", AutomateExpressionEvaluator.evaluate("dateFormat(0, \"yyyy\", \"UTC\")"))
+    }
+
 }
