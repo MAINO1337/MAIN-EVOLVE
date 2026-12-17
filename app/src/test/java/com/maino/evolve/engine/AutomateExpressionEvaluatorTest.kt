@@ -61,4 +61,13 @@ class AutomateExpressionEvaluatorTest {
             AutomateExpressionEvaluator.evaluate("99999999999999999999n + 1n"))
     }
 
+
+    @Test fun parsesAndPreservesAutomateDictionaryConversionTypes() {
+        val source = "{\"count\" as Int: 3, \"link\" as Uri: \"https://example.com\"}"
+        val dictionary = AutomateExpressionEvaluator.evaluate(source) as Map<*, *>
+        assertEquals(AutomateTypedValue(3.0, "Int"), dictionary["count"])
+        assertEquals(AutomateTypedValue("https://example.com", "Uri"), dictionary["link"])
+        assertEquals(source, AutomateExpressionEvaluator.toExpressionSource(dictionary))
+    }
+
 }
