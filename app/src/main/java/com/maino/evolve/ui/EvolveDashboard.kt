@@ -9,7 +9,6 @@ import android.content.Intent
 import android.provider.Settings
 import android.net.Uri
 import android.content.Context
-import android.content.pm.DevicePolicyManager
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
