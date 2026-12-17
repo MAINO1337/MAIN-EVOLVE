@@ -113,7 +113,10 @@ jobs:
             const supersededReason = new Map();
             const oldUnresolved = runs.filter(r => r.status === 'completed' && ['failure','cancelled'].includes(r.conclusion) && !superseded.has(r.id));
             for (const r of oldUnresolved) {
-              const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.event === r.event && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
+              // Trigger type does not change the suite contract. A later successful
+              // descendant run of the same workflow definition/path and branch can
+              // supersede a failed manual run as well as a failed push-triggered run.
+              const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
               for (const w of laterPasses) {
                 try {
                   if (await isAncestor(r.head_sha, w.head_sha)) {
