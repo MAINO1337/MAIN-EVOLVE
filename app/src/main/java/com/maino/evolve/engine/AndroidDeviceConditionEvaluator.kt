@@ -26,7 +26,14 @@ class AndroidDeviceConditionEvaluator(context: Context) : WorkflowConditionEvalu
     private val usage = app.getSystemService(UsageStatsManager::class.java)
 
     override fun evaluate(node: AutomationNode, variables: Map<String, String>): Boolean {
-        val expression = node.config["expression"]?.lowercase()?.takeIf { it.isNotBlank() } ?: when (node.type) {\n            AutomationBlockType.CHECK_NETWORK -> "networkavailable"\n            AutomationBlockType.CHECK_BATTERY -> "batterylevel"\n            AutomationBlockType.CHECK_CHARGING -> "batterycharging"\n            AutomationBlockType.CHECK_WIFI_SSID -> "wificonnected"\n            AutomationBlockType.CHECK_TIME_RANGE -> "timerange"\n            else -> ""\n        }
+        val expression = node.config["expression"]?.lowercase()?.takeIf { it.isNotBlank() } ?: when (node.type) {
+            AutomationBlockType.CHECK_NETWORK -> "networkavailable"
+            AutomationBlockType.CHECK_BATTERY -> "batterylevel"
+            AutomationBlockType.CHECK_CHARGING -> "batterycharging"
+            AutomationBlockType.CHECK_WIFI_SSID -> "wificonnected"
+            AutomationBlockType.CHECK_TIME_RANGE -> "timerange"
+            else -> ""
+        }
         return try {
             when (expression) {
                 "network", "networkavailable", "check_network" ->
