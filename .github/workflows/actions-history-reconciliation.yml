@@ -120,10 +120,10 @@ jobs:
                 }), 'Matrix jobs for run #' + run.run_number);
                 const jobs = jobsResponse.data.jobs || [];
                 const testJobs = jobs.filter(j => /JVM tests|JVM unit tests|Android instrumentation|Android lint/i.test(j.name));
-                if (run.conclusion === 'cancelled' && (testJobs.length === 0 || !testJobs.some(j => j.started_at))) {
+                if (['cancelled','failure'].includes(run.conclusion) && (testJobs.length === 0 || !testJobs.some(j => j.started_at))) {
                   noJobsStarted.add(run.id);
                   matrixSnapshotCache.set(run.id, null);
-                  core.info('Matrix run #' + run.run_number + ' was cancelled before any test job started.');
+                  core.info('Matrix run #' + run.run_number + ' ended with ' + run.conclusion + ' before any test job started.');
                   return null;
                 }
                 const discovery = jobs.find(j => /Discover.*branch/i.test(j.name));
@@ -284,9 +284,11 @@ jobs:
                 }
               }
             }
-            const unresolvedCancelled = runs.filter(r => r.status === 'completed' && r.conclusion === 'cancelled' && !superseded.has(r.id)).length;
-            const unresolvedFailure = runs.filter(r => r.status === 'completed' && r.conclusion === 'failure' && !superseded.has(r.id)).length;
-            const counts = { total: runs.length, success: 0, failure: 0, cancelled: 0, skipped: 0, active: 0, superseded: superseded.size, unresolved_cancelled: unresolvedCancelled, unresolved_failure: unresolvedFailure, unique_exact_coverage_keys: groups.size };
+            const unresolvedCancelled = runs.filter(r => r.status === 'completed' && r.conclusion === 'cancelled' && !superseded.has(r.id) && !noJobsStarted.has(r.id)).length;
+            const unresolvedFailure = runs.filter(r => r.status === 'completed' && r.conclusion === 'failure' && !superseded.has(r.id) && !noJobsStarted.has(r.id)).length;
+            const preExecutionCancelled = runs.filter(r => r.status === 'completed' && r.conclusion === 'cancelled' && noJobsStarted.has(r.id)).length;
+            const preExecutionFailure = runs.filter(r => r.status === 'completed' && r.conclusion === 'failure' && noJobsStarted.has(r.id)).length;
+            const counts = { total: runs.length, success: 0, failure: 0, cancelled: 0, skipped: 0, active: 0, superseded: superseded.size, unresolved_cancelled: unresolvedCancelled, unresolved_failure: unresolvedFailure, cancelled_before_execution: preExecutionCancelled, failure_before_execution: preExecutionFailure, unique_exact_coverage_keys: groups.size };
             const byWorkflow = new Map();
             const rows = runs.map(r => {
               const state = r.status === 'completed' ? (r.conclusion || 'unknown') : r.status;
