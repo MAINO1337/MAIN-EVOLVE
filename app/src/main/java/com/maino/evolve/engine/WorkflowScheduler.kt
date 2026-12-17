@@ -80,7 +80,9 @@ class WorkflowExecutionWorker(
         val startedAt = System.currentTimeMillis()
         val dao = database.workflowExecutionDao()
         val recoveredAt = System.currentTimeMillis()
-        dao.findRunning().filter { it.workflowId == record.id }.forEach { stale ->
+        dao.findRunning().filter {
+            it.workflowId == record.id && recoveredAt - it.startedAt > 5 * 60 * 1000L
+        }.forEach { stale ->
             dao.insert(stale.copy(
                 finishedAt = recoveredAt,
                 trace = stale.trace + "\nINTERRUPTED: WorkManager resumed after an unfinished attempt.",
