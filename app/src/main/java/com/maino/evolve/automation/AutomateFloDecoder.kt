@@ -3,7 +3,8 @@ package com.maino.evolve.automation
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.nio.ByteBuffer
-import java.nio.ByteOrder\nimport java.util.Base64
+import java.nio.ByteOrder
+import java.util.Base64
 
 /**
  * Independent, deliberately bounded reader for a verified subset of the
