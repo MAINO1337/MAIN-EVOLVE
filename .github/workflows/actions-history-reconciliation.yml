@@ -180,6 +180,14 @@ jobs:
                           const jobLog = await downloadLog(job.id);
                           const checkout = jobLog.match(/git checkout --progress --force ([0-9a-f]{40})/i);
                           if (checkout) return [branch, checkout[1]];
+                          // Older workflows checked out the branch ref, then logged
+                          // the resolved SHA with git log -1 --format=%H.
+                          const marker = jobLog.indexOf('git log -1 --format=%H');
+                          if (marker >= 0) {
+                            const afterCheckout = jobLog.slice(marker, marker + 1200);
+                            const resolved = afterCheckout.match(/Z ([0-9a-f]{40})/);
+                            if (resolved) return [branch, resolved[1]];
+                          }
                         } catch (error) {
                           core.debug('Could not read matrix checkout for ' + branch + ' in job ' + job.id + ': ' + error.message);
                         }
