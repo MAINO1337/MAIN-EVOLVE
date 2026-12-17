@@ -36,7 +36,7 @@ import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
 import com.maino.evolve.engine.AndroidDeviceConditionEvaluator
 import com.maino.evolve.engine.AndroidWorkflowActionDispatcher
-import com.maino.evolve.engine.AutomationFlowRuntime
+import com.maino.evolve.engine.AutomationFlowRuntime\nimport com.maino.evolve.engine.WorkflowScheduler
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
