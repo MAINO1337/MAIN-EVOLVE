@@ -136,7 +136,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 ),
                                 sourceFormat = "LLAMALAB_FLO_OPAQUE",
-                                sourceVersion = result.header.version.toString()
+                                sourceVersion = result.header.version.toString(),
+                                sourcePayloadBase64 = result.originalBase64
                             )
                             workflowRepository.saveFlow(flow)
                             Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
