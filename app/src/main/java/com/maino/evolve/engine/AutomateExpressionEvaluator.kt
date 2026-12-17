@@ -2,9 +2,6 @@ package com.maino.evolve.engine
 
 import java.math.BigDecimal
 import java.math.BigInteger
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Independent evaluator for the documented Automate expression subset.
@@ -212,7 +209,7 @@ object AutomateExpressionEvaluator {
                 expect("]")
                 value = when (val target = value) {
                     is List<*> -> target.getOrNull(asLong(key).toInt().let { if (it < 0) target.size + it else it })
-                    is Map<*, *> -> target[key]
+                    is Map<*, *> -> target[stringify(key)]
                     is String -> target.getOrNull(asLong(key).toInt())?.code
                     else -> null
                 }
@@ -250,7 +247,7 @@ object AutomateExpressionEvaluator {
                             } else null
                             expect(":")
                             val value = conditional()
-                            result[key] = if (conversionType == null) value else AutomateTypedValue(value, conversionType)
+                            result[stringify(key)] = if (conversionType == null) value else AutomateTypedValue(value, conversionType)
                         } while (accept(","))
                         expect("}")
                     }
