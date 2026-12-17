@@ -62,7 +62,8 @@ jobs:
               passed = validLedgerPass || validLegacyPass;
               if (!validLedgerPass && validLegacyPass) {
                 try {
-                  await github.rest.checks.create({
+                  try {
+              await github.rest.checks.create({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     name,
@@ -122,8 +123,11 @@ jobs:
                 title: 'Reusable test pass',
                 summary: 'Reusable JVM + Gradle pass. Exact suite and source/config fingerprint. Source commit: ' + process.env.TARGET_SHA
               }
-            });
-            core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
+              });
+              core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
+            } catch (error) {
+              core.warning('Tests passed, but the durable pass ledger could not be written: ' + error.message);
+            }
       - name: Upload JVM reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -182,7 +186,8 @@ jobs:
               passed = validLedgerPass || validLegacyPass;
               if (!validLedgerPass && validLegacyPass) {
                 try {
-                  await github.rest.checks.create({
+                  try {
+              await github.rest.checks.create({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     name,
@@ -242,8 +247,11 @@ jobs:
                 title: 'Reusable test pass',
                 summary: 'Reusable Android lint pass. Exact suite and source/config fingerprint. Source commit: ' + process.env.TARGET_SHA
               }
-            });
-            core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
+              });
+              core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
+            } catch (error) {
+              core.warning('Tests passed, but the durable pass ledger could not be written: ' + error.message);
+            }
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v4
