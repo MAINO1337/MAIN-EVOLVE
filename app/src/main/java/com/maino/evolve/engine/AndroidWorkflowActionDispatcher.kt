@@ -47,7 +47,7 @@ class AndroidWorkflowActionDispatcher(
                 mainHandler.post { Toast.makeText(app, message, Toast.LENGTH_SHORT).show() }
                 WorkflowActionOutcome(true, "Toast queued on Android main thread.")
             }
-            AutomationBlockType.OPEN_APP -> openApp(node.config["packageName"].orEmpty())
+            AutomationBlockType.OPEN_APP -> openApp(node)
             AutomationBlockType.SHOW_NOTIFICATION -> showNotification(node)
             AutomationBlockType.SHELL_COMMAND -> runShizukuCommand(node.config["command"].orEmpty())
             AutomationBlockType.SET_WIFI_STATE -> openConnectivityPanel(
@@ -67,9 +67,16 @@ class AndroidWorkflowActionDispatcher(
         }
     }
 
-    private fun openApp(packageName: String): WorkflowActionOutcome {
+    private fun openApp(node: AutomationNode): WorkflowActionOutcome {
+        val packageName = node.config["packageName"].orEmpty()
         if (packageName.isBlank()) return WorkflowActionOutcome(false, "OPEN_APP requires packageName.")
-        val className = node.config["className"].orEmpty()
+        val rawClassName = node.config["className"].orEmpty()
+        val className = when {
+            rawClassName.isBlank() -> ""
+            rawClassName.startsWith(".") -> packageName + rawClassName
+            '.' !in rawClassName -> "$packageName.$rawClassName"
+            else -> rawClassName
+        }
         val intent = if (className.isNotBlank()) {
             Intent().setClassName(packageName, className)
         } else {
