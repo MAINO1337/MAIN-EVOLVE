@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="evolve_accessibility_description">Optional user-enabled automation controls. EVOLVE can perform explicitly approved taps and Back or Home actions. It does not read screen text, inspect window contents, capture keystrokes, or read notifications.</string>
+</resources>

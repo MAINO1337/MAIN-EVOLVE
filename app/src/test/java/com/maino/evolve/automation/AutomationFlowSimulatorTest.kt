@@ -60,6 +60,103 @@ class AutomationFlowSimulatorTest {
         assertNotNull(result.blockedReason)
     }
 
+    @Test fun simulatesImportedArrayAndDictionaryOperations() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val add = AutomationNode(type = AutomationBlockType.ARRAY_ADD, config = mapOf(
+            "arrayName" to "items", "index" to "0", "value" to "alpha"
+        ))
+        val put = AutomationNode(type = AutomationBlockType.DICTIONARY_PUT, config = mapOf(
+            "dictionaryName" to "settings", "key" to "mode", "value" to "quiet"
+        ))
+        val remove = AutomationNode(type = AutomationBlockType.ARRAY_REMOVE, config = mapOf(
+            "arrayName" to "items", "index" to "0", "oldValueVariable" to "removed"
+        ))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Collection simulation",
+            nodes = listOf(trigger, add, put, remove, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", add.id),
+                AutomationConnection(add.id, "NEXT", put.id),
+                AutomationConnection(put.id, "NEXT", remove.id),
+                AutomationConnection(remove.id, "NEXT", end.id)
+            )
+        )
+        val result = simulator.run(flow, "MANUAL")
+        assertTrue(result.completed)
+        assertEquals(emptyList<String>(), result.finalState.arrays["items"])
+        assertEquals("alpha", result.finalState.variables["removed"])
+        assertEquals("quiet", result.finalState.dictionaries["settings"]?.get("mode"))
+    }
+
+    @Test fun simulatesArraySetDictionaryRemoveAndLabel() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val set = AutomationNode(type = AutomationBlockType.ARRAY_SET, config = mapOf(
+            "arrayName" to "items", "index" to "1", "value" to "updated"
+        ))
+        val remove = AutomationNode(type = AutomationBlockType.DICTIONARY_REMOVE, config = mapOf(
+            "dictionaryName" to "settings", "key" to "obsolete", "oldValueVariable" to "removedSetting"
+        ))
+        val label = AutomationNode(type = AutomationBlockType.LABEL, config = mapOf("label" to "checkpoint"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Collection mutation simulation",
+            nodes = listOf(trigger, set, remove, label, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", set.id),
+                AutomationConnection(set.id, "NEXT", remove.id),
+                AutomationConnection(remove.id, "NEXT", label.id),
+                AutomationConnection(label.id, "NEXT", end.id)
+            )
+        )
+        val initial = VirtualDeviceState(
+            arrays = mapOf("items" to listOf("first", "second")),
+            dictionaries = mapOf("settings" to mapOf("obsolete" to "old-value"))
+        )
+        val result = simulator.run(flow, "MANUAL", initial)
+        assertTrue(result.completed)
+        assertEquals(listOf("first", "updated"), result.finalState.arrays["items"])
+        assertFalse(result.finalState.dictionaries["settings"].orEmpty().containsKey("obsolete"))
+        assertEquals("old-value", result.finalState.variables["removedSetting"])
+        assertTrue(result.trace.contains("LABEL: checkpoint"))
+    }
+
+    @Test fun blocksEveryRealWorldActionTypeInsideSandbox() {
+        val blockedTypes = listOf(
+            AutomationBlockType.SHOW_NOTIFICATION,
+            AutomationBlockType.OPEN_APP,
+            AutomationBlockType.APP_KILL,
+            AutomationBlockType.SET_WIFI_STATE,
+            AutomationBlockType.SHOW_TOAST,
+            AutomationBlockType.SET_BLUETOOTH_STATE,
+            AutomationBlockType.SET_AIRPLANE_MODE_STATE,
+            AutomationBlockType.HTTP_REQUEST,
+            AutomationBlockType.SHELL_COMMAND,
+            AutomationBlockType.OPEN_URL,
+            AutomationBlockType.DIAL_NUMBER,
+            AutomationBlockType.SHARE_TEXT,
+            AutomationBlockType.SET_VOLUME,
+            AutomationBlockType.VIBRATE,
+            AutomationBlockType.SET_SCREEN_BRIGHTNESS
+        )
+        blockedTypes.forEach { type ->
+            val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+            val action = AutomationNode(type = type)
+            val end = AutomationNode(type = AutomationBlockType.END)
+            val flow = AutomationFlow(
+                name = "Sandbox action block",
+                nodes = listOf(trigger, action, end),
+                connections = listOf(
+                    AutomationConnection(trigger.id, "NEXT", action.id),
+                    AutomationConnection(action.id, "NEXT", end.id)
+                )
+            )
+            val result = simulator.run(flow, "MANUAL")
+            assertFalse("$type must be blocked in simulation", result.completed)
+            assertNotNull(result.blockedReason)
+        }
+    }
+
     @Test fun rejectsTriggerMismatch() {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)

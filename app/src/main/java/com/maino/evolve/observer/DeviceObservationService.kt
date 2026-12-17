@@ -12,29 +12,56 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * User-controlled foreground observation. A persistent notification makes
  * collection visible and provides an immediate Stop control.
  */
 class DeviceObservationService : Service() {
+    private lateinit var repository: EventRepository
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
+    private lateinit var usageStatsObserver: UsageStatsObserver
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        val repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao())
+        repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao()) { type, attributes ->
+            com.maino.evolve.engine.WorkflowEventRouter.route(applicationContext, type, attributes)
+        }
         networkObserver = NetworkObserver(applicationContext, repository)
         systemSignalObserver = SystemSignalObserver(applicationContext, repository)
+        usageStatsObserver = UsageStatsObserver(applicationContext, repository)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
-                .putBoolean(OBSERVATION_ENABLED, false).apply()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
+            val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+            val captureWasEnabled = preferences.getBoolean(TASK_CAPTURE_ENABLED, false)
+            preferences.edit()
+                .putBoolean(OBSERVATION_ENABLED, false)
+                .putBoolean(TASK_CAPTURE_ENABLED, false)
+                .apply()
+            if (captureWasEnabled) {
+                serviceScope.launch {
+                    repository.record("TASK_CAPTURE_STOPPED", "AutomateThis",
+                        "Task capture ended because the observation service was stopped.")
+                    withContext(Dispatchers.Main) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf(startId)
+                    }
+                }
+            } else {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
             return START_NOT_STICKY
         }
 
@@ -51,6 +78,7 @@ class DeviceObservationService : Service() {
             }
             networkObserver.start()
             systemSignalObserver.start()
+            usageStatsObserver.start()
             START_STICKY
         } catch (_: SecurityException) {
             stopSelf(startId)
@@ -64,6 +92,8 @@ class DeviceObservationService : Service() {
     override fun onDestroy() {
         if (::networkObserver.isInitialized) networkObserver.stop()
         if (::systemSignalObserver.isInitialized) systemSignalObserver.stop()
+        if (::usageStatsObserver.isInitialized) usageStatsObserver.close()
+        serviceScope.cancel()
         super.onDestroy()
     }
 
@@ -94,9 +124,9 @@ class DeviceObservationService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("MAINO EVOLVE observation active")
-            .setContentText("Local network, power and display signals only. Tap Stop to pause.")
+            .setContentText("Local device and optional app-usage signals. Tap Stop to pause.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "MAINO EVOLVE is recording permitted device-state signals locally. It does not capture screen content, keystrokes or messages."
+                "MAINO EVOLVE records permitted device-state signals and, only with Usage Access, package-level app foreground transitions locally. It does not capture screen content, keystrokes, notifications or messages."
             ))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -113,5 +143,6 @@ class DeviceObservationService : Service() {
         private const val STOP_REQUEST_CODE = 7302
         private const val PREFERENCES = "evolve_settings"
         private const val OBSERVATION_ENABLED = "observation_enabled"
+        private const val TASK_CAPTURE_ENABLED = "task_capture_enabled"
     }
 }

@@ -58,4 +58,20 @@ class ActivityInferenceEngineTest {
         )))
         assertTrue(result.all { it.heuristicEvidenceScore in 0.0..ActivityInferenceEngine.MAX_HEURISTIC_SCORE })
     }
+    @Test fun infersAppUsageSessionWithoutClaimingPurpose() {
+        val session = TaskSession(
+            startTimestamp = 1000L,
+            endTimestamp = 2000L,
+            events = listOf(
+                DeviceEvent("1", "APP_FOREGROUND", "UsageStatsManager", 1000L, "opened", "package=com.example.mail"),
+                DeviceEvent("2", "APP_BACKGROUND", "UsageStatsManager", 2000L, "closed", "package=com.example.mail")
+            ),
+            eventTypes = listOf("APP_FOREGROUND", "APP_BACKGROUND"),
+            contextFingerprint = "app=com.example.mail"
+        )
+        val result = ActivityInferenceEngine().infer(listOf(session)).single()
+        assertEquals("APP_USAGE_SESSION", result.activityClass)
+        assertFalse(result.userPurposeKnown)
+        assertTrue(result.explanation.contains("purpose is not inferred"))
+    }
 }

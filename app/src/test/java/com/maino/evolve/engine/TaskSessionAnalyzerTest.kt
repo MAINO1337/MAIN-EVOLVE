@@ -63,6 +63,15 @@ class TaskSessionAnalyzerTest {
         assertTrue(!fingerprint.contains("private"))
     }
 
+    @Test fun fingerprintRecognizesCanonicalPackageNameAttribute() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "APP_FOREGROUND", 1_000L, "UsageStatsManager", "packageName=com.example.work"),
+            event("2", "APP_BACKGROUND", 2_000L, "UsageStatsManager", "packageName=com.example.work")
+        ))
+        assertEquals(1, sessions.size)
+        assertTrue(sessions.single().contextFingerprint.contains("app=com.example.work"))
+    }
+
     @Test fun sortsOutOfOrderInputBeforeGrouping() {
         val sessions = analyzer.analyse(listOf(
             event("2", "SCREEN_OFF", 2_000L),

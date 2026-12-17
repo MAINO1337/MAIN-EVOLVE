@@ -62,6 +62,34 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals("new", database.eventDao().observeRecent().first().single().id)
     }
 
+    @Test fun workflowExecutionHistoryPersistsAndRecoversRunningRecords() = runBlocking {
+        val dao = database.workflowExecutionDao()
+        val running = WorkflowExecutionRecord(
+            id = "execution-1",
+            workflowId = "workflow-1",
+            workflowName = "Recovery test",
+            trigger = "MANUAL",
+            startedAt = 100L,
+            finishedAt = 100L,
+            completed = false,
+            trace = "RUNNING",
+            blockedReason = "RUNNING"
+        )
+        dao.insert(running)
+        assertEquals(running, dao.findById("execution-1"))
+        assertEquals(listOf(running), dao.findRunning())
+
+        val completed = running.copy(
+            finishedAt = 150L,
+            completed = true,
+            trace = "TRIGGER MATCH\nFLOW END",
+            blockedReason = ""
+        )
+        dao.insert(completed)
+        assertTrue(dao.findRunning().isEmpty())
+        assertEquals(completed, dao.observeRecent().first().single())
+    }
+
     @Test fun genomeRecordsCanBePersisted() = runBlocking {
         val record = GenomeRecord("genome-1", "TRIGGER:NETWORK_LOST\nEND", "parent-1", 2, 0.9, 100L)
         database.genomeDao().upsert(record)

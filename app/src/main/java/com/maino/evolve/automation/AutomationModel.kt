@@ -21,14 +21,31 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     ACTION("ACTION", "Action"),
     WAIT("ACTION", "Wait"),
     SET_VARIABLE("ACTION", "Set variable"),
+    ARRAY_ADD("ACTION", "Add array element"),
+    ARRAY_REMOVE("ACTION", "Remove array element"),
+    ARRAY_SET("ACTION", "Set array element"),
+    DICTIONARY_PUT("ACTION", "Put dictionary entry"),
+    DICTIONARY_REMOVE("ACTION", "Remove dictionary entry"),
     LOG_EVENT("ACTION", "Log event"),
     SHOW_NOTIFICATION("ACTION", "Show notification"),
     OPEN_APP("ACTION", "Open app"),
+    OPEN_URL("ACTION", "Open web address"),
+    DIAL_NUMBER("ACTION", "Open phone dialer"),
+    SHARE_TEXT("ACTION", "Share text"),
+    SET_VOLUME("ACTION", "Set media volume"),
+    VIBRATE("ACTION", "Vibrate device"),
+    SET_SCREEN_BRIGHTNESS("ACTION", "Set screen brightness"),
+    APP_KILL("ACTION", "Stop app"),
+    SET_WIFI_STATE("ACTION", "Set Wi-Fi state"),
+    SHOW_TOAST("ACTION", "Show toast"),
+    SET_BLUETOOTH_STATE("ACTION", "Set Bluetooth state"),
+    SET_AIRPLANE_MODE_STATE("ACTION", "Set airplane mode state"),
     HTTP_REQUEST("ACTION", "HTTP request"),
     SHELL_COMMAND("PRIVILEGED", "Shizuku shell command"),
     BRANCH("CONTROL", "If / else"),
     LOOP("CONTROL", "Loop (bounded)"),
     DELAY_UNTIL("CONTROL", "Wait until"),
+    LABEL("CONTROL", "Label"),
     END("CONTROL", "End"),
     OPAQUE_IMPORTED("IMPORT", "Unparsed imported block")
 }
@@ -54,7 +71,9 @@ data class AutomationFlow(
     val variables: Map<String, String> = emptyMap(),
     val constraints: List<String> = emptyList(),
     val sourceFormat: String = "MAINO_FLOW_V1",
-    val sourceVersion: String = "1"
+    val sourceVersion: String = "1",
+    /** Exact original imported file, retained for lossless export and future decoder upgrades. */
+    val sourcePayloadBase64: String? = null
 )
 
 data class FlowValidationIssue(val code: String, val message: String, val nodeId: String? = null)

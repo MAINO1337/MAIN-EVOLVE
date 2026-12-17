@@ -41,6 +41,9 @@ import com.maino.evolve.data.WorkflowRecord
 fun AutomationStudio(
     workflows: List<WorkflowRecord>,
     onSave: (AutomationFlow) -> Unit,
+    onRun: (AutomationFlow) -> Unit,
+    onSchedule: (AutomationFlow, Long) -> Unit,
+    onScheduleDaily: (AutomationFlow, String) -> Unit,
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
     onExportMacro: (AutomationFlow) -> Unit,
@@ -60,8 +63,11 @@ fun AutomationStudio(
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingCanvasConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
     var simulationTrigger by remember { mutableStateOf("MANUAL") }
+    var repeatMinutes by remember { mutableStateOf("60") }
+    var dailyTime by remember { mutableStateOf("08:00") }
     var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
     val validator = remember { AutomationFlowValidator() }
     val simulator = remember { AutomationFlowSimulator() }
@@ -70,7 +76,9 @@ fun AutomationStudio(
         name = name,
         nodes = nodes,
         connections = edges,
-        sourceFormat = "MAINO_FLOW_V1"
+        sourceFormat = loadedFlow?.sourceFormat ?: "MAINO_FLOW_V1",
+        sourceVersion = loadedFlow?.sourceVersion ?: "1",
+        sourcePayloadBase64 = loadedFlow?.sourcePayloadBase64
     )
     val validation = validator.validate(currentFlow)
 
@@ -90,7 +98,7 @@ fun AutomationStudio(
                 Text("ENGINE STATUS", color = Color(0xFF39D5C8), fontSize = 11.sp)
                 Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Automate .flo: header recognition + opaque preservation; block decoder in progress", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Automate .flo: partial block decoding + safe opaque preservation; unsupported blocks remain inert", color = Color(0xFFE6C27A), fontSize = 11.sp)
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
@@ -118,6 +126,34 @@ fun AutomationStudio(
             label = { Text("Automation name") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
+        )
+        Text("VISUAL FLOW GRAPH", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (pendingCanvasConnection == null) "Drag blocks to arrange. Pinch to zoom or drag blank canvas to pan. Tap an output port, then tap a target block to connect it."
+            else "CONNECTING " + pendingCanvasConnection!!.second + " · tap the destination block.",
+            color = if (pendingCanvasConnection == null) Color(0xFF91A3AE) else Color(0xFF8DE6C5),
+            fontSize = 10.sp
+        )
+        AutomationGraphCanvas(
+            nodes = nodes,
+            connections = edges,
+            pendingConnection = pendingCanvasConnection,
+            onOutputPortSelected = { nodeId, port -> pendingCanvasConnection = nodeId to port },
+            onNodeTargetSelected = { targetId ->
+                val pending = pendingCanvasConnection
+                if (pending != null && pending.first != targetId) {
+                    edges = edges.filterNot { it.fromNodeId == pending.first && it.fromPort == pending.second } +
+                        AutomationConnection(pending.first, pending.second, targetId)
+                    pendingCanvasConnection = null
+                    simulationResult = null
+                    status = "CONNECTED " + pending.second + " TO " + targetId.take(8)
+                }
+            },
+            onNodePositionChanged = { nodeId, x, y ->
+                nodes = nodes.map { node ->
+                    if (node.id == nodeId) node.copy(config = node.config + mapOf("canvasX" to x.toString(), "canvasY" to y.toString())) else node
+                }
+            }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("BLOCK PALETTE", style = MaterialTheme.typography.titleMedium)
@@ -159,7 +195,10 @@ fun AutomationStudio(
                         AutomationBlockType.BATTERY_CHANGED, AutomationBlockType.CHECK_BATTERY -> "thresholdPercent"
                         AutomationBlockType.TIME_OF_DAY, AutomationBlockType.CHECK_TIME_RANGE -> "time"
                         AutomationBlockType.APP_FOREGROUND, AutomationBlockType.OPEN_APP,
-                        AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
+                        AutomationBlockType.APP_KILL, AutomationBlockType.NOTIFICATION_RECEIVED -> "packageName"
+                        AutomationBlockType.SET_WIFI_STATE, AutomationBlockType.SET_BLUETOOTH_STATE,
+                        AutomationBlockType.SET_AIRPLANE_MODE_STATE -> "enabled"
+                        AutomationBlockType.SHOW_TOAST -> "message"
                         AutomationBlockType.WAIT, AutomationBlockType.DELAY_UNTIL -> "durationMs"
                         AutomationBlockType.SET_VARIABLE -> "value"
                         AutomationBlockType.SHOW_NOTIFICATION, AutomationBlockType.LOG_EVENT -> "message"
@@ -168,6 +207,66 @@ fun AutomationStudio(
                         AutomationBlockType.LOOP -> "maxIterations"
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
                         else -> "filter"
+                    }
+                    if (node.type == AutomationBlockType.CHECK_TIME_RANGE) {
+                        listOf("startTime", "endTime").forEach { key ->
+                            OutlinedTextField(
+                                value = node.config[key] ?: "",
+                                onValueChange = { value ->
+                                    nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it }
+                                },
+                                label = { Text("$key (HH:mm)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
+                    }
+                    if (node.type == AutomationBlockType.CONDITION) {
+                        when (node.config["expression"]) {
+                            "appForeground" -> {
+                                listOf("packageName", "className").forEach { key ->
+                                    OutlinedTextField(
+                                        value = node.config[key] ?: "",
+                                        onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it } },
+                                        label = { Text(key) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true
+                                    )
+                                }
+                            }
+                            "wifiConnected" -> OutlinedTextField(
+                                value = node.config["ssid"] ?: "",
+                                onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("ssid" to value)) else it } },
+                                label = { Text("ssid") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            "batteryLevel" -> listOf("minLevel", "maxLevel").forEach { key ->
+                                OutlinedTextField(
+                                    value = node.config[key] ?: "",
+                                    onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it } },
+                                    label = { Text(key) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                            "appInstalled" -> OutlinedTextField(
+                                value = node.config["packageName"] ?: "",
+                                onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("packageName" to value)) else it } },
+                                label = { Text("packageName") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            "screenBrightness" -> listOf("minLevel", "maxLevel").forEach { key ->
+                                OutlinedTextField(
+                                    value = node.config[key] ?: "",
+                                    onValueChange = { value -> nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it } },
+                                    label = { Text(key) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                        }
                     }
                     if (node.type == AutomationBlockType.SET_VARIABLE) {
                         OutlinedTextField(
@@ -259,6 +358,51 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth()
         ) { Text("SAVE AUTOMATION") }
 
+        Button(
+            onClick = { onRun(currentFlow); status = "LIVE EXECUTION REQUESTED — SEE EXECUTION HISTORY" },
+            enabled = validation.valid && selectedRecord != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("EXECUTE SAVED WORKFLOW ON DEVICE") }
+
+        OutlinedTextField(
+            value = repeatMinutes,
+            onValueChange = { repeatMinutes = it.filter(Char::isDigit).take(5) },
+            label = { Text("Repeat interval in minutes (15–10080)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedButton(
+            onClick = {
+                onSchedule(currentFlow, repeatMinutes.toLong())
+                status = "PERSISTENT BACKGROUND SCHEDULE REQUESTED"
+            },
+            enabled = validation.valid && selectedRecord != null &&
+                (repeatMinutes.toLongOrNull() ?: 0L) in 15L..10_080L,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("SCHEDULE REPEATING WORKFLOW") }
+
+        OutlinedTextField(
+            value = dailyTime,
+            onValueChange = { dailyTime = it.take(5) },
+            label = { Text("Daily local time (HH:mm)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedButton(
+            onClick = {
+                onScheduleDaily(currentFlow, dailyTime)
+                status = "DAILY LOCAL-TIME TRIGGER SCHEDULED"
+            },
+            enabled = validation.valid && selectedRecord != null &&
+                runCatching { java.time.LocalTime.parse(dailyTime) }.isSuccess,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("SCHEDULE DAILY AT THIS TIME") }
+
+        Text(
+            "Schedules are stored by Android WorkManager and can resume after process death or reboot. Android battery policies may still defer execution.",
+            color = Color(0xFF91A3AE), fontSize = 10.sp
+        )
+
         Text("SANDBOX TEST", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = simulationTrigger,
@@ -280,7 +424,7 @@ fun AutomationStudio(
         }
         Text(status, color = Color(0xFF39D5C8), fontSize = 10.sp)
         Text(
-            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
+            "This editor supports manual block ordering and explicit output-to-block connections. Live actions use Android capabilities available on this device; unsupported or OS-restricted actions are reported in execution history. Full Automate block decoding remains in progress.",
             color = Color(0xFF91A3AE), fontSize = 10.sp
         )
     }

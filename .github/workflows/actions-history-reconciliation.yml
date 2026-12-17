@@ -38,6 +38,30 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const runs = [];

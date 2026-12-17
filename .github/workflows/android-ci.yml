@@ -17,7 +17,6 @@ on:
   push:
     branches:
       - main
-      - "repair/**"
     paths:
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/branch-ci.yml"
@@ -49,6 +48,30 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             const branches = await github.paginate(
               github.rest.repos.listBranches,
               { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
@@ -89,6 +112,30 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v4 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             const name = process.env.PASS_CHECK_NAME;
             const ledgerSha = process.env.PASS_LEDGER_SHA;
             const legacyName = process.env.LEGACY_PASS_CHECK_NAME;
@@ -181,6 +228,30 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v4 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             await github.rest.checks.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -232,6 +303,30 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v4 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             const name = process.env.PASS_CHECK_NAME;
             const ledgerSha = process.env.PASS_LEDGER_SHA;
             const legacyName = process.env.LEGACY_PASS_CHECK_NAME;
@@ -311,12 +406,30 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
+      - name: Preinstall Android API 34 Google APIs image with retries
+        if: steps.pass-check.outputs.reused != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="system-images;android-34;google_apis;x86_64"
+          yes | sdkmanager --licenses >/dev/null || true
+          for attempt in 1 2 3; do
+            if sdkmanager --install "$image" --channel=0; then
+              echo "Installed $image"
+              exit 0
+            fi
+            echo "System image download failed on attempt $attempt; clearing partial package and retrying."
+            rm -rf "$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
+            sleep $((attempt * 15))
+          done
+          echo "::error::Unable to install $image after three attempts."
+          exit 1
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: default
+          target: google_apis
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
@@ -333,6 +446,30 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v4 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             await github.rest.checks.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -382,6 +519,30 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v4 — Android lint — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             const name = process.env.PASS_CHECK_NAME;
             const ledgerSha = process.env.PASS_LEDGER_SHA;
             const legacyName = process.env.LEGACY_PASS_CHECK_NAME;
@@ -474,6 +635,30 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v4 — Android lint — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             await github.rest.checks.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -515,6 +700,30 @@ jobs:
           DISCOVERY: ${{ needs.discover-branches.result }}
         with:
           script: |
+           github.hook.wrap("request", async (request, options) => {
+             let attempt = 0;
+             while (true) {
+               try { return await request(options); }
+               catch (error) {
+                 const headers = error.response?.headers || {};
+                 const status = error.status || error.response?.status;
+                 const rateLimited = status === 429 || (status === 403 && (
+                   headers["x-ratelimit-remaining"] === "0" ||
+                   headers["retry-after"] || /rate limit/i.test(error.message || "")
+                 ));
+                 const transient = [500, 502, 503, 504].includes(status);
+                 if ((!rateLimited && !transient) || attempt >= 7) throw error;
+                 const resetAt = Number(headers["x-ratelimit-reset"] || 0) * 1000;
+                 const retryAfter = Number(headers["retry-after"] || 0) * 1000;
+                 const backoff = Math.min(30000, 1000 * (2 ** attempt));
+                 const waitMs = Math.max(retryAfter, rateLimited && resetAt > Date.now() ? resetAt - Date.now() + 3000 : backoff);
+                 core.warning(`GitHub API ${status} throttled this job; retry ${attempt + 1}/7 in ${Math.ceil(waitMs / 1000)}s.`);
+                 await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 3600000)));
+                 attempt += 1;
+               }
+             }
+           });
+           
             const targets = JSON.parse(process.env.TARGETS_JSON || '[]');
             // GitHub's Actions jobs endpoint intermittently returns 502 for large
             // matrix runs. Retry transient gateway/rate-limit failures before failing

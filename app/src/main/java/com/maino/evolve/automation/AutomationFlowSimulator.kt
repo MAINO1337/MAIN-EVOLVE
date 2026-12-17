@@ -6,7 +6,9 @@ data class VirtualDeviceState(
     val charging: Boolean = false,
     val wifiSsid: String = "",
     val variables: Map<String, String> = emptyMap(),
-    val simulatedLogEntries: Int = 0
+    val simulatedLogEntries: Int = 0,
+    val arrays: Map<String, List<String>> = emptyMap(),
+    val dictionaries: Map<String, Map<String, String>> = emptyMap()
 )
 
 data class AutomationSimulationResult(
@@ -92,7 +94,39 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> {
                     val expression = node.config["expression"].orEmpty()
-                    val passed = state.variables[expression] == "true" || expression.equals("true", true)
+                    val passed = when (expression) {
+                        "appForeground" -> {
+                            val expected = node.config["packageName"].orEmpty()
+                            val actual = state.variables["foregroundPackage"].orEmpty()
+                            actual.isNotBlank() && (expected.isBlank() || actual == expected)
+                        }
+                        "wifiEnabled" -> state.variables["wifiEnabled"] == "true"
+                        "wifiConnected" -> {
+                            val expected = node.config["ssid"].orEmpty()
+                            state.wifiSsid.isNotBlank() && (expected.isBlank() || state.wifiSsid == expected)
+                        }
+                        "bluetoothEnabled" -> state.variables["bluetoothEnabled"] == "true"
+                        "airplaneModeEnabled" -> state.variables["airplaneModeEnabled"] == "true"
+                        "batteryLevel" -> {
+                            val minimum = node.config["minLevel"]?.toDoubleOrNull() ?: 0.0
+                            val maximum = node.config["maxLevel"]?.toDoubleOrNull() ?: 100.0
+                            state.batteryPercent.toDouble() in minimum..maximum
+                        }
+                        "batteryCharging" -> state.charging
+                        "deviceDocked" -> state.variables["deviceDocked"] == "true"
+                        "appInstalled" -> {
+                            val expected = node.config["packageName"].orEmpty()
+                            val installed = state.variables["installedPackages"].orEmpty().split(",").map { it.trim() }
+                            if (expected.isBlank()) state.variables["appInstalled"] == "true" else expected in installed
+                        }
+                        "screenBrightness" -> {
+                            val actual = state.variables["screenBrightness"]?.toDoubleOrNull() ?: -1.0
+                            val minimum = node.config["minLevel"]?.toDoubleOrNull() ?: 0.0
+                            val maximum = node.config["maxLevel"]?.toDoubleOrNull() ?: 100.0
+                            actual in minimum..maximum
+                        }
+                        else -> state.variables[expression] == "true" || expression.equals("true", true)
+                    }
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
                 }
@@ -112,6 +146,70 @@ class AutomationFlowSimulator(
                     trace += "SIMULATED VARIABLE: " + name + " updated"
                     currentId = edge(flow, node.id, "NEXT")
                 }
+                AutomationBlockType.ARRAY_ADD -> {
+                    val name = node.config["arrayName"].orEmpty()
+                    if (name.isBlank()) return AutomationSimulationResult(false, trace, state, "Array name is missing.")
+                    val values = state.arrays[name].orEmpty().toMutableList()
+                    val rawIndex = node.config["index"].orEmpty()
+                    val index = rawIndex.toIntOrNull()
+                    val value = resolveValue(node.config["value"].orEmpty(), state)
+                    if (index == null || index < 0 || index > values.size) values.add(value) else values.add(index, value)
+                    state = state.copy(arrays = state.arrays + (name to values.toList()))
+                    trace += "SIMULATED ARRAY ADD: " + name + " size=" + values.size
+                    currentId = edge(flow, node.id, "NEXT")
+                }
+                AutomationBlockType.ARRAY_REMOVE -> {
+                    val name = node.config["arrayName"].orEmpty()
+                    val index = resolveValue(node.config["index"].orEmpty(), state).toIntOrNull()
+                    val values = state.arrays[name].orEmpty().toMutableList()
+                    if (name.isBlank() || index == null || index !in values.indices) {
+                        return AutomationSimulationResult(false, trace, state, "Array remove requires a valid array name and index.")
+                    }
+                    val removed = values.removeAt(index)
+                    val oldValueVariable = node.config["oldValueVariable"].orEmpty()
+                    val variables = if (oldValueVariable.isBlank()) state.variables else state.variables + (oldValueVariable to removed)
+                    state = state.copy(arrays = state.arrays + (name to values.toList()), variables = variables)
+                    trace += "SIMULATED ARRAY REMOVE: " + name + "[" + index + "]"
+                    currentId = edge(flow, node.id, "NEXT")
+                }
+                AutomationBlockType.ARRAY_SET -> {
+                    val name = node.config["arrayName"].orEmpty()
+                    val index = resolveValue(node.config["index"].orEmpty(), state).toIntOrNull()
+                    val values = state.arrays[name].orEmpty().toMutableList()
+                    if (name.isBlank() || index == null || index !in values.indices) {
+                        return AutomationSimulationResult(false, trace, state, "Array set requires a valid array name and existing index.")
+                    }
+                    values[index] = resolveValue(node.config["value"].orEmpty(), state)
+                    state = state.copy(arrays = state.arrays + (name to values.toList()))
+                    trace += "SIMULATED ARRAY SET: " + name + "[" + index + "]"
+                    currentId = edge(flow, node.id, "NEXT")
+                }
+                AutomationBlockType.DICTIONARY_PUT -> {
+                    val name = node.config["dictionaryName"].orEmpty()
+                    val key = resolveValue(node.config["key"].orEmpty(), state)
+                    if (name.isBlank() || key.isBlank()) return AutomationSimulationResult(false, trace, state, "Dictionary name or key is missing.")
+                    val entries = state.dictionaries[name].orEmpty()
+                    val oldValue = entries[key]
+                    val oldValueVariable = node.config["oldValueVariable"].orEmpty()
+                    val variables = if (oldValueVariable.isBlank() || oldValue == null) state.variables
+                        else state.variables + (oldValueVariable to oldValue)
+                    val updated = entries + (key to resolveValue(node.config["value"].orEmpty(), state))
+                    state = state.copy(dictionaries = state.dictionaries + (name to updated), variables = variables)
+                    trace += "SIMULATED DICTIONARY PUT: " + name + "[" + key + "]"
+                    currentId = edge(flow, node.id, "NEXT")
+                }
+                AutomationBlockType.DICTIONARY_REMOVE -> {
+                    val name = node.config["dictionaryName"].orEmpty()
+                    val key = resolveValue(node.config["key"].orEmpty(), state)
+                    val entries = state.dictionaries[name].orEmpty()
+                    if (name.isBlank() || key !in entries) return AutomationSimulationResult(false, trace, state, "Dictionary remove requires an existing key.")
+                    val oldValue = entries.getValue(key)
+                    val oldValueVariable = node.config["oldValueVariable"].orEmpty()
+                    val variables = if (oldValueVariable.isBlank()) state.variables else state.variables + (oldValueVariable to oldValue)
+                    state = state.copy(dictionaries = state.dictionaries + (name to (entries - key)), variables = variables)
+                    trace += "SIMULATED DICTIONARY REMOVE: " + name + "[" + key + "]"
+                    currentId = edge(flow, node.id, "NEXT")
+                }
                 AutomationBlockType.LOG_EVENT -> {
                     state = state.copy(simulatedLogEntries = state.simulatedLogEntries + 1)
                     trace += "SIMULATED LOG ENTRY #" + state.simulatedLogEntries
@@ -119,8 +217,19 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.SHOW_NOTIFICATION,
                 AutomationBlockType.OPEN_APP,
+                AutomationBlockType.APP_KILL,
+                AutomationBlockType.SET_WIFI_STATE,
+                AutomationBlockType.SHOW_TOAST,
+                AutomationBlockType.SET_BLUETOOTH_STATE,
+                AutomationBlockType.SET_AIRPLANE_MODE_STATE,
                 AutomationBlockType.HTTP_REQUEST,
-                AutomationBlockType.SHELL_COMMAND -> {
+                AutomationBlockType.SHELL_COMMAND,
+                AutomationBlockType.OPEN_URL,
+                AutomationBlockType.DIAL_NUMBER,
+                AutomationBlockType.SHARE_TEXT,
+                AutomationBlockType.SET_VOLUME,
+                AutomationBlockType.VIBRATE,
+                AutomationBlockType.SET_SCREEN_BRIGHTNESS -> {
                     val reason = "External side effect is not enabled in the virtual simulator: " + node.type.name
                     return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
                 }
@@ -134,6 +243,10 @@ class AutomationFlowSimulator(
                 AutomationBlockType.APP_FOREGROUND,
                 AutomationBlockType.NOTIFICATION_RECEIVED -> {
                     trace += "TRIGGER BLOCK: " + node.type.name
+                    currentId = edge(flow, node.id, "NEXT")
+                }
+                AutomationBlockType.LABEL -> {
+                    trace += "LABEL: " + node.config["label"].orEmpty()
                     currentId = edge(flow, node.id, "NEXT")
                 }
                 AutomationBlockType.ACTION -> {
@@ -150,6 +263,15 @@ class AutomationFlowSimulator(
             }
         }
         return AutomationSimulationResult(false, trace + "BLOCKED: step budget exhausted.", state, "Maximum simulation steps exceeded.")
+    }
+
+    private fun resolveValue(expression: String, state: VirtualDeviceState): String {
+        val trimmed = expression.trim()
+        if (trimmed.length >= 2 && ((trimmed.first() == '"' && trimmed.last() == '"') ||
+                    (trimmed.first() == '\'' && trimmed.last() == '\''))) {
+            return trimmed.substring(1, trimmed.length - 1)
+        }
+        return state.variables[trimmed] ?: trimmed
     }
 
     private fun edge(flow: AutomationFlow, nodeId: String, port: String): String? =

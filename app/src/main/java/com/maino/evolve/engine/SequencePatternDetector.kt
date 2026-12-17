@@ -26,6 +26,21 @@ class SequencePatternDetector {
         maximumGapMillis: Long = DEFAULT_MAXIMUM_GAP_MILLIS
     ): List<PatternSequence> {
         require(minimumOccurrences >= 2) { "minimumOccurrences must be at least 2" }
+        return detectInternal(events, minimumOccurrences, maximumGapMillis)
+    }
+
+    /** A single explicit user-captured task is reviewable evidence, not recurrence proof. */
+    fun detectSingleOccurrence(
+        events: List<DeviceEvent>,
+        maximumGapMillis: Long = DEFAULT_MAXIMUM_GAP_MILLIS
+    ): List<PatternSequence> = detectInternal(events, 1, maximumGapMillis)
+
+    private fun detectInternal(
+        events: List<DeviceEvent>,
+        minimumOccurrences: Int,
+        maximumGapMillis: Long
+    ): List<PatternSequence> {
+        require(minimumOccurrences >= 1) { "minimumOccurrences must be at least 1" }
         require(maximumGapMillis > 0L) { "maximumGapMillis must be positive" }
 
         // Reject malformed records before sorting so negative/future-corrupt timestamps

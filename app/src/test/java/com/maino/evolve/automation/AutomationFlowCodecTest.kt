@@ -16,7 +16,8 @@ class AutomationFlowCodecTest {
                 AutomationConnection(wait.id, "NEXT", end.id)
             ),
             variables = mapOf("attempts" to "0"),
-            constraints = listOf("ONLY_WHEN_WIFI_ENABLED")
+            constraints = listOf("ONLY_WHEN_WIFI_ENABLED"),
+            sourcePayloadBase64 = "b3JpZ2luYWwtZmxvLWJ5dGVz"
         )
         val decoded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(original))
         assertEquals(original, decoded)

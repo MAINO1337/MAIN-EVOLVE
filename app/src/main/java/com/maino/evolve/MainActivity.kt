@@ -33,6 +33,11 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
+import com.maino.evolve.data.WorkflowExecutionRecord
+import com.maino.evolve.engine.AndroidDeviceConditionEvaluator
+import com.maino.evolve.engine.AndroidWorkflowActionDispatcher
+import com.maino.evolve.engine.AutomationFlowRuntime
+import com.maino.evolve.engine.WorkflowScheduler
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
@@ -44,6 +49,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var taskCaptureEnabled by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -61,11 +67,29 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
+        taskCaptureEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("task_capture_enabled", false)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
+        val workflowExecutionDao = database.workflowExecutionDao()
+        val workflowRuntime = AutomationFlowRuntime(
+            actionDispatcher = AndroidWorkflowActionDispatcher(this) { message ->
+                lifecycleScope.launch { eventRepository.record("WORKFLOW_ACTION", "WorkflowRuntime", message) }
+            },
+            conditionEvaluator = AndroidDeviceConditionEvaluator(this)
+        )
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val recoveredAt = System.currentTimeMillis()
+            workflowExecutionDao.findRunning().filter { recoveredAt - it.startedAt > 5 * 60 * 1000L }.forEach { interrupted ->
+                workflowExecutionDao.insert(interrupted.copy(
+                    finishedAt = recoveredAt,
+                    trace = interrupted.trace + "\\nINTERRUPTED: App restarted before this run recorded a result.",
+                    blockedReason = "Interrupted before completion; app restarted."
+                ))
+            }
+        }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
@@ -92,6 +116,10 @@ class MainActivity : ComponentActivity() {
                             workflowRepository.saveFlow(result.flow)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
+                        is AutomationImportResult.AutomateFloDecoded -> {
+                            workflowRepository.saveFlow(result.flow)
+                            Toast.makeText(this@MainActivity, "Decoded Automate flow: " + result.flow.nodes.size + " blocks. Review and simulate before use.", Toast.LENGTH_LONG).show()
+                        }
                         is AutomationImportResult.AutomateFloRecognized -> {
                             val flow = AutomationFlow(
                                 name = filename.removeSuffix(".flo"),
@@ -108,7 +136,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 ),
                                 sourceFormat = "LLAMALAB_FLO_OPAQUE",
-                                sourceVersion = result.header.version.toString()
+                                sourceVersion = result.header.version.toString(),
+                                sourcePayloadBase64 = result.originalBase64
                             )
                             workflowRepository.saveFlow(flow)
                             Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
@@ -163,6 +192,7 @@ class MainActivity : ComponentActivity() {
             val learningEvents by eventRepository.observeLearningEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
+            val executionHistory by workflowExecutionDao.observeRecent().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
@@ -175,18 +205,91 @@ class MainActivity : ComponentActivity() {
                     learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
                     workflows = workflows,
+                    executionHistory = executionHistory,
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
-                    onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                    taskCaptureEnabled = taskCaptureEnabled,
+                    onTaskCaptureToggle = { enabled -> updateTaskCaptureEnabled(enabled, eventRepository) },
+                    onObservationToggle = { enabled ->
+                        if (!enabled && taskCaptureEnabled) updateTaskCaptureEnabled(false, eventRepository)
+                        updateObservationEnabled(enabled)
+                    },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
-                    onSaveOpportunity = { name, steps ->
-                        lifecycleScope.launch { workflowRepository.saveDraft(name, steps) }
-                    },
                     onSaveAutomationFlow = { flow ->
                         lifecycleScope.launch { workflowRepository.saveFlow(flow) }
+                    },
+                    onRunAutomationFlow = { flow ->
+                        lifecycleScope.launch {
+                            workflowRepository.saveFlow(flow)
+                            val startedAt = System.currentTimeMillis()
+                            val executionId = java.util.UUID.randomUUID().toString()
+                            workflowExecutionDao.insert(WorkflowExecutionRecord(
+                                id = executionId,
+                                workflowId = flow.id,
+                                workflowName = flow.name.take(80),
+                                trigger = "MANUAL",
+                                startedAt = startedAt,
+                                finishedAt = startedAt,
+                                completed = false,
+                                trace = "RUNNING",
+                                blockedReason = "RUNNING"
+                            ))
+                            val result = withContext(Dispatchers.IO) {
+                                workflowRuntime.execute(flow, "MANUAL", flow.variables)
+                            }
+                            val finishedAt = System.currentTimeMillis()
+                            workflowExecutionDao.insert(WorkflowExecutionRecord(
+                                id = executionId,
+                                workflowId = flow.id,
+                                workflowName = flow.name.take(80),
+                                trigger = "MANUAL",
+                                startedAt = startedAt,
+                                finishedAt = finishedAt,
+                                completed = result.completed,
+                                trace = result.trace.joinToString("\n").take(30_000),
+                                blockedReason = result.blockedReason.orEmpty().take(2_000)
+                            ))
+                            eventRepository.record(
+                                if (result.completed) "WORKFLOW_COMPLETED" else "WORKFLOW_BLOCKED",
+                                "WorkflowRuntime",
+                                flow.name + ": " + (result.blockedReason ?: "Completed"),
+                                "workflowId=" + flow.id
+                            )
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(this@MainActivity,
+                                    if (result.completed) "Workflow completed." else "Workflow blocked: " + result.blockedReason,
+                                    Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    onScheduleAutomationFlow = { flow, intervalMinutes ->
+                        lifecycleScope.launch {
+                            workflowRepository.saveFlow(flow)
+                            runCatching {
+                                WorkflowScheduler.schedulePeriodic(this@MainActivity, flow.id, intervalMinutes)
+                            }.onSuccess {
+                                Toast.makeText(this@MainActivity,
+                                    "Workflow scheduled every $intervalMinutes minutes.", Toast.LENGTH_LONG).show()
+                            }.onFailure {
+                                Toast.makeText(this@MainActivity, "Schedule failed: ${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    onScheduleDailyAutomationFlow = { flow, timeOfDay ->
+                        lifecycleScope.launch {
+                            workflowRepository.saveFlow(flow)
+                            runCatching {
+                                WorkflowScheduler.scheduleDaily(this@MainActivity, flow.id, timeOfDay)
+                            }.onSuccess {
+                                Toast.makeText(this@MainActivity,
+                                    "Workflow scheduled daily at $timeOfDay local time.", Toast.LENGTH_LONG).show()
+                            }.onFailure {
+                                Toast.makeText(this@MainActivity, "Daily schedule failed: ${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     },
                     onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
                     onExportAutomationFlow = { flow ->
@@ -200,6 +303,7 @@ class MainActivity : ComponentActivity() {
                         exportLauncher.launch(pendingExportFilename)
                     },
                     onClearHistory = {
+                        if (taskCaptureEnabled) updateTaskCaptureEnabled(false, eventRepository)
                         updateObservationEnabled(false)
                         lifecycleScope.launch { eventRepository.clearAll() }
                     },
@@ -247,7 +351,26 @@ class MainActivity : ComponentActivity() {
         rishReady = RishBridge.isReady(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
             .getBoolean("observation_enabled", false)
+        taskCaptureEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
+            .getBoolean("task_capture_enabled", false)
+        if (taskCaptureEnabled && !observationEnabled) updateObservationEnabled(true)
         if (observationEnabled) requestNotificationPermissionAndStart()
+    }
+
+    private fun updateTaskCaptureEnabled(enabled: Boolean, repository: EventRepository) {
+        if (taskCaptureEnabled == enabled) return
+        if (enabled && !observationEnabled) updateObservationEnabled(true)
+        taskCaptureEnabled = enabled
+        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
+            .putBoolean("task_capture_enabled", enabled).apply()
+        lifecycleScope.launch {
+            repository.record(
+                if (enabled) "TASK_CAPTURE_STARTED" else "TASK_CAPTURE_STOPPED",
+                "AutomateThis",
+                if (enabled) "User started an explicit Automate This task capture."
+                else "User ended the explicit Automate This task capture."
+            )
+        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {

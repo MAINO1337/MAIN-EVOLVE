@@ -5,6 +5,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import android.content.Intent
+import android.provider.Settings
+import android.net.Uri
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -20,6 +30,7 @@ import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.data.WorkflowExecutionRecord
 import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SandboxSimulator
@@ -27,6 +38,7 @@ import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
+import com.maino.evolve.engine.LearningReviewFlowFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -34,6 +46,7 @@ import java.util.Date
 import java.util.Locale
 import com.maino.evolve.engine.WorkflowSafetyGate
 import com.maino.evolve.terminal.SafeDiagnosticCommand
+import com.maino.evolve.observer.UsageStatsObserver
 
 @Composable
 fun EvolveDashboard(
@@ -41,15 +54,20 @@ fun EvolveDashboard(
     learningEvents: List<DeviceEvent>,
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
+    executionHistory: List<WorkflowExecutionRecord>,
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
+    taskCaptureEnabled: Boolean,
+    onTaskCaptureToggle: (Boolean) -> Unit,
     onObservationToggle: (Boolean) -> Unit,
     onCreateWorkflow: () -> Unit,
-    onSaveOpportunity: (String, List<String>) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
+    onRunAutomationFlow: (AutomationFlow) -> Unit,
+    onScheduleAutomationFlow: (AutomationFlow, Long) -> Unit,
+    onScheduleDailyAutomationFlow: (AutomationFlow, String) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     onExportMacroFlow: (AutomationFlow) -> Unit,
@@ -63,11 +81,24 @@ fun EvolveDashboard(
     onRunTerminalCommand: (String) -> Unit,
     onRequestShizukuPermission: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var usageAccessGranted by remember { mutableStateOf(UsageStatsObserver.hasUsageAccess(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) usageAccessGranted = UsageStatsObserver.hasUsageAccess(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var showAutomationStudio by remember { mutableStateOf(false) }
     if (showAutomationStudio) {
         AutomationStudio(
             workflows = workflows,
             onSave = onSaveAutomationFlow,
+            onRun = onRunAutomationFlow,
+            onSchedule = onScheduleAutomationFlow,
+            onScheduleDaily = onScheduleDailyAutomationFlow,
             onImport = onImportAutomationFlow,
             onExport = onExportAutomationFlow,
             onExportMacro = onExportMacroFlow,
@@ -118,14 +149,43 @@ fun EvolveDashboard(
             }
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
-        Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
+        Text("Observation is user-controlled. Optional app-usage learning records package identifiers and foreground timing only; it does not read screen content, keystrokes, notifications or messages.", color = Color(0xFF82949F), fontSize = 10.sp)
+        SystemAccessReadinessPanel()
+        PrivilegedIntegrationPanel(shizukuTerminalState = shizukuTerminalState, onRequestShizukuPermission = onRequestShizukuPermission)
+        if (!usageAccessGranted) {
+            OutlinedButton(onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                    .onFailure { Toast.makeText(context, "Unable to open Usage Access settings: " + it.message, Toast.LENGTH_LONG).show() }
+            }, modifier = Modifier.fillMaxWidth()) { Text("ENABLE OPTIONAL APP-USAGE LEARNING") }
+            Text("Android requires separate Usage Access approval. Network, battery, power and display observation still work without it.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+        } else {
+            Text("Usage Access granted: package-level foreground transitions are available to the local learner.", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
             MetricCard("WORKFLOWS", workflows.size.toString(), Modifier.weight(1f))
         }
 
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("AUTOMATE THIS — TASK CAPTURE", color = Color(0xFF39D5C8), fontSize = 12.sp)
+                Text(if (taskCaptureEnabled) "Capture active. Perform the task, then switch this off to finish." else "Start capture, perform one task normally, then stop to review what EVOLVE observed.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            }
+            Switch(checked = taskCaptureEnabled, onCheckedChange = onTaskCaptureToggle)
+        }
+        Text("Capture uses the currently enabled local signals. App names require optional Usage Access. No device actions are executed.", color = Color(0xFF82949F), fontSize = 10.sp)
         Text("AUTOMATE THIS — LEARNING INTELLIGENCE", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                learningReport.captureActive -> "CAPTURE ACTIVE · " + learningReport.captureEventCount + " signals collected so far"
+                learningReport.captureCompleted -> "LATEST CAPTURE COMPLETE · " + learningReport.captureEventCount + " signals analyzed"
+                learningReport.captureStartTimestamp != null -> "Latest task capture available for review"
+                else -> "No explicit task capture yet; background observations are analyzed."
+            },
+            color = if (learningReport.captureActive) Color(0xFF8DE6C5) else Color(0xFF91A3AE),
+            fontSize = 10.sp
+        )
         Text("Analysed ${learningReport.analysedEventCount} stored events | Reconstructed sessions: ${learningReport.taskSessions.size}", color = Color(0xFF91A3AE), fontSize = 11.sp)
         if (learningReport.recurrencePredictions.isNotEmpty()) {
             Text("RECURRENCE SIGNALS", color = Color(0xFF39D5C8), fontSize = 11.sp)
@@ -165,15 +225,54 @@ fun EvolveDashboard(
             Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
             opportunities.take(3).forEach { opportunity ->
+                val timingSuggestion = learningReport.triggerTimingSuggestions.firstOrNull {
+                    it.eventType == opportunity.trigger
+                }
+                var reviewedPurpose by remember(opportunity.name) { mutableStateOf("") }
+                var preferredTiming by remember(opportunity.name, timingSuggestion?.description) {
+                    mutableStateOf(timingSuggestion?.description ?: "When " + opportunity.trigger.lowercase().replace("_", " ") + " occurs")
+                }
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
-                        Text("Trigger: ${opportunity.trigger} | Confidence: ${(opportunity.confidence * 100).toInt()}%",
+                        Text("Observed trigger: ${opportunity.trigger} | Heuristic confidence: ${(opportunity.confidence * 100).toInt()}%",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
-                        OutlinedButton(onClick = {
-                            onSaveOpportunity(opportunity.name, opportunity.steps)
-                        }) { Text("SAVE AS DRAFT") }
+                        if (timingSuggestion != null) {
+                            Text(
+                                "Timing evidence: ${timingSuggestion.description} · ${timingSuggestion.observations} observations · ${(timingSuggestion.confidence * 100).toInt()}% consistency",
+                                color = Color(0xFF8DE6C5), fontSize = 10.sp
+                            )
+                        }
+                        Text("The learner has detected a repeatable pattern, not your intention. Confirm what the task means before saving it.",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        OutlinedTextField(
+                            value = reviewedPurpose,
+                            onValueChange = { reviewedPurpose = it.take(80) },
+                            label = { Text("What were you trying to accomplish?") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = preferredTiming,
+                            onValueChange = { preferredTiming = it.take(120) },
+                            label = { Text("When should this task normally trigger?") },
+                            supportingText = { Text("Saved as your timing preference; this draft does not schedule or execute anything.") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Button(
+                            enabled = reviewedPurpose.isNotBlank(),
+                            onClick = {
+                                val reviewedFlow = LearningReviewFlowFactory.create(
+                                    opportunity = opportunity,
+                                    purpose = reviewedPurpose,
+                                    preferredTiming = preferredTiming
+                                )
+                                onSaveAutomationFlow(reviewedFlow)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("CONFIRM AND SAVE LEARNING DRAFT") }
                     }
                 }
             }
@@ -324,6 +423,29 @@ fun EvolveDashboard(
                             }
                             OutlinedButton(onClick = { onDeleteWorkflow(workflow.id) }) { Text("DELETE DRAFT") }
                         }
+                    }
+                }
+            }
+        }
+
+        Text("WORKFLOW EXECUTION HISTORY", style = MaterialTheme.typography.titleMedium)
+        if (executionHistory.isEmpty()) {
+            Text("No live workflow executions recorded yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        } else {
+            executionHistory.take(10).forEach { execution ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Text(execution.workflowName, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                        Text((if (execution.blockedReason == "RUNNING") "RUNNING" else if (execution.completed) "COMPLETED" else "BLOCKED") + " · " + execution.trigger,
+                            color = if (execution.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 10.sp)
+                        Text(formatLearningTimestamp(execution.startedAt) + " · " +
+                            ((execution.finishedAt - execution.startedAt).coerceAtLeast(0L)) + " ms",
+                            color = Color(0xFF82949F), fontSize = 9.sp)
+                        if (execution.blockedReason.isNotBlank()) {
+                            Text(execution.blockedReason, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        }
+                        Text(execution.trace.lines().takeLast(3).joinToString("\n"),
+                            color = Color(0xFF91A3AE), fontSize = 9.sp)
                     }
                 }
             }
