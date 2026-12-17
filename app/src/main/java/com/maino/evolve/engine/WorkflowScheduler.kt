@@ -12,12 +12,14 @@ import androidx.work.WorkerParameters
 import androidx.work.Data
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
+import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
 import com.maino.evolve.data.WorkflowRecord
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 
 /** WorkManager-backed queue. Work survives process death and is restored after reboot by WorkManager. */
@@ -102,7 +104,11 @@ class WorkflowExecutionWorker(
             return Result.failure()
         }
         val runtime = AutomationFlowRuntime(
-            actionDispatcher = AndroidWorkflowActionDispatcher(applicationContext),
+            actionDispatcher = AndroidWorkflowActionDispatcher(applicationContext) { message ->
+                runBlocking(Dispatchers.IO) {
+                    EventRepository(database.eventDao()).record("WORKFLOW_ACTION", "WorkflowRuntime", message)
+                }
+            },
             conditionEvaluator = AndroidDeviceConditionEvaluator(applicationContext)
         )
         val result = runCatching { runtime.execute(flow, trigger, flow.variables) }.getOrElse { error ->
