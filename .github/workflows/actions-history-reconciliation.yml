@@ -222,9 +222,9 @@ jobs:
             };
             const supersededReason = new Map();
             const oldUnresolved = runs.filter(r => r.status === 'completed' && ['failure','cancelled'].includes(r.conclusion) && !superseded.has(r.id));
-            // Resolve cancelled matrix entries with no test jobs as non-executed work,
+            // Resolve failed/cancelled matrix entries with no test jobs as non-executed work,
             // once any later complete matrix succeeds; no old test work needs preservation.
-            for (const r of oldUnresolved.filter(x => isMatrixRun(x) && x.conclusion === 'cancelled')) {
+            for (const r of oldUnresolved.filter(x => isMatrixRun(x))) {
               await getMatrixSnapshot(r);
             }
             for (const r of oldUnresolved) {
@@ -236,8 +236,8 @@ jobs:
                 for (const w of laterPasses) {
                   try {
                     superseded.add(r.id);
-                    supersededReason.set(r.id, 'cancelled before any test job started; replaced by complete matrix #' + w.run_number);
-                    core.info('Closed cancelled-before-execution run #' + r.run_number + ' with complete matrix #' + w.run_number + '.');
+                    supersededReason.set(r.id, r.conclusion + ' before any test job started; replaced by complete matrix #' + w.run_number);
+                    core.info('Closed pre-execution ' + r.conclusion + ' matrix run #' + r.run_number + ' with complete matrix #' + w.run_number + '.');
                     break;
                   } catch (error) { core.warning('Could not verify replacement for pre-execution cancellation #' + r.run_number + ': ' + error.message); }
                 }
