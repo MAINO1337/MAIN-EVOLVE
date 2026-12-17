@@ -54,6 +54,7 @@ fun EvolveDashboard(
     learningEvents: List<DeviceEvent>,
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
+    executionHistory: List<WorkflowExecutionRecord>,
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
@@ -65,6 +66,7 @@ fun EvolveDashboard(
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
     onRunAutomationFlow: (AutomationFlow) -> Unit,
+    onScheduleAutomationFlow: (AutomationFlow, Long) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     onExportMacroFlow: (AutomationFlow) -> Unit,
@@ -94,6 +96,7 @@ fun EvolveDashboard(
             workflows = workflows,
             onSave = onSaveAutomationFlow,
             onRun = onRunAutomationFlow,
+            onSchedule = onScheduleAutomationFlow,
             onImport = onImportAutomationFlow,
             onExport = onExportAutomationFlow,
             onExportMacro = onExportMacroFlow,
@@ -423,7 +426,30 @@ fun EvolveDashboard(
             }
         }
 
-        Text("WORKFLOW EXECUTION HISTORY", style = MaterialTheme.typography.titleMedium)\n        if (executionHistory.isEmpty()) {\n            Text("No live workflow executions recorded yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)\n        } else {\n            executionHistory.take(10).forEach { execution ->\n                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {\n                    Column(Modifier.fillMaxWidth().padding(10.dp)) {\n                        Text(execution.workflowName, color = Color(0xFF39D5C8), fontSize = 12.sp)\n                        Text((if (execution.completed) "COMPLETED" else "BLOCKED") + " · " + execution.trigger,\n                            color = if (execution.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 10.sp)\n                        Text(formatLearningTimestamp(execution.startedAt) + " · " + ((execution.finishedAt - execution.startedAt).coerceAtLeast(0L)) + " ms",\n                            color = Color(0xFF82949F), fontSize = 9.sp)\n                        if (execution.blockedReason.isNotBlank()) Text(execution.blockedReason, color = Color(0xFFE6C27A), fontSize = 10.sp)\n                        Text(execution.trace.lines().takeLast(3).joinToString("\\n"), color = Color(0xFF91A3AE), fontSize = 9.sp)\n                    }\n                }\n            }\n        }\n\n        Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
+        Text("WORKFLOW EXECUTION HISTORY", style = MaterialTheme.typography.titleMedium)
+        if (executionHistory.isEmpty()) {
+            Text("No live workflow executions recorded yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        } else {
+            executionHistory.take(10).forEach { execution ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Text(execution.workflowName, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                        Text((if (execution.completed) "COMPLETED" else "BLOCKED") + " · " + execution.trigger,
+                            color = if (execution.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 10.sp)
+                        Text(formatLearningTimestamp(execution.startedAt) + " · " +
+                            ((execution.finishedAt - execution.startedAt).coerceAtLeast(0L)) + " ms",
+                            color = Color(0xFF82949F), fontSize = 9.sp)
+                        if (execution.blockedReason.isNotBlank()) {
+                            Text(execution.blockedReason, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        }
+                        Text(execution.trace.lines().takeLast(3).joinToString("\n"),
+                            color = Color(0xFF91A3AE), fontSize = 9.sp)
+                    }
+                }
+            }
+        }
+
+        Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
         if (patterns.isEmpty()) {
             Text("No event type has repeated three times yet.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
