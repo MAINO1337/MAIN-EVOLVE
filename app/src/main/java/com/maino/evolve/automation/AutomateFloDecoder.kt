@@ -205,7 +205,8 @@ object AutomateFloDecoder {
             nodes = nodes + syntheticEnds,
             connections = connections,
             sourceFormat = "LLAMALAB_FLO_PARTIAL",
-            sourceVersion = header.version.toString()
+            sourceVersion = header.version.toString(),
+            sourcePayloadBase64 = Base64.getEncoder().encodeToString(bytes)
         )
     }
 
