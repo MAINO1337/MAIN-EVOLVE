@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { eventRepository.pruneExpired() }
         lifecycleScope.launch(Dispatchers.IO) {
             val recoveredAt = System.currentTimeMillis()
-            workflowExecutionDao.findRunning().forEach { interrupted ->
+            workflowExecutionDao.findRunning().filter { recoveredAt - it.startedAt > 5 * 60 * 1000L }.forEach { interrupted ->
                 workflowExecutionDao.insert(interrupted.copy(
                     finishedAt = recoveredAt,
                     trace = interrupted.trace + "\\nINTERRUPTED: App restarted before this run recorded a result.",
