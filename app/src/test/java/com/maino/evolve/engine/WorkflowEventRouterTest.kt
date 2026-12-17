@@ -1,0 +1,34 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.automation.AutomationBlockType
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorkflowEventRouterTest {
+    @Test fun routesWifiTransitionsOnlyToMatchingTrigger() {
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.WIFI_CONNECTED, emptyMap(), "WIFI_CONNECTED", ""))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.WIFI_CONNECTED, emptyMap(), "WIFI_DISCONNECTED", ""))
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.WIFI_DISCONNECTED, emptyMap(), "WIFI_DISCONNECTED", ""))
+    }
+
+    @Test fun filtersForegroundAppByPackageName() {
+        val config = mapOf("packageName" to "com.example.target")
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.APP_FOREGROUND, config,
+            "APP_FOREGROUND", "packageName=com.example.target"))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.APP_FOREGROUND, config,
+            "APP_FOREGROUND", "packageName=com.example.other"))
+    }
+
+    @Test fun supportsBatteryPowerAndScreenStateFilters() {
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.BATTERY_CHANGED, emptyMap(), "BATTERY_STATE", ""))
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.POWER_CONNECTED, emptyMap(), "POWER_CONNECTED", ""))
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.SCREEN_STATE, mapOf("state" to "OFF"), "SCREEN_OFF", ""))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.SCREEN_STATE, mapOf("state" to "OFF"), "SCREEN_ON", ""))
+    }
+
+    @Test fun genericTriggerRequiresExactConfiguredEvent() {
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.TRIGGER, mapOf("event" to "CUSTOM_EVENT"), "CUSTOM_EVENT", ""))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.TRIGGER, mapOf("event" to "CUSTOM_EVENT"), "OTHER", ""))
+    }
+}
