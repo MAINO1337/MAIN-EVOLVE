@@ -15,6 +15,9 @@ class AutomateExpressionEvaluatorTest {
     @Test fun evaluatesTextConcatenationAndCoercion() {
         assertEquals("Goodbye", AutomateExpressionEvaluator.evaluate("\"Good\" ++ \"bye\""))
         assertEquals("22", AutomateExpressionEvaluator.evaluate("2 ++ 2"))
+        assertEquals("-", AutomateExpressionEvaluator.evaluate("\"-\""))
+        assertEquals("+", AutomateExpressionEvaluator.evaluate("\"+\""))
+        assertEquals("!", AutomateExpressionEvaluator.evaluate("\"!\""))
         assertEquals(255.0, AutomateExpressionEvaluator.evaluate("+\"0xFF\""))
     }
 
