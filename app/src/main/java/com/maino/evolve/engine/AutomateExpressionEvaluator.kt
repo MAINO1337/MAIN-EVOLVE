@@ -2,6 +2,10 @@ package com.maino.evolve.engine
 
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Independent evaluator for the documented Automate expression subset.
@@ -313,6 +317,21 @@ object AutomateExpressionEvaluator {
                 "sqrt" -> kotlin.math.sqrt(number(0))
                 "tan" -> kotlin.math.tan(number(0))
                 "trunc" -> kotlin.math.truncate(number(0))
+                "time" -> System.currentTimeMillis() / 1000.0
+                "dateFormat" -> {
+                    val timestamp = args.getOrNull(0)?.let { asDouble(it) } ?: System.currentTimeMillis() / 1000.0
+                    val requested = args.getOrNull(1)?.let { stringify(it) } ?: "datetime"
+                    val pattern = when (requested) {
+                        "iso8601" -> "yyyy-MM-dd'T'HH:mm:ssXXX"
+                        "date" -> "yyyy-MM-dd"
+                        "time" -> "HH:mm:ss"
+                        "datetime" -> "yyyy-MM-dd HH:mm:ss"
+                        else -> requested
+                    }
+                    val zone = args.getOrNull(2)?.let { ZoneId.of(stringify(it)) } ?: ZoneId.systemDefault()
+                    DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
+                        .withZone(zone).format(Instant.ofEpochMilli((timestamp * 1000.0).toLong()))
+                }
                 "celsius" -> (number(0) - 32.0) * 5.0 / 9.0
                 "fahrenheit" -> number(0) * 9.0 / 5.0 + 32.0
                 "char" -> String(Character.toChars(number(0).toInt()))
