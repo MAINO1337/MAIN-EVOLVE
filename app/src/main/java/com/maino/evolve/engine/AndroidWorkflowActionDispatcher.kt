@@ -3,6 +3,10 @@ package com.maino.evolve.engine
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.media.AudioManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -50,6 +54,12 @@ class AndroidWorkflowActionDispatcher(
                 WorkflowActionOutcome(true, "Toast queued on Android main thread.")
             }
             AutomationBlockType.OPEN_APP -> openApp(node)
+            AutomationBlockType.OPEN_URL -> openUrl(node)
+            AutomationBlockType.DIAL_NUMBER -> dialNumber(node)
+            AutomationBlockType.SHARE_TEXT -> shareText(node)
+            AutomationBlockType.SET_VOLUME -> setVolume(node)
+            AutomationBlockType.VIBRATE -> vibrate(node)
+            AutomationBlockType.SET_SCREEN_BRIGHTNESS -> setScreenBrightness(node)
             AutomationBlockType.SHOW_NOTIFICATION -> showNotification(node)
             AutomationBlockType.SHELL_COMMAND -> runShizukuCommand(node.config["command"].orEmpty())
             AutomationBlockType.SET_WIFI_STATE -> openConnectivityPanel(
@@ -122,6 +132,93 @@ class AndroidWorkflowActionDispatcher(
         } catch (error: Exception) {
             WorkflowActionOutcome(false, "Could not start Android intent: ${error.message ?: error.javaClass.simpleName}")
         }
+    }
+
+    private fun openUrl(node: AutomationNode): WorkflowActionOutcome {
+        val uri = runCatching { Uri.parse(node.config["url"].orEmpty()) }.getOrNull()
+            ?: return WorkflowActionOutcome(false, "OPEN_URL requires a valid URL.")
+        if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
+            return WorkflowActionOutcome(false, "Only valid HTTP and HTTPS URLs can be opened.")
+        }
+        return startIntent(Intent(Intent.ACTION_VIEW, uri), "Opened web address.")
+    }
+
+    private fun dialNumber(node: AutomationNode): WorkflowActionOutcome {
+        val number = node.config["phoneNumber"].orEmpty().trim()
+        if (number.isBlank()) return WorkflowActionOutcome(false, "DIAL_NUMBER requires phoneNumber.")
+        return startIntent(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), "Opened the phone dialer.")
+    }
+
+    private fun shareText(node: AutomationNode): WorkflowActionOutcome {
+        val text = node.config["text"].orEmpty()
+        if (text.isBlank()) return WorkflowActionOutcome(false, "SHARE_TEXT requires text.")
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            node.config["subject"]?.takeIf { it.isNotBlank() }?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return startIntent(Intent.createChooser(send, node.config["chooserTitle"] ?: "Share with"), "Opened Android share sheet.")
+    }
+
+    private fun startIntent(intent: Intent, success: String): WorkflowActionOutcome = try {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        app.startActivity(intent)
+        WorkflowActionOutcome(true, success)
+    } catch (error: Exception) {
+        WorkflowActionOutcome(false, "Android could not start the requested activity: ${error.message ?: error.javaClass.simpleName}")
+    }
+
+    private fun setVolume(node: AutomationNode): WorkflowActionOutcome {
+        val percent = node.config["volumePercent"]?.toIntOrNull()
+            ?: return WorkflowActionOutcome(false, "SET_VOLUME requires volumePercent (0–100).")
+        if (percent !in 0..100) return WorkflowActionOutcome(false, "volumePercent must be between 0 and 100.")
+        val stream = when (node.config["stream"]?.uppercase()) {
+            "RING" -> AudioManager.STREAM_RING
+            "ALARM" -> AudioManager.STREAM_ALARM
+            "NOTIFICATION" -> AudioManager.STREAM_NOTIFICATION
+            "SYSTEM" -> AudioManager.STREAM_SYSTEM
+            else -> AudioManager.STREAM_MUSIC
+        }
+        val manager = app.getSystemService(AudioManager::class.java)
+            ?: return WorkflowActionOutcome(false, "AudioManager is unavailable.")
+        return runCatching {
+            val target = (manager.getStreamMaxVolume(stream) * percent / 100.0).toInt()
+            manager.setStreamVolume(stream, target, 0)
+            WorkflowActionOutcome(true, "Set selected audio stream to $percent%.")
+        }.getOrElse { WorkflowActionOutcome(false, "Could not set volume: ${it.message}") }
+    }
+
+    private fun vibrate(node: AutomationNode): WorkflowActionOutcome {
+        val duration = (node.config["durationMs"]?.toLongOrNull() ?: 250L).coerceIn(1L, 5_000L)
+        val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+            app.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            app.getSystemService(Vibrator::class.java)
+        } ?: return WorkflowActionOutcome(false, "Device vibrator is unavailable.")
+        return runCatching {
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
+            WorkflowActionOutcome(true, "Vibration requested for $duration ms.")
+        }.getOrElse { WorkflowActionOutcome(false, "Vibration failed: ${it.message}") }
+    }
+
+    private fun setScreenBrightness(node: AutomationNode): WorkflowActionOutcome {
+        val value = node.config["brightness"]?.toIntOrNull()
+            ?: return WorkflowActionOutcome(false, "SET_SCREEN_BRIGHTNESS requires brightness (0–255).")
+        if (value !in 0..255) return WorkflowActionOutcome(false, "brightness must be between 0 and 255.")
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(app)) {
+            return try {
+                app.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                WorkflowActionOutcome(false, "Android opened the special Write Settings permission screen; grant it there and retry.")
+            } catch (error: Exception) {
+                WorkflowActionOutcome(false, "Could not open Write Settings permission screen: ${error.message}")
+            }
+        }
+        return if (Settings.System.putInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)) {
+            WorkflowActionOutcome(true, "Screen brightness set to $value/255.")
+        } else WorkflowActionOutcome(false, "Android rejected the screen brightness setting.")
     }
 
     private fun jsonExtrasToBundle(values: JSONObject): Bundle {
