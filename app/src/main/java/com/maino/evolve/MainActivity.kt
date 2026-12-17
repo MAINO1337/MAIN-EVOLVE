@@ -33,6 +33,10 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
+import com.maino.evolve.data.WorkflowExecutionRecord
+import com.maino.evolve.engine.AndroidDeviceConditionEvaluator
+import com.maino.evolve.engine.AndroidWorkflowActionDispatcher
+import com.maino.evolve.engine.AutomationFlowRuntime
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
@@ -66,6 +70,13 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
+        val workflowExecutionDao = database.workflowExecutionDao()
+        val workflowRuntime = AutomationFlowRuntime(
+            actionDispatcher = AndroidWorkflowActionDispatcher(this) { message ->
+                lifecycleScope.launch { eventRepository.record("WORKFLOW_ACTION", "WorkflowRuntime", message) }
+            },
+            conditionEvaluator = AndroidDeviceConditionEvaluator(this)
+        )
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
@@ -169,6 +180,7 @@ class MainActivity : ComponentActivity() {
             val learningEvents by eventRepository.observeLearningEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
+            val executionHistory by workflowExecutionDao.observeRecent().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
@@ -181,6 +193,7 @@ class MainActivity : ComponentActivity() {
                     learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
                     workflows = workflows,
+                    executionHistory = executionHistory,
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
