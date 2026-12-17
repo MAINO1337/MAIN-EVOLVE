@@ -98,28 +98,9 @@ jobs:
               }
             }
 
-            // Reusable test passes are recorded on the fixed ledger commit with the exact
-            // source commit in the check summary. Major Verification tests every branch tip
-            // in one bounded matrix, so its ledger checks also cover older branch-specific
-            // Android Verification runs without launching one emulator per branch workflow.
-            const ledgerSha = '70400796677efcde1635868d0f0e99a5bae9e448';
-            const ledgerChecks = await github.paginate(params => withApiRetry(() => github.rest.checks.listForRef(params), 'Pass-ledger checks'), {
-              owner, repo, ref: ledgerSha, per_page: 100
-            });
-            const passCoverage = new Map();
-            for (const check of ledgerChecks) {
-              if (check.status !== 'completed' || check.conclusion !== 'success' || check.output?.title !== 'Reusable test pass') continue;
-              const summary = check.output?.summary || '';
-              const match = summary.match(/Source commit: ([0-9a-f]{40})/i);
-              if (!match) continue;
-              const suite = check.name.includes('Android instrumentation') ? 'instrumentation'
-                : check.name.includes('JVM + Gradle') ? 'jvm'
-                : check.name.includes('Android lint') ? 'lint' : null;
-              if (!suite) continue;
-              const sha = match[1];
-              if (!passCoverage.has(sha)) passCoverage.set(sha, new Set());
-              passCoverage.get(sha).add(suite);
-            }
+            // Use GitHub's commit comparison only when a real ancestry proof is needed.
+            // Full matrix snapshots can also supersede historical single-branch runs by
+            // proving that the old branch commit is an ancestor of that branch's tested tip.
             const ancestryCache = new Map();
             const isAncestor = async (base, head) => {
               const k = base + '...' + head;
@@ -277,24 +258,29 @@ jobs:
                   break;
                 } catch (error) { core.warning('Could not prove ancestry or matrix coverage for run #' + r.run_number + ': ' + error.message); }
               }
-              // The durable pass ledger is keyed to one source commit. It can safely
-              // reconcile a single-branch Android Verification run, but it cannot prove
-              // a multi-branch matrix run: that run snapshots many branch tips and needs
-              // JVM + instrumentation + lint coverage for every target branch/commit.
-              // Matrix runs are only reconciled by a later successful matrix whose
-              // recorded branch snapshot contains every older target at the same or a descendant SHA.
-              const isMultiBranchMatrix = isMatrixRun(r);
-              if (!superseded.has(r.id) && r.workflow_id === 447574312 && !isMultiBranchMatrix) {
-                for (const [sourceSha, suites] of passCoverage.entries()) {
-                  if (!['jvm','instrumentation','lint'].every(s => suites.has(s))) continue;
+              // A later successful full matrix can replace an older single-branch
+              // Android Verification run when it includes that branch at the same or
+              // a descendant commit. This avoids scanning every durable check/ancestor.
+              if (!superseded.has(r.id) && r.workflow_id === 447574312 && !matrixRun) {
+                const matrixCandidates = runs.filter(w =>
+                  w.workflow_id === r.workflow_id &&
+                  w.path === r.path &&
+                  isMatrixRun(w) &&
+                  w.status === 'completed' &&
+                  w.conclusion === 'success' &&
+                  new Date(w.created_at) > new Date(r.created_at)
+                ).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
+                for (const w of matrixCandidates) {
                   try {
-                    if (await isAncestor(r.head_sha, sourceSha)) {
+                    const snapshot = await getMatrixSnapshot(w);
+                    const branchSha = snapshot?.get(r.head_branch);
+                    if (branchSha && (r.head_sha === branchSha || await isAncestor(r.head_sha, branchSha))) {
                       superseded.add(r.id);
-                      supersededReason.set(r.id, 'all three durable suite passes on descendant commit ' + sourceSha);
-                      core.info('Covered historical single-branch Android verification run #' + r.run_number + ' with complete durable suite coverage on ' + sourceSha + '.');
+                      supersededReason.set(r.id, 'successful matrix #' + w.run_number + ' covers branch ' + r.head_branch + ' at a descendant commit');
+                      core.info('Covered historical single-branch Android verification run #' + r.run_number + ' with matrix #' + w.run_number + ' branch coverage.');
                       break;
                     }
-                  } catch (error) { core.warning('Could not prove ledger coverage ancestry for run #' + r.run_number + ': ' + error.message); }
+                  } catch (error) { core.warning('Could not prove matrix coverage for historical single-branch run #' + r.run_number + ': ' + error.message); }
                 }
               }
             }
