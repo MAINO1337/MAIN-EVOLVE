@@ -1,0 +1,150 @@
+package com.maino.evolve.engine
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationNode
+import com.maino.evolve.terminal.RishBridge
+import com.maino.evolve.terminal.ShizukuState
+import com.maino.evolve.terminal.ShizukuTerminal
+import com.maino.evolve.terminal.ShellCommandPolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Routes supported actions to Android APIs, the user-enabled Accessibility service,
+ * or Shizuku's explicit read-only command allow-list. Unsupported privileged changes
+ * are reported rather than silently downgraded.
+ */
+class AndroidWorkflowActionDispatcher(
+    context: Context,
+    private val onLog: (String) -> Unit = {}
+) : WorkflowActionDispatcher {
+    private val app = context.applicationContext
+    private val accessibility = AccessibilityWorkflowActionDispatcher()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun dispatch(node: AutomationNode): WorkflowActionOutcome {
+        return when (node.type) {
+            AutomationBlockType.LOG_EVENT -> {
+                val message = node.config["message"] ?: node.title
+                onLog(message)
+                WorkflowActionOutcome(true, "Recorded workflow event.")
+            }
+            AutomationBlockType.SHOW_TOAST -> {
+                val message = node.config["message"].orEmpty()
+                mainHandler.post { Toast.makeText(app, message, Toast.LENGTH_SHORT).show() }
+                WorkflowActionOutcome(true, "Toast queued on Android main thread.")
+            }
+            AutomationBlockType.OPEN_APP -> openApp(node.config["packageName"].orEmpty())
+            AutomationBlockType.SHOW_NOTIFICATION -> showNotification(node)
+            AutomationBlockType.SHELL_COMMAND -> runShizukuCommand(node.config["command"].orEmpty())
+            AutomationBlockType.SET_WIFI_STATE -> openConnectivityPanel(
+                "Android restricts third-party Wi-Fi state changes on this OS version; the system connectivity panel was opened."
+            )
+            AutomationBlockType.SET_BLUETOOTH_STATE -> WorkflowActionOutcome(
+                false, "Android restricts third-party Bluetooth toggling for this app target; use the system Bluetooth controls."
+            )
+            AutomationBlockType.SET_AIRPLANE_MODE_STATE -> WorkflowActionOutcome(
+                false, "Android does not permit ordinary apps to toggle airplane mode. A system-controlled setting action is required."
+            )
+            AutomationBlockType.WAIT -> wait(node)
+            AutomationBlockType.APP_KILL -> WorkflowActionOutcome(
+                false, "Android does not allow an ordinary app to force-stop another package."
+            )
+            else -> accessibility.dispatch(node)
+        }
+    }
+
+    private fun openApp(packageName: String): WorkflowActionOutcome {
+        if (packageName.isBlank()) return WorkflowActionOutcome(false, "OPEN_APP requires packageName.")
+        val intent = app.packageManager.getLaunchIntentForPackage(packageName)
+            ?: return WorkflowActionOutcome(false, "No launchable activity found for $packageName.")
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            app.startActivity(intent)
+            WorkflowActionOutcome(true, "Launched $packageName.")
+        } catch (error: Exception) {
+            WorkflowActionOutcome(false, "Could not launch $packageName: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
+    private fun showNotification(node: AutomationNode): WorkflowActionOutcome {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return WorkflowActionOutcome(false, "Notification permission is not granted.")
+        val manager = app.getSystemService(NotificationManager::class.java)
+            ?: return WorkflowActionOutcome(false, "NotificationManager is unavailable.")
+        val channelId = "workflow_actions"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(
+                channelId, "Workflow actions", NotificationManager.IMPORTANCE_DEFAULT
+            ))
+        }
+        val title = node.config["title"] ?: "MAINO EVOLVE"
+        val message = node.config["message"].orEmpty()
+        val notification = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(app, channelId)
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(app)
+        }.setContentTitle(title).setContentText(message)
+            .setSmallIcon(android.R.drawable.ic_dialog_info).build()
+        return try {
+            manager.notify(node.id.hashCode(), notification)
+            WorkflowActionOutcome(true, "Android notification posted.")
+        } catch (error: SecurityException) {
+            WorkflowActionOutcome(false, "Android blocked notification: ${error.message}")
+        }
+    }
+
+    private fun runShizukuCommand(command: String): WorkflowActionOutcome {
+        val safe = ShellCommandPolicy.validate(command)
+            ?: return WorkflowActionOutcome(false, "Command is not in the approved read-only Shizuku allow-list.")
+        if (ShizukuTerminal().state() != ShizukuState.READY || !RishBridge.isReady(app)) {
+            return WorkflowActionOutcome(false, "Shizuku permission or Rish runtime is unavailable.")
+        }
+        val result = runCatching {
+            runBlocking(Dispatchers.IO) { RishBridge.run(app, safe) }.getOrThrow()
+        }.getOrElse {
+            return WorkflowActionOutcome(false, "Shizuku command failed: ${it.message ?: it.javaClass.simpleName}")
+        }
+        return WorkflowActionOutcome(
+            result.exitCode == 0,
+            "Shizuku exit=${result.exitCode}; ${result.output.take(1_000)}"
+        )
+    }
+
+    private fun openConnectivityPanel(message: String): WorkflowActionOutcome = try {
+        val intent = if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+            else Intent(Settings.ACTION_WIFI_SETTINGS)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        app.startActivity(intent)
+        WorkflowActionOutcome(false, message)
+    } catch (error: Exception) {
+        WorkflowActionOutcome(false, "Could not open connectivity controls: ${error.message}")
+    }
+
+    private fun wait(node: AutomationNode): WorkflowActionOutcome {
+        val millis = (node.config["durationMs"]?.toLongOrNull() ?: 0L)
+            .coerceIn(0L, 60_000L)
+        if (millis == 0L) return WorkflowActionOutcome(true, "No delay configured.")
+        return try {
+            Thread.sleep(millis)
+            WorkflowActionOutcome(true, "Waited ${millis} ms.")
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            WorkflowActionOutcome(false, "Wait was interrupted.")
+        }
+    }
+}
