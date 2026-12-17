@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -68,8 +69,19 @@ class AndroidWorkflowActionDispatcher(
 
     private fun openApp(packageName: String): WorkflowActionOutcome {
         if (packageName.isBlank()) return WorkflowActionOutcome(false, "OPEN_APP requires packageName.")
-        val intent = app.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return WorkflowActionOutcome(false, "No launchable activity found for $packageName.")
+        val className = node.config["className"].orEmpty()
+        val intent = if (className.isNotBlank()) {
+            Intent().setClassName(packageName, className)
+        } else {
+            app.packageManager.getLaunchIntentForPackage(packageName)
+                ?: return WorkflowActionOutcome(false, "No launchable activity found for $packageName.")
+        }
+        node.config["intentAction"]?.takeIf { it.isNotBlank() }?.let(intent::setAction)
+        val dataUri = node.config["dataUri"].orEmpty()
+        val mimeType = node.config["mimeType"].orEmpty()
+        if (dataUri.isNotBlank() && mimeType.isNotBlank()) intent.setDataAndType(Uri.parse(dataUri), mimeType)
+        else if (dataUri.isNotBlank()) intent.data = Uri.parse(dataUri)
+        else if (mimeType.isNotBlank()) intent.type = mimeType
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             app.startActivity(intent)
