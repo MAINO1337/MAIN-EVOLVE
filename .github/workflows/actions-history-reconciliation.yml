@@ -124,14 +124,22 @@ jobs:
                   }
                 } catch (error) { core.warning('Could not prove ancestry for run #' + r.run_number + ': ' + error.message); }
               }
-              if (!superseded.has(r.id) && r.workflow_id === 447574312) {
+              // The durable pass ledger is keyed to one source commit. It can safely
+              // reconcile a single-branch Android Verification run, but it cannot prove
+              // a multi-branch matrix run: that run snapshots many branch tips and needs
+              // JVM + instrumentation + lint coverage for every target branch/commit.
+              // Never collapse a matrix run to its head_branch/head_sha. Matrix failures
+              // remain queued until a later successful run of the same matrix workflow
+              // proves the complete branch set, or an exact equivalent success exists.
+              const isMultiBranchMatrix = /MAJOR VERIFICATION|Test Every Committed Branch/i.test(r.name || '');
+              if (!superseded.has(r.id) && r.workflow_id === 447574312 && !isMultiBranchMatrix) {
                 for (const [sourceSha, suites] of passCoverage.entries()) {
                   if (!['jvm','instrumentation','lint'].every(s => suites.has(s))) continue;
                   try {
                     if (await isAncestor(r.head_sha, sourceSha)) {
                       superseded.add(r.id);
                       supersededReason.set(r.id, 'all three durable suite passes on descendant commit ' + sourceSha);
-                      core.info('Covered historical Android verification run #' + r.run_number + ' with complete durable suite coverage on ' + sourceSha + '.');
+                      core.info('Covered historical single-branch Android verification run #' + r.run_number + ' with complete durable suite coverage on ' + sourceSha + '.');
                       break;
                     }
                   } catch (error) { core.warning('Could not prove ledger coverage ancestry for run #' + r.run_number + ': ' + error.message); }
