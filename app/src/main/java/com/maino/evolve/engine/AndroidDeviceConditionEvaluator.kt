@@ -28,7 +28,8 @@ class AndroidDeviceConditionEvaluator(context: Context) : WorkflowConditionEvalu
     private val usage = app.getSystemService(UsageStatsManager::class.java)
 
     override fun evaluate(node: AutomationNode, variables: Map<String, String>): Boolean {
-        val expression = node.config["expression"]?.lowercase()?.takeIf { it.isNotBlank() } ?: when (node.type) {
+        val rawExpression = node.config["expression"].orEmpty()
+        val expression = rawExpression.lowercase().takeIf { it.isNotBlank() } ?: when (node.type) {
             AutomationBlockType.CHECK_NETWORK -> "networkavailable"
             AutomationBlockType.CHECK_BATTERY -> "batterylevel"
             AutomationBlockType.CHECK_CHARGING -> "batterycharging"
@@ -90,14 +91,11 @@ class AndroidDeviceConditionEvaluator(context: Context) : WorkflowConditionEvalu
                     node.config["start"] ?: node.config["startTime"],
                     node.config["end"] ?: node.config["endTime"]
                 )
-                else -> when (node.config["expressionTypeId"]) {
-                    "1" -> expression.equals("true", ignoreCase = true)
-                    "104" -> expression.toDoubleOrNull()?.let { it != 0.0 } == true
-                    "102" -> variables[expression]?.equals("true", ignoreCase = true) == true
-                    else -> expression.equals("true", ignoreCase = true) ||
-                        (!expression.equals("false", ignoreCase = true) &&
-                            variables[expression]?.equals("true", ignoreCase = true) == true)
-                }
+                else -> runCatching {
+                    AutomateExpressionEvaluator.truthy(
+                        AutomateExpressionEvaluator.evaluate(rawExpression, variables)
+                    )
+                }.getOrDefault(false)
             }
         } catch (_: SecurityException) {
             false
