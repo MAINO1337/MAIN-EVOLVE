@@ -28,7 +28,7 @@ A local-first Android automation research and creation environment.
 - The Shizuku terminal requires Shizuku to be installed, running, and explicitly authorised. ADB-level Shizuku access is not root. EVOLVE cannot grant itself system privileges.
 - Rish script and DEX files can be installed into app-private storage. The current checks validate basic file structure, not cryptographic authenticity; use files obtained from a trusted official Shizuku distribution. Rish commands require individual confirmation and are not restricted to the diagnostic allow-list.
 - The Rish process bridge has a 15-second timeout and a 12,000-character output cap. UserService migration and device-specific compatibility verification remain outstanding.
-- The runtime can execute the supported native workflow subset through Android action providers and WorkManager. Imported Automate blocks that remain opaque cannot execute; unsupported Android operations report a blocked result rather than claiming success.
+- The native runtime and Android action providers are implemented, but the WorkManager execution worker is currently fail-closed: it records a blocked execution and does not dispatch Android actions. Live execution must remain disabled until a persisted approval/revocation model, permission checks, execution audit, cancellation and recovery tests are integrated. Imported Automate blocks that remain opaque cannot execute; unsupported Android operations report a blocked result rather than claiming success.
 
 ## Safety and privacy
 
@@ -40,6 +40,7 @@ A local-first Android automation research and creation environment.
 - Unknown workflow blocks remain opaque and cannot execute.
 - The read-only diagnostic terminal uses a strict allow-list. The separate Rish command path accepts user-entered commands only after per-command confirmation; it is not restricted to that diagnostic allow-list and can have side effects.
 - No workflow can grant itself Android permissions or Shizuku access.
+- Background workflow dispatch is explicitly blocked until the user-approval repository is connected to the worker and the live-execution release gate is deliberately enabled. Scheduling and event matching are not evidence of approval.
 
 ## Verification
 
