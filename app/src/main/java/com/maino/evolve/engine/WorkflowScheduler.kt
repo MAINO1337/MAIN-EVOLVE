@@ -98,6 +98,33 @@ class WorkflowExecutionWorker(
         // Resolve the latest persisted graph; WorkManager owns durable queue state.
         val record = database.workflowDao().observeAll().first().firstOrNull { it.id == workflowId }
             ?: return@withContext Result.failure()
+
+        // This worker has no persisted approval lookup wired in yet. Keep live
+        // execution disabled rather than allowing a queued trigger to reach the
+        // Android action dispatcher without an explicit user approval record.
+        val admissionBlock = WorkflowExecutionAdmission.denialReason(
+            liveExecutionEnabled = false,
+            explicitlyApproved = false
+        )
+        if (admissionBlock != null) {
+            val blockedAt = System.currentTimeMillis()
+            val executionId = UUID.randomUUID().toString()
+            database.workflowExecutionDao().insert(
+                WorkflowExecutionRecord(
+                    id = executionId,
+                    workflowId = record.id,
+                    workflowName = record.name,
+                    trigger = trigger,
+                    startedAt = blockedAt,
+                    finishedAt = blockedAt,
+                    completed = false,
+                    trace = "BLOCKED: $admissionBlock",
+                    blockedReason = admissionBlock
+                )
+            )
+            return@withContext Result.failure()
+        }
+
         if (trigger == "TIME_OF_DAY") {
             inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
                 runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
