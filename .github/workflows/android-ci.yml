@@ -290,6 +290,13 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
+      - name: Start ADB daemon before emulator boot
+        if: steps.pass-check.outputs.reused != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb start-server
+          adb devices -l
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -304,9 +311,7 @@ jobs:
           script: |
             set -euo pipefail
 
-            echo "Recovering Android Debug Bridge before emulator health checks..."
-            adb kill-server >/dev/null 2>&1 || true
-            sleep 2
+            echo "Ensuring Android Debug Bridge is available before emulator health checks..."
             adb start-server || true
             adb reconnect offline || true
 
