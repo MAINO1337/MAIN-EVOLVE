@@ -209,7 +209,7 @@ jobs:
               if (!older || !newer) return false;
               for (const [branch, oldSha] of older.entries()) {
                 const newSha = newer.get(branch);
-                if (!newSha || !(await isAncestor(oldSha, newSha))) {
+                if (!newSha || (oldSha !== newSha && !(await isAncestor(oldSha, newSha)))) {
                   core.info('Matrix run #' + newerRun.run_number + ' does not cover ' + branch + ' from run #' + olderRun.run_number + '.');
                   return false;
                 }
