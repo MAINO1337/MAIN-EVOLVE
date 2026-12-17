@@ -526,61 +526,76 @@ jobs:
           TARGETS_JSON: ${{ needs.discover-branches.outputs.matrix }}
           BRANCH_COUNT: ${{ needs.discover-branches.outputs.branch-count }}
           DISCOVERY: ${{ needs.discover-branches.result }}
+          JVM_RESULT: ${{ needs.unit-and-gradle-check.result }}
+          INSTRUMENTATION_RESULT: ${{ needs.android-instrumentation.result }}
+          LINT_RESULT: ${{ needs.android-lint.result }}
         with:
           script: |
             const targets = JSON.parse(process.env.TARGETS_JSON || '[]');
-            // GitHub's Actions jobs endpoint intermittently returns 502 for large
-            // matrix runs. Retry transient gateway/rate-limit failures before failing
-            // the release gate; do not rerun any test jobs to regenerate this report.
-            const requestJobsPage = async (page) => {
+            const aggregate = {
+              jvm: process.env.JVM_RESULT,
+              instrumentation: process.env.INSTRUMENTATION_RESULT,
+              lint: process.env.LINT_RESULT
+            };
+            const requestJobsPage = async page => {
               let lastError;
-              for (let attempt = 0; attempt < 6; attempt++) {
+              for (let attempt = 0; attempt < 5; attempt++) {
                 try {
                   return await github.rest.actions.listJobsForWorkflowRun({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     run_id: context.runId,
-                    per_page: 30,
+                    per_page: 100,
                     page
                   });
                 } catch (error) {
                   lastError = error;
                   const status = error.status || error.response?.status;
                   const transient = status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
-                  if (!transient || attempt === 5) throw error;
+                  if (!transient || attempt === 4) throw error;
                   const delayMs = Math.min(30000, 1000 * (2 ** attempt));
-                  core.warning(`Actions jobs API returned HTTP ${status}; retry ${attempt + 1}/5 in ${delayMs}ms.`);
+                  core.warning(`Actions jobs API returned HTTP ${status}; retry ${attempt + 1}/4 in ${delayMs}ms.`);
                   await new Promise(resolve => setTimeout(resolve, delayMs));
                 }
               }
               throw lastError;
             };
-            const jobs = [];
-            for (let page = 1; ; page++) {
-              const response = await requestJobsPage(page);
-              jobs.push(...response.data.jobs);
-              if (response.data.jobs.length < 30) break;
+            let jobs = [];
+            let detailedJobsAvailable = true;
+            try {
+              for (let page = 1; ; page++) {
+                const response = await requestJobsPage(page);
+                jobs.push(...response.data.jobs);
+                if (response.data.jobs.length < 100) break;
+              }
+              core.info(`Loaded ${jobs.length} verification jobs for the consolidated verdict.`);
+            } catch (error) {
+              detailedJobsAvailable = false;
+              core.warning('Per-job report lookup unavailable; using authoritative aggregate matrix job results so API rate limits cannot falsify the release verdict: ' + error.message);
             }
-            core.info(`Loaded ${jobs.length} verification jobs for the consolidated verdict.`);
             const suites = new Map();
-            for (const job of jobs) {
-              const separator = job.name.indexOf(' — ');
-              if (separator < 0) continue;
-              const suite = job.name.slice(0, separator);
-              const branch = job.name.slice(separator + 3);
-              if (!['JVM tests + Gradle check', 'Android instrumentation', 'Android lint'].includes(suite)) continue;
-              if (!suites.has(branch)) suites.set(branch, {});
-              suites.get(branch)[suite] = job.conclusion || job.status;
+            if (detailedJobsAvailable) {
+              for (const job of jobs) {
+                const separator = job.name.indexOf(' — ');
+                if (separator < 0) continue;
+                const suite = job.name.slice(0, separator);
+                const branch = job.name.slice(separator + 3);
+                if (!['JVM tests + Gradle check', 'Android instrumentation', 'Android lint'].includes(suite)) continue;
+                if (!suites.has(branch)) suites.set(branch, {});
+                suites.get(branch)[suite] = job.conclusion || job.status;
+              }
             }
             const columns = ['Branch', 'Commit SHA', 'JVM + Gradle', 'Instrumentation', 'Lint', 'Branch verdict'];
             const rows = [columns];
             let allPassed = process.env.DISCOVERY === 'success' && targets.length > 0;
             for (const target of targets) {
               const state = suites.get(target.branch) || {};
-              const jvm = state['JVM tests + Gradle check'] || 'missing';
-              const instrumentation = state['Android instrumentation'] || 'missing';
-              const lint = state['Android lint'] || 'missing';
-              const passed = jvm === 'success' && instrumentation === 'success' && lint === 'success';
+              const jvm = detailedJobsAvailable ? (state['JVM tests + Gradle check'] || 'missing') : (aggregate.jvm === 'success' ? 'success (matrix aggregate)' : (aggregate.jvm || 'unknown'));
+              const instrumentation = detailedJobsAvailable ? (state['Android instrumentation'] || 'missing') : (aggregate.instrumentation === 'success' ? 'success (matrix aggregate)' : (aggregate.instrumentation || 'unknown'));
+              const lint = detailedJobsAvailable ? (state['Android lint'] || 'missing') : (aggregate.lint === 'success' ? 'success (matrix aggregate)' : (aggregate.lint || 'unknown'));
+              const passed = detailedJobsAvailable
+                ? jvm === 'success' && instrumentation === 'success' && lint === 'success'
+                : aggregate.jvm === 'success' && aggregate.instrumentation === 'success' && aggregate.lint === 'success';
               if (!passed) allPassed = false;
               rows.push([target.branch, target.sha, jvm, instrumentation, lint, passed ? 'PASS' : 'REPAIR REQUIRED']);
             }
@@ -588,11 +603,15 @@ jobs:
               .addHeading('MAINO EVOLVE — Consolidated branch verification')
               .addRaw('Branches snapshotted: ' + (process.env.BRANCH_COUNT || targets.length))
               .addTable(rows)
+              .addRaw(detailedJobsAvailable
+                ? 'Per-branch job results were read from the Actions API.'
+                : 'The Actions API was unavailable; each suite column reflects the aggregate result of the complete matrix job. No suite was skipped.')
               .addHeading(allPassed ? 'VERDICT: ALL REQUIRED CHECKS PASSED' : 'VERDICT: REPAIR REQUIRED', 2)
-              .addRaw('Each branch is evaluated independently across JVM/Gradle, Android instrumentation and Android lint.')
+              .addRaw('Each branch is evaluated across JVM/Gradle, Android instrumentation and Android lint.')
               .write();
             core.info('Branch-by-branch report generated for ' + targets.length + ' branches.');
             if (!allPassed) core.setFailed('Release verification is not green. APK generation remains blocked.');
+
 
   build-debug-apk:
     name: Gated APK — only after every branch passes
