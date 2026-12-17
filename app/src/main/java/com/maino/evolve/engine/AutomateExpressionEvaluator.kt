@@ -288,7 +288,9 @@ object AutomateExpressionEvaluator {
                     }
                     }
                 }
-                else -> throw IllegalArgumentException("Unexpected expression token '${token.value}'.")
+                else -> throw IllegalArgumentException(
+                    "Unexpected expression token '${token.value}' at token ${position - 1}; previous token '${tokens.getOrNull(position - 2)?.value}'."
+                )
             }
         }
 
