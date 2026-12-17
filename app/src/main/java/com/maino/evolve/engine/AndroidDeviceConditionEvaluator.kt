@@ -74,9 +74,9 @@ class AndroidDeviceConditionEvaluator(context: Context) : WorkflowConditionEvalu
                 }
                 "screenbrightness" -> {
                     val value = Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
-                    val min = node.config["minLevel"]?.toIntOrNull() ?: 0
-                    val max = node.config["maxLevel"]?.toIntOrNull() ?: 255
-                    value in min..max
+                    val min = node.config["minLevel"]?.toDoubleOrNull() ?: 0.0
+                    val max = node.config["maxLevel"]?.toDoubleOrNull() ?: 255.0
+                    value >= 0 && value.toDouble() in min..max
                 }
                 "screeninteractive" -> app.getSystemService(PowerManager::class.java)?.isInteractive == true
                 "timerange", "check_time_range" -> inTimeRange(
