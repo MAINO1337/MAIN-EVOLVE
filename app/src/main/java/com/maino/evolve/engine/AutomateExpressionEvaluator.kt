@@ -13,6 +13,8 @@ import java.time.format.DateTimeFormatter
  * closed operator/function set so imported expressions cannot execute code.
  * Unsupported syntax throws and is surfaced as a blocked workflow result.
  */
+data class AutomateTypedValue(val value: Any?, val conversionType: String)
+
 object AutomateExpressionEvaluator {
     private const val MAX_TOKENS = 2_000
     private const val MAX_DEPTH = 64
@@ -25,6 +27,7 @@ object AutomateExpressionEvaluator {
     fun truthy(value: Any?): Boolean = when (value) {
         null -> false
         is Boolean -> value
+        is AutomateTypedValue -> truthy(value.value)
         is Number -> value.toDouble() != 0.0 && !value.toDouble().isNaN()
         is String -> value.isNotEmpty()
         is List<*> -> value.isNotEmpty()
@@ -37,6 +40,7 @@ object AutomateExpressionEvaluator {
         is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
         is Number -> value.toString()
         is Boolean -> if (value) "1" else "0"
+        is AutomateTypedValue -> toExpressionSource(value.value) + " as " + value.conversionType
         is List<*> -> value.joinToString(separator = ",", prefix = "[", postfix = "]") { toExpressionSource(it) }
         is Map<*, *> -> value.entries.joinToString(separator = ",", prefix = "{", postfix = "}") {
             toExpressionSource(it.key) + ":" + toExpressionSource(it.value)
@@ -235,8 +239,15 @@ object AutomateExpressionEvaluator {
                     if (!accept("}")) {
                         do {
                             val key = conditional()
+                            val conversionType = if (peek().value == "as") {
+                                take()
+                                val type = take()
+                                require(type.kind == Kind.IDENT) { "Dictionary conversion type must be an identifier." }
+                                type.value
+                            } else null
                             expect(":")
-                            result[key] = conditional()
+                            val value = conditional()
+                            result[key] = if (conversionType == null) value else AutomateTypedValue(value, conversionType)
                         } while (accept(","))
                         expect("}")
                     }
