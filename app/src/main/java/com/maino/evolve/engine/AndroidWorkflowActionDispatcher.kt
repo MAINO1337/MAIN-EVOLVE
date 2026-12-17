@@ -8,6 +8,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.content.Context
+import android.content.ComponentName
+import android.graphics.Rect
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -271,6 +273,10 @@ class AndroidWorkflowActionDispatcher(
         val bundle = Bundle()
         values.forEach { (rawKey, value) ->
             val key = rawKey as? String ?: throw IllegalArgumentException("Bundle keys must be text.")
+            if (value is AutomateTypedValue) {
+                putConvertedBundleValue(bundle, key, value.value, value.conversionType)
+                return@forEach
+            }
             when (value) {
                 null -> bundle.putString(key, null)
                 is String -> when (key) {
@@ -294,6 +300,48 @@ class AndroidWorkflowActionDispatcher(
             }
         }
         return bundle
+    }
+
+    private fun putConvertedBundleValue(bundle: Bundle, key: String, value: Any?, conversionType: String) {
+        when (conversionType.uppercase()) {
+            "STRING", "CHARSEQUENCE" -> bundle.putCharSequence(key, value?.toString())
+            "BOOLEAN" -> bundle.putBoolean(key, AutomateExpressionEvaluator.truthy(value))
+            "BYTE" -> bundle.putByte(key, (value as? Number)?.toByte() ?: value.toString().toByte())
+            "SHORT" -> bundle.putShort(key, (value as? Number)?.toShort() ?: value.toString().toShort())
+            "CHAR" -> bundle.putChar(key, value?.toString()?.firstOrNull() ?: '\u0000')
+            "INT" -> bundle.putInt(key, (value as? Number)?.toInt() ?: value.toString().toInt())
+            "LONG" -> bundle.putLong(key, (value as? Number)?.toLong() ?: value.toString().toLong())
+            "FLOAT" -> bundle.putFloat(key, (value as? Number)?.toFloat() ?: value.toString().toFloat())
+            "DOUBLE" -> bundle.putDouble(key, (value as? Number)?.toDouble() ?: value.toString().toDouble())
+            "URI" -> bundle.putParcelable(key, Uri.parse(value?.toString().orEmpty()))
+            "COMPONENTNAME" -> bundle.putParcelable(key,
+                ComponentName.unflattenFromString(value?.toString().orEmpty())
+                    ?: throw IllegalArgumentException("Invalid ComponentName value for '$key'."))
+            "RECT" -> {
+                val parts = value as? List<*> ?: throw IllegalArgumentException("Rect '$key' requires four integer values.")
+                require(parts.size == 4 && parts.all { it is Number }) { "Rect '$key' requires four integer values." }
+                bundle.putParcelable(key, Rect(
+                    (parts[0] as Number).toInt(), (parts[1] as Number).toInt(),
+                    (parts[2] as Number).toInt(), (parts[3] as Number).toInt()
+                ))
+            }
+            "INTARRAY" -> bundle.putIntArray(key, (value as? List<*>)?.map { (it as Number).toInt() }?.toIntArray()
+                ?: throw IllegalArgumentException("IntArray '$key' requires an array."))
+            "LONGARRAY" -> bundle.putLongArray(key, (value as? List<*>)?.map { (it as Number).toLong() }?.toLongArray()
+                ?: throw IllegalArgumentException("LongArray '$key' requires an array."))
+            "FLOATARRAY" -> bundle.putFloatArray(key, (value as? List<*>)?.map { (it as Number).toFloat() }?.toFloatArray()
+                ?: throw IllegalArgumentException("FloatArray '$key' requires an array."))
+            "DOUBLEARRAY" -> bundle.putDoubleArray(key, (value as? List<*>)?.map { (it as Number).toDouble() }?.toDoubleArray()
+                ?: throw IllegalArgumentException("DoubleArray '$key' requires an array."))
+            "BOOLEANARRAY" -> bundle.putBooleanArray(key, (value as? List<*>)?.map { AutomateExpressionEvaluator.truthy(it) }?.toBooleanArray()
+                ?: throw IllegalArgumentException("BooleanArray '$key' requires an array."))
+            "STRINGARRAY", "STRINGLIST", "CHARSEQUENCELIST" -> bundle.putStringArrayList(key,
+                ArrayList((value as? List<*>)?.map { it?.toString().orEmpty() }
+                    ?: throw IllegalArgumentException("String list '$key' requires an array.")))
+            "BUNDLE" -> bundle.putBundle(key, expressionMapToBundle(value as? Map<*, *>
+                ?: throw IllegalArgumentException("Bundle '$key' requires a dictionary.")))
+            else -> throw IllegalArgumentException("Automate conversion type '$conversionType' is not implemented.")
+        }
     }
 
     private fun jsonExtrasToBundle(values: JSONObject): Bundle {
