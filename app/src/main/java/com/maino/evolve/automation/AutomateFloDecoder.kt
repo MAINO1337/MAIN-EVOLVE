@@ -51,7 +51,20 @@ object AutomateFloDecoder {
                     title = block.title?.takeIf { it.isNotBlank() } ?: "Automate flow beginning",
                     config = mapOf("event" to "MANUAL", "sourceBlockTypeId" to FLOW_BEGINNING.toString())
                 )
-                ACTIVITY_START -> AutomationNode(\n                    id = ids.getValue(block),\n                    type = AutomationBlockType.OPEN_APP,\n                    title = "Start app" + (block.packageName?.let { ": " + it } ?: ""),\n                    config = mapOf(\n                        "packageName" to block.packageName.orEmpty(),\n                        "className" to block.className.orEmpty(),\n                        "intentAction" to block.action.orEmpty(),\n                        "dataUri" to block.uri.orEmpty(),\n                        "mimeType" to block.mimeType.orEmpty(),\n                        "sourceBlockTypeId" to ACTIVITY_START.toString()\n                    )\n                )\n                APP_KILL -> AutomationNode(
+                ACTIVITY_START -> AutomationNode(
+                    id = ids.getValue(block),
+                    type = AutomationBlockType.OPEN_APP,
+                    title = "Start app" + (block.packageName?.let { ": " + it } ?: ""),
+                    config = mapOf(
+                        "packageName" to block.packageName.orEmpty(),
+                        "className" to block.className.orEmpty(),
+                        "intentAction" to block.action.orEmpty(),
+                        "dataUri" to block.uri.orEmpty(),
+                        "mimeType" to block.mimeType.orEmpty(),
+                        "sourceBlockTypeId" to ACTIVITY_START.toString()
+                    )
+                )
+                APP_KILL -> AutomationNode(
                     id = ids.getValue(block),
                     type = AutomationBlockType.APP_KILL,
                     title = "Stop app" + (block.packageName?.let { ": " + it } ?: ""),
@@ -468,7 +481,8 @@ object AutomateFloDecoder {
     }
 
     private const val FLOW_BEGINNING = 1072
-    private const val APP_KILL = 1221\n    private const val ACTIVITY_START = 1001
+    private const val APP_KILL = 1221
+    private const val ACTIVITY_START = 1001
     private const val DELAY = 1046
     private const val APP_FOREGROUND = 1006
     private const val WIFI_NETWORK_CONNECTED = 1146
