@@ -4,6 +4,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
@@ -11,6 +12,7 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.PowerManager
+import android.app.UiModeManager
 import android.provider.Settings
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationNode
@@ -82,6 +84,7 @@ class AndroidDeviceConditionEvaluator(context: Context) : WorkflowConditionEvalu
                     val max = node.config["maxLevel"]?.toDoubleOrNull() ?: 255.0
                     value >= 0 && value.toDouble() in min..max
                 }
+                "carmodeenabled" -> app.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
                 "screeninteractive" -> app.getSystemService(PowerManager::class.java)?.isInteractive == true
                 "timerange", "check_time_range" -> inTimeRange(
                     node.config["start"] ?: node.config["startTime"],
