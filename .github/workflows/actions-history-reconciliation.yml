@@ -123,7 +123,7 @@ jobs:
                   owner, repo, run_id: run.id, per_page: 100, page: 1
                 });
                 const jobs = jobsResponse.data.jobs || [];
-                const testJobs = jobs.filter(j => /JVM tests|Android instrumentation|Android lint/i.test(j.name));
+                const testJobs = jobs.filter(j => /JVM tests|JVM unit tests|Android instrumentation|Android lint/i.test(j.name));
                 if (run.conclusion === 'cancelled' && (testJobs.length === 0 || !testJobs.some(j => j.started_at))) {
                   noJobsStarted.add(run.id);
                   matrixSnapshotCache.set(run.id, null);
@@ -172,7 +172,7 @@ jobs:
                     const chunk = branchNames.slice(offset, offset + 4);
                     const resolved = await Promise.all(chunk.map(async branch => {
                       const candidates = jobs.filter(j =>
-                        /JVM tests|Android instrumentation|Android lint/i.test(j.name) &&
+                        /JVM tests|JVM unit tests|Android instrumentation|Android lint/i.test(j.name) &&
                         (j.name.endsWith('— ' + branch) || j.name.endsWith(' - ' + branch) || j.name.includes('— ' + branch + ' @'))
                       ).sort((a,b) => (a.status === 'completed' ? 0 : 1) - (b.status === 'completed' ? 0 : 1));
                       for (const job of candidates) {
