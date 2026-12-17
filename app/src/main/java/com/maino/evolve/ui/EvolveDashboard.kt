@@ -63,6 +63,7 @@ fun EvolveDashboard(
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
+    onRunAutomationFlow: (AutomationFlow) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     onExportMacroFlow: (AutomationFlow) -> Unit,
@@ -91,6 +92,7 @@ fun EvolveDashboard(
         AutomationStudio(
             workflows = workflows,
             onSave = onSaveAutomationFlow,
+            onRun = onRunAutomationFlow,
             onImport = onImportAutomationFlow,
             onExport = onExportAutomationFlow,
             onExportMacro = onExportMacroFlow,
