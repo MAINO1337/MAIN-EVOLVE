@@ -40,6 +40,7 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     BRANCH("CONTROL", "If / else"),
     LOOP("CONTROL", "Loop (bounded)"),
     DELAY_UNTIL("CONTROL", "Wait until"),
+    LABEL("CONTROL", "Label"),
     END("CONTROL", "End"),
     OPAQUE_IMPORTED("IMPORT", "Unparsed imported block")
 }
