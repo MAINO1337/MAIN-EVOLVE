@@ -37,73 +37,57 @@ jobs:
             const name = process.env.PASS_CHECK_NAME;
             const ledgerSha = process.env.PASS_LEDGER_SHA;
             const legacyName = process.env.LEGACY_PASS_CHECK_NAME;
-            const [ledgerChecks, legacyChecks] = await Promise.all([
-              github.paginate(github.rest.checks.listForRef, {
-                owner: context.repo.owner, repo: context.repo.repo,
-                ref: ledgerSha, check_name: name, per_page: 100
-              }),
-              github.paginate(github.rest.checks.listForRef, {
-                owner: context.repo.owner, repo: context.repo.repo,
-                ref: process.env.TARGET_SHA, check_name: legacyName, per_page: 100
-              })
-            ]);
-            const validLedgerPass = ledgerChecks.some(check =>
-              check.name === name &&
-              check.conclusion === 'success' &&
-              check.output?.title === 'Reusable test pass'
-            );
-            const validLegacyPass = legacyChecks.some(check =>
-              check.name === legacyName &&
-              check.conclusion === 'success' &&
-              check.output?.title === 'Exact test passed'
-            );
-            let passed = validLedgerPass;
-            let legacySourceSha = process.env.TARGET_SHA;
-            let foundLegacyPass = validLegacyPass;
-            let cursorSha = process.env.TARGET_SHA;
-            // A workflow-only synchronization commit changes the branch SHA but not the
-            // source/config fingerprint. Search recent ancestors for the same exact v2 key.
-            for (let depth = 0; !passed && !foundLegacyPass && depth < 20; depth++) {
-              const commit = await github.rest.repos.getCommit({
-                owner: context.repo.owner, repo: context.repo.repo, ref: cursorSha
-              });
-              const parentSha = commit.data.parents?.[0]?.sha;
-              if (!parentSha) break;
-              const parentChecks = await github.paginate(github.rest.checks.listForRef, {
-                owner: context.repo.owner, repo: context.repo.repo,
-                ref: parentSha, check_name: legacyName, per_page: 100
-              });
-              const parentPass = parentChecks.some(check =>
+            let passed = false;
+            try {
+              const [ledgerChecks, legacyChecks] = await Promise.all([
+                github.paginate(github.rest.checks.listForRef, {
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  ref: ledgerSha, check_name: name, per_page: 100
+                }),
+                github.paginate(github.rest.checks.listForRef, {
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  ref: process.env.TARGET_SHA, check_name: legacyName, per_page: 100
+                })
+              ]);
+              const validLedgerPass = ledgerChecks.some(check =>
+                check.name === name &&
+                check.conclusion === 'success' &&
+                check.output?.title === 'Reusable test pass'
+              );
+              const validLegacyPass = legacyChecks.some(check =>
                 check.name === legacyName &&
                 check.conclusion === 'success' &&
                 check.output?.title === 'Exact test passed'
               );
-              if (parentPass) {
-                foundLegacyPass = true;
-                legacySourceSha = parentSha;
-                break;
-              }
-              cursorSha = parentSha;
-            }
-            if (!passed && foundLegacyPass) {
-              await github.rest.checks.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                name,
-                head_sha: ledgerSha,
-                status: 'completed',
-                conclusion: 'success',
-                completed_at: new Date().toISOString(),
-                output: {
-                  title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
+              passed = validLedgerPass || validLegacyPass;
+              if (!validLedgerPass && validLegacyPass) {
+                try {
+                  await github.rest.checks.create({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    name,
+                    head_sha: ledgerSha,
+                    status: 'completed',
+                    conclusion: 'success',
+                    completed_at: new Date().toISOString(),
+                    output: {
+                      title: 'Reusable test pass',
+                      summary: 'Migrated compatible v2 success. Exact suite and source/config fingerprint. Legacy source commit: ' + process.env.TARGET_SHA
+                    }
+                  });
+                  core.info('MIGRATED exact compatible v2 green result into the shared ledger.');
+                } catch (error) {
+                  core.warning('Exact legacy pass is valid, but ledger migration failed; retaining the exact legacy pass: ' + error.message);
                 }
-              });
-              passed = true;
-              core.info('MIGRATED compatible v2 green result from ' + legacySourceSha + ' into the shared ledger.');
+              }
+            } catch (error) {
+              // Pass reuse is an optimization only. API/rate-limit failures must never
+              // fail verification or skip the actual test suite.
+              core.warning('Pass-ledger lookup unavailable; full tests will run instead of reusing a pass: ' + error.message);
+              passed = false;
             }
             core.setOutput('reused', passed ? 'true' : 'false');
-            core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No compatible green result; executing this test fingerprint.');
+            core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No exact reusable pass; executing the full test fingerprint.');
       - uses: actions/setup-java@v4
         if: steps.pass-check.outputs.reused != 'true'
         with:
@@ -173,73 +157,57 @@ jobs:
             const name = process.env.PASS_CHECK_NAME;
             const ledgerSha = process.env.PASS_LEDGER_SHA;
             const legacyName = process.env.LEGACY_PASS_CHECK_NAME;
-            const [ledgerChecks, legacyChecks] = await Promise.all([
-              github.paginate(github.rest.checks.listForRef, {
-                owner: context.repo.owner, repo: context.repo.repo,
-                ref: ledgerSha, check_name: name, per_page: 100
-              }),
-              github.paginate(github.rest.checks.listForRef, {
-                owner: context.repo.owner, repo: context.repo.repo,
-                ref: process.env.TARGET_SHA, check_name: legacyName, per_page: 100
-              })
-            ]);
-            const validLedgerPass = ledgerChecks.some(check =>
-              check.name === name &&
-              check.conclusion === 'success' &&
-              check.output?.title === 'Reusable test pass'
-            );
-            const validLegacyPass = legacyChecks.some(check =>
-              check.name === legacyName &&
-              check.conclusion === 'success' &&
-              check.output?.title === 'Exact test passed'
-            );
-            let passed = validLedgerPass;
-            let legacySourceSha = process.env.TARGET_SHA;
-            let foundLegacyPass = validLegacyPass;
-            let cursorSha = process.env.TARGET_SHA;
-            // A workflow-only synchronization commit changes the branch SHA but not the
-            // source/config fingerprint. Search recent ancestors for the same exact v2 key.
-            for (let depth = 0; !passed && !foundLegacyPass && depth < 20; depth++) {
-              const commit = await github.rest.repos.getCommit({
-                owner: context.repo.owner, repo: context.repo.repo, ref: cursorSha
-              });
-              const parentSha = commit.data.parents?.[0]?.sha;
-              if (!parentSha) break;
-              const parentChecks = await github.paginate(github.rest.checks.listForRef, {
-                owner: context.repo.owner, repo: context.repo.repo,
-                ref: parentSha, check_name: legacyName, per_page: 100
-              });
-              const parentPass = parentChecks.some(check =>
+            let passed = false;
+            try {
+              const [ledgerChecks, legacyChecks] = await Promise.all([
+                github.paginate(github.rest.checks.listForRef, {
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  ref: ledgerSha, check_name: name, per_page: 100
+                }),
+                github.paginate(github.rest.checks.listForRef, {
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  ref: process.env.TARGET_SHA, check_name: legacyName, per_page: 100
+                })
+              ]);
+              const validLedgerPass = ledgerChecks.some(check =>
+                check.name === name &&
+                check.conclusion === 'success' &&
+                check.output?.title === 'Reusable test pass'
+              );
+              const validLegacyPass = legacyChecks.some(check =>
                 check.name === legacyName &&
                 check.conclusion === 'success' &&
                 check.output?.title === 'Exact test passed'
               );
-              if (parentPass) {
-                foundLegacyPass = true;
-                legacySourceSha = parentSha;
-                break;
-              }
-              cursorSha = parentSha;
-            }
-            if (!passed && foundLegacyPass) {
-              await github.rest.checks.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                name,
-                head_sha: ledgerSha,
-                status: 'completed',
-                conclusion: 'success',
-                completed_at: new Date().toISOString(),
-                output: {
-                  title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
+              passed = validLedgerPass || validLegacyPass;
+              if (!validLedgerPass && validLegacyPass) {
+                try {
+                  await github.rest.checks.create({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    name,
+                    head_sha: ledgerSha,
+                    status: 'completed',
+                    conclusion: 'success',
+                    completed_at: new Date().toISOString(),
+                    output: {
+                      title: 'Reusable test pass',
+                      summary: 'Migrated compatible v2 success. Exact suite and source/config fingerprint. Legacy source commit: ' + process.env.TARGET_SHA
+                    }
+                  });
+                  core.info('MIGRATED exact compatible v2 green result into the shared ledger.');
+                } catch (error) {
+                  core.warning('Exact legacy pass is valid, but ledger migration failed; retaining the exact legacy pass: ' + error.message);
                 }
-              });
-              passed = true;
-              core.info('MIGRATED compatible v2 green result from ' + legacySourceSha + ' into the shared ledger.');
+              }
+            } catch (error) {
+              // Pass reuse is an optimization only. API/rate-limit failures must never
+              // fail verification or skip the actual test suite.
+              core.warning('Pass-ledger lookup unavailable; full tests will run instead of reusing a pass: ' + error.message);
+              passed = false;
             }
             core.setOutput('reused', passed ? 'true' : 'false');
-            core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No compatible green result; executing this test fingerprint.');
+            core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No exact reusable pass; executing the full test fingerprint.');
       - uses: actions/setup-java@v4
         if: steps.pass-check.outputs.reused != 'true'
         with:
