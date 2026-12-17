@@ -30,14 +30,9 @@ data class WorkflowRuntimeResult(
 class AutomationFlowRuntime(
     private val actionDispatcher: WorkflowActionDispatcher,
     private val conditionEvaluator: WorkflowConditionEvaluator = WorkflowConditionEvaluator { node, vars ->
-        val key = node.config["expression"].orEmpty()
-        when (node.config["expressionTypeId"]) {
-            "1" -> key.equals("true", ignoreCase = true)
-            "104" -> key.toDoubleOrNull()?.let { it != 0.0 } == true
-            "102" -> vars[key]?.equals("true", ignoreCase = true) == true
-            else -> key.equals("true", ignoreCase = true) ||
-                key.equals("false", ignoreCase = true).not() && vars[key]?.equals("true", ignoreCase = true) == true
-        }
+        val expression = node.config["expression"].orEmpty()
+        runCatching { AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(expression, vars)) }
+            .getOrDefault(false)
     },
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500
@@ -89,7 +84,11 @@ class AutomationFlowRuntime(
                 AutomationBlockType.SET_VARIABLE -> {
                     val name = node.config["name"].orEmpty()
                     if (name.isBlank()) return blocked(trace, variables, "SET_VARIABLE has no variable name.")
-                    variables[name] = node.config["value"].orEmpty()
+                    val source = node.config["value"].orEmpty()
+                    val evaluated = runCatching {
+                        AutomateExpressionEvaluator.evaluate(source, variables)
+                    }.getOrElse { source }
+                    variables[name] = AutomateExpressionEvaluator.stringify(evaluated)
                     trace += "VARIABLE UPDATED: $name"
                     current = next(flow, node.id)
                 }
