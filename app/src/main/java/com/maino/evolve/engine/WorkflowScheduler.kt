@@ -68,6 +68,7 @@ object WorkflowScheduler {
             .setInputData(Data.Builder()
                 .putString(WorkflowExecutionWorker.KEY_WORKFLOW_ID, workflowId)
                 .putString(WorkflowExecutionWorker.KEY_TRIGGER, "TIME_OF_DAY")
+                .putString(WorkflowExecutionWorker.KEY_TIME_OF_DAY, timeOfDay)
                 .build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
@@ -160,13 +161,12 @@ class WorkflowExecutionWorker(
             blockedReason = result.blockedReason.orEmpty().take(2_000)
         ))
         if (trigger == "TIME_OF_DAY") {
-            val scheduledTime = flow.nodes.singleOrNull { it.type.family == "TRIGGER" }
-                ?.config?.get("timeOfDay")
+            val scheduledTime = inputData.getString(KEY_TIME_OF_DAY)
             if (!scheduledTime.isNullOrBlank()) {
                 runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
             }
         }
-        return if (result.completed) Result.success() else Result.failure()
+        return if (trigger == "TIME_OF_DAY" || result.completed) Result.success() else Result.failure()
     }
 
     private suspend fun persistFailure(
@@ -196,5 +196,6 @@ class WorkflowExecutionWorker(
     companion object {
         const val KEY_WORKFLOW_ID = "workflow_id"
         const val KEY_TRIGGER = "trigger"
+        const val KEY_TIME_OF_DAY = "time_of_day"
     }
 }
