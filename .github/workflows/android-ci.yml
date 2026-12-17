@@ -317,9 +317,9 @@ jobs:
                 device_ready=true
                 break
               fi
-              if (( attempt % 5 == 0 )); then
-                adb kill-server >/dev/null 2>&1 || true
-                sleep 1
+              if (( attempt % 10 == 0 )); then
+                adb reconnect offline >/dev/null 2>&1 || true
+                adb connect localhost:5555 >/dev/null 2>&1 || true
               fi
               adb start-server >/dev/null 2>&1 || true
               sleep 2
