@@ -78,6 +78,29 @@ object AutomateFloDecoder {
                     title = "App foreground" + (block.packageName?.let { ": " + it } ?: ""),
                     config = mapOf("expression" to "appForeground", "packageName" to block.packageName.orEmpty(), "className" to block.className.orEmpty(), "sourceBlockTypeId" to APP_FOREGROUND.toString())
                 )
+                LABEL -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.LABEL,
+                    title = "Label" + (block.expression?.stringValue?.takeIf { it.isNotBlank() }?.let { ": " + it } ?: ""),
+                    config = mapOf("label" to block.expression?.stringValue.orEmpty(), "sourceBlockTypeId" to LABEL.toString())
+                )
+                EXPRESSION_DECISION -> {
+                    val expression = block.expression
+                    val raw = when (expression?.typeId) {
+                        STRING_EXPR, VARIABLE_EXPR -> expression.stringValue.orEmpty()
+                        DOUBLE_EXPR -> expression.doubleValue?.toString().orEmpty()
+                        BOOLEAN_OBJECT -> expression.booleanValue?.toString().orEmpty()
+                        else -> ""
+                    }
+                    AutomationNode(
+                        id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                        title = "Expression decision",
+                        config = mapOf(
+                            "expression" to raw,
+                            "expressionTypeId" to (expression?.typeId ?: 0).toString(),
+                            "sourceBlockTypeId" to EXPRESSION_DECISION.toString()
+                        )
+                    )
+                }
                 CAR_MODE_ENABLED -> AutomationNode(
                     id = ids.getValue(block), type = AutomationBlockType.CONDITION,
                     title = "Car mode enabled?",
@@ -240,6 +263,7 @@ object AutomateFloDecoder {
         var stringValue: String? = null
         var doubleValue: Double? = null
         var booleanValue: Boolean? = null
+        var expression: FloObject? = null
     }
 
     private class Reader(bytes: ByteArray) {
@@ -280,6 +304,16 @@ object AutomateFloDecoder {
                     readBooleanByte() // parallel
                     readObject(depth + 1) // optional variable payload
                     readObject(depth + 1) // optional fiber URI
+                }
+                LABEL -> {
+                    readActionHeader(obj, depth)
+                    obj.expression = readObject(depth + 1)
+                }
+                EXPRESSION_DECISION -> {
+                    readStatementHeader(obj)
+                    obj.positive = readObject(depth + 1)
+                    obj.negative = readObject(depth + 1)
+                    obj.expression = readObject(depth + 1)
                 }
                 APP_KILL -> {
                     readActionHeader(obj)
@@ -489,6 +523,8 @@ object AutomateFloDecoder {
     private const val FLOW_BEGINNING = 1072
     private const val APP_KILL = 1221
     private const val CAR_MODE_ENABLED = 1201
+    private const val EXPRESSION_DECISION = 1058
+    private const val LABEL = 1288
     private const val ACTIVITY_START = 1001
     private const val DELAY = 1046
     private const val APP_FOREGROUND = 1006
@@ -508,7 +544,7 @@ object AutomateFloDecoder {
     private const val VARIABLE_ASSIGN = 1012
     private const val TOAST_SHOW = 1120
     private const val LOG_APPEND = 1093
-    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, APP_INSTALLED, BATTERY_CHARGING, DEVICE_DOCKED, SCREEN_BRIGHTNESS, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED, CAR_MODE_ENABLED)
+    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, APP_INSTALLED, BATTERY_CHARGING, DEVICE_DOCKED, SCREEN_BRIGHTNESS, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED, CAR_MODE_ENABLED, EXPRESSION_DECISION)
     private const val STRING_EXPR = 106
     private const val VARIABLE_EXPR = 102
     private const val DOUBLE_EXPR = 104
