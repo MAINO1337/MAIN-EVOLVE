@@ -65,6 +65,7 @@ jobs:
 
             // Exact duplicate means same workflow definition ID, exact commit, event and path.
             // A green equivalent supersedes old failures/cancellations, but never another commit.
+            const isMatrixRun = r => /MAJOR VERIFICATION|Test Every Committed Branch/i.test(r.name || '');
             const key = r => [r.workflow_id, r.head_sha, r.event, r.path].join('|');
             const groups = new Map();
             for (const r of runs) {
@@ -75,7 +76,10 @@ jobs:
             const superseded = new Set();
             for (const group of groups.values()) {
               if (group.some(r => r.status === 'completed' && r.conclusion === 'success')) {
-                for (const r of group) if (r.status === 'completed' && r.conclusion !== 'success') superseded.add(r.id);
+                // Same main SHA is not enough for a matrix run: branch tips may have moved.
+                for (const r of group) {
+                  if (!isMatrixRun(r) && r.status === 'completed' && r.conclusion !== 'success') superseded.add(r.id);
+                }
               }
             }
 
@@ -110,31 +114,78 @@ jobs:
               ancestryCache.set(k, ok);
               return ok;
             };
+            const matrixSnapshotCache = new Map();
+            const getMatrixSnapshot = async run => {
+              if (matrixSnapshotCache.has(run.id)) return matrixSnapshotCache.get(run.id);
+              try {
+                const jobsResponse = await github.rest.actions.listJobsForWorkflowRun({
+                  owner, repo, run_id: run.id, per_page: 100, page: 1
+                });
+                const discovery = (jobsResponse.data.jobs || []).find(j => /Discover.*branch/i.test(j.name));
+                if (!discovery || discovery.conclusion !== 'success') {
+                  matrixSnapshotCache.set(run.id, null);
+                  return null;
+                }
+                const logResponse = await github.rest.actions.downloadJobLogsForWorkflowRun({
+                  owner, repo, job_id: discovery.id
+                });
+                const raw = logResponse.data;
+                const logText = typeof raw === 'string' ? raw
+                  : (typeof Buffer !== 'undefined' && Buffer.isBuffer(raw)) ? raw.toString('utf8')
+                  : String(raw ?? '');
+                const snapshot = new Map();
+                for (const match of logText.matchAll(/([A-Za-z0-9._/-]+) @ ([0-9a-f]{40})/g)) {
+                  snapshot.set(match[1], match[2]);
+                }
+                const result = snapshot.size ? snapshot : null;
+                matrixSnapshotCache.set(run.id, result);
+                core.info('Matrix snapshot for run #' + run.run_number + ': ' + (result ? result.size : 0) + ' branch targets.');
+                return result;
+              } catch (error) {
+                core.warning('Could not load branch snapshot for matrix run #' + run.run_number + ': ' + error.message);
+                matrixSnapshotCache.set(run.id, null);
+                return null;
+              }
+            };
+            const matrixCoveredBy = async (olderRun, newerRun) => {
+              const [older, newer] = await Promise.all([getMatrixSnapshot(olderRun), getMatrixSnapshot(newerRun)]);
+              if (!older || !newer) return false;
+              for (const [branch, oldSha] of older.entries()) {
+                const newSha = newer.get(branch);
+                if (!newSha || !(await isAncestor(oldSha, newSha))) {
+                  core.info('Matrix run #' + newerRun.run_number + ' does not cover ' + branch + ' from run #' + olderRun.run_number + '.');
+                  return false;
+                }
+              }
+              return true;
+            };
             const supersededReason = new Map();
             const oldUnresolved = runs.filter(r => r.status === 'completed' && ['failure','cancelled'].includes(r.conclusion) && !superseded.has(r.id));
             for (const r of oldUnresolved) {
               // Trigger type does not change the suite contract. A later successful
               // descendant run of the same workflow definition/path and branch can
               // supersede a failed manual run as well as a failed push-triggered run.
-              const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
+              const matrixRun = isMatrixRun(r);
+              const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && (!matrixRun || isMatrixRun(w)) && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
               for (const w of laterPasses) {
                 try {
-                  if (await isAncestor(r.head_sha, w.head_sha)) {
-                    superseded.add(r.id);
-                    supersededReason.set(r.id, 'descendant workflow success #' + w.run_number);
-                    core.info('Covered cancelled/failed run #' + r.run_number + ' by descendant success #' + w.run_number + '.');
-                    break;
-                  }
-                } catch (error) { core.warning('Could not prove ancestry for run #' + r.run_number + ': ' + error.message); }
+                  if (!(await isAncestor(r.head_sha, w.head_sha))) continue;
+                  if (matrixRun && !(await matrixCoveredBy(r, w))) continue;
+                  superseded.add(r.id);
+                  supersededReason.set(r.id, matrixRun
+                    ? 'successful descendant matrix #' + w.run_number + ' covers every recorded branch tip'
+                    : 'descendant workflow success #' + w.run_number);
+                  core.info('Covered cancelled/failed run #' + r.run_number + ' by verified descendant success #' + w.run_number + '.');
+                  break;
+                } catch (error) { core.warning('Could not prove ancestry or matrix coverage for run #' + r.run_number + ': ' + error.message); }
               }
               // The durable pass ledger is keyed to one source commit. It can safely
               // reconcile a single-branch Android Verification run, but it cannot prove
               // a multi-branch matrix run: that run snapshots many branch tips and needs
               // JVM + instrumentation + lint coverage for every target branch/commit.
-              // Never collapse a matrix run to its head_branch/head_sha. Matrix failures
-              // remain queued until a later successful run of the same matrix workflow
-              // proves the complete branch set, or an exact equivalent success exists.
-              const isMultiBranchMatrix = /MAJOR VERIFICATION|Test Every Committed Branch/i.test(r.name || '');
+              // Matrix runs are only reconciled by a later successful matrix whose
+              // recorded branch snapshot contains every older target at the same or a descendant SHA.
+              const isMultiBranchMatrix = isMatrixRun(r);
               if (!superseded.has(r.id) && r.workflow_id === 447574312 && !isMultiBranchMatrix) {
                 for (const [sourceSha, suites] of passCoverage.entries()) {
                   if (!['jvm','instrumentation','lint'].every(s => suites.has(s))) continue;
@@ -180,7 +231,7 @@ jobs:
               .addRaw('Retrieved **'+runs.length+'** of **'+total+'** API-reported runs. Inventory complete: **'+report.inventory_complete+'**.')
               .addTable([['Metric','Count'],...Object.entries(counts).map(([k,v])=>[k,String(v)])])
               .addHeading('Workflow breakdown',2).addTable(table)
-              .addRaw('A failed/cancelled run is superseded only by an exact equivalent success, a verified descendant workflow success, or complete durable JVM + instrumentation + lint coverage on a descendant commit for a single-branch run. Multi-branch matrices require a later successful full matrix; a successful matrix also proves the gated APK job and artifact upload completed. Unproven or incomplete runs remain outstanding. No history is deleted.')
+              .addRaw('A failed/cancelled run is superseded only by an exact equivalent success, a verified descendant workflow success, or complete durable JVM + instrumentation + lint coverage on a descendant commit for a single-branch run. Multi-branch matrices require a later successful full matrix whose recorded snapshot contains every older branch target at the same or a descendant commit; a successful matrix also proves the gated APK job and artifact upload completed. Unproven or incomplete runs remain outstanding. No history is deleted.')
               .write();
             core.setOutput('complete',String(report.inventory_complete));
 
