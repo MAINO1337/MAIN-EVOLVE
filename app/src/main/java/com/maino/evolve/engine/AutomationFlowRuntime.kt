@@ -81,6 +81,19 @@ class AutomationFlowRuntime(
                     trace += "LABEL: ${node.config["label"].orEmpty()}"
                     current = next(flow, node.id)
                 }
+                AutomationBlockType.ARRAY_ADD, AutomationBlockType.ARRAY_REMOVE,
+                AutomationBlockType.ARRAY_SET -> {
+                    val error = mutateArray(node, variables)
+                    if (error != null) return blocked(trace, variables, error)
+                    trace += "ARRAY UPDATED: ${node.config["arrayName"].orEmpty()}"
+                    current = next(flow, node.id)
+                }
+                AutomationBlockType.DICTIONARY_PUT, AutomationBlockType.DICTIONARY_REMOVE -> {
+                    val error = mutateDictionary(node, variables)
+                    if (error != null) return blocked(trace, variables, error)
+                    trace += "DICTIONARY UPDATED: ${node.config["dictionaryName"].orEmpty()}"
+                    current = next(flow, node.id)
+                }
                 AutomationBlockType.SET_VARIABLE -> {
                     val name = node.config["name"].orEmpty()
                     if (name.isBlank()) return blocked(trace, variables, "SET_VARIABLE has no variable name.")
@@ -132,6 +145,78 @@ class AutomationFlowRuntime(
         }
         return blocked(trace, variables, "Maximum workflow step budget ($maxSteps) exhausted.")
     }
+
+    private fun evaluateField(source: String, variables: Map<String, String>): Any? {
+        if (source.isBlank()) return null
+        return runCatching { AutomateExpressionEvaluator.evaluate(source, variables) }.getOrElse { source }
+    }
+
+    private fun mutableArray(name: String, variables: Map<String, String>): MutableList<Any?> {
+        require(name.isNotBlank()) { "Array action has no array variable name." }
+        val raw = variables[name] ?: "[]"
+        val value = AutomateExpressionEvaluator.evaluate(raw, variables)
+        return (value as? List<*>)?.toMutableList()
+            ?: throw IllegalArgumentException("Variable '$name' does not contain an Automate array.")
+    }
+
+    private fun mutateArray(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
+        val name = node.config["arrayName"].orEmpty()
+        val values = mutableArray(name, variables)
+        val rawIndex = node.config["index"].orEmpty()
+        val index = if (rawIndex.isBlank()) values.size else {
+            val value = evaluateField(rawIndex, variables) as? Number
+                ?: throw IllegalArgumentException("Array index is not numeric.")
+            value.toInt().let { if (it < 0) values.size + it else it }
+        }
+        when (node.type) {
+            AutomationBlockType.ARRAY_ADD -> {
+                require(index in 0..values.size) { "Array insertion index is out of range." }
+                values.add(index, evaluateField(node.config["value"].orEmpty(), variables))
+            }
+            AutomationBlockType.ARRAY_SET -> {
+                require(index in values.indices) { "Array replacement index is out of range." }
+                values[index] = evaluateField(node.config["value"].orEmpty(), variables)
+            }
+            AutomationBlockType.ARRAY_REMOVE -> {
+                require(index in values.indices) { "Array removal index is out of range." }
+                val removed = values.removeAt(index)
+                node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
+                    variables[it] = AutomateExpressionEvaluator.toExpressionSource(removed)
+                }
+            }
+            else -> Unit
+        }
+        variables[name] = AutomateExpressionEvaluator.toExpressionSource(values)
+        null
+    }.getOrElse { it.message ?: "Array action failed." }
+
+    private fun mutateDictionary(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
+        val name = node.config["dictionaryName"].orEmpty()
+        require(name.isNotBlank()) { "Dictionary action has no dictionary variable name." }
+        val raw = variables[name] ?: "{}"
+        val current = AutomateExpressionEvaluator.evaluate(raw, variables)
+        val dictionary = (current as? Map<*, *>)?.entries?.associate { it.key to it.value }?.toMutableMap()
+            ?: throw IllegalArgumentException("Variable '$name' does not contain an Automate dictionary.")
+        val key = evaluateField(node.config["key"].orEmpty(), variables)
+            ?: throw IllegalArgumentException("Dictionary key is empty.")
+        when (node.type) {
+            AutomationBlockType.DICTIONARY_PUT -> {
+                val old = dictionary.put(key, evaluateField(node.config["value"].orEmpty(), variables))
+                node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
+                    if (old != null) variables[it] = AutomateExpressionEvaluator.toExpressionSource(old)
+                }
+            }
+            AutomationBlockType.DICTIONARY_REMOVE -> {
+                val old = dictionary.remove(key)
+                node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
+                    if (old != null) variables[it] = AutomateExpressionEvaluator.toExpressionSource(old)
+                }
+            }
+            else -> Unit
+        }
+        variables[name] = AutomateExpressionEvaluator.toExpressionSource(dictionary)
+        null
+    }.getOrElse { it.message ?: "Dictionary action failed." }
 
     private fun next(flow: AutomationFlow, id: String) = edge(flow, id, "NEXT")
     private fun edge(flow: AutomationFlow, id: String, port: String) =
