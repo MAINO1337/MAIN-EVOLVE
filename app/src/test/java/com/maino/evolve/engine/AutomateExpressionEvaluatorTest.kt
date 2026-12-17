@@ -44,4 +44,13 @@ class AutomateExpressionEvaluatorTest {
         runCatching { AutomateExpressionEvaluator.evaluate("unknown + 1") }.onSuccess { throw AssertionError("Unknown variable was accepted") }
         runCatching { AutomateExpressionEvaluator.evaluate("System.exit(0)") }.onSuccess { throw AssertionError("Unsupported code was accepted") }
     }
+
+    @Test fun evaluatesCommonAutomateFunctionsAndInterpolation() {
+        assertEquals(listOf("a", "b", "c"), AutomateExpressionEvaluator.evaluate("split(\"a,b,c\", \",\" )"))
+        assertEquals("a-b-c", AutomateExpressionEvaluator.evaluate("join([\"a\",\"b\",\"c\"], \"-\")"))
+        assertEquals(1, AutomateExpressionEvaluator.evaluate("contains([\"a\",\"b\"], \"b\")"))
+        assertEquals("Value 42", AutomateExpressionEvaluator.evaluate("\"Value {answer + 2}\"", mapOf("answer" to "40")))
+        assertEquals(6.0, AutomateExpressionEvaluator.evaluate("sum([1,2,3])"))
+    }
+
 }
