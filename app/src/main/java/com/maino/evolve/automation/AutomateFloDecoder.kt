@@ -509,7 +509,7 @@ object AutomateFloDecoder {
                     obj.seconds = readObject(depth + 1)?.doubleValue
                     require(obj.seconds != null) { "Automate Delay block has an unsupported duration expression." }
                 }
-                STRING_EXPR, VARIABLE_EXPR -> obj.stringValue = readModifiedUtf()
+                STRING_EXPR, VARIABLE_EXPR, RAW_STRING -> obj.stringValue = readModifiedUtf()
                 DOUBLE_EXPR -> obj.doubleValue = readDouble()
                 BOOLEAN_OBJECT -> obj.booleanValue = readBooleanByte()
                 else -> throw IllegalArgumentException(
@@ -648,13 +648,14 @@ object AutomateFloDecoder {
     private const val TOAST_SHOW = 1120
     private const val LOG_APPEND = 1093
     private fun expressionText(value: FloObject?): String? = when (value?.typeId) {
-        STRING_EXPR, VARIABLE_EXPR -> value.stringValue
+        STRING_EXPR, VARIABLE_EXPR, RAW_STRING -> value.stringValue
         DOUBLE_EXPR -> value.doubleValue?.toString()
         BOOLEAN_OBJECT -> value.booleanValue?.let { if (it) "1" else "0" }
         else -> null
     }
     private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, APP_INSTALLED, BATTERY_CHARGING, DEVICE_DOCKED, SCREEN_BRIGHTNESS, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED, CAR_MODE_ENABLED, EXPRESSION_DECISION)
     private const val STRING_EXPR = 106
+    private const val RAW_STRING = 25
     private const val VARIABLE_EXPR = 102
     private const val DOUBLE_EXPR = 104
     private const val BOOLEAN_OBJECT = 1
