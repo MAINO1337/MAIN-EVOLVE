@@ -80,6 +80,16 @@ class MainActivity : ComponentActivity() {
         )
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val recoveredAt = System.currentTimeMillis()
+            workflowExecutionDao.findRunning().forEach { interrupted ->
+                workflowExecutionDao.insert(interrupted.copy(
+                    finishedAt = recoveredAt,
+                    trace = interrupted.trace + "\\nINTERRUPTED: App restarted before this run recorded a result.",
+                    blockedReason = "Interrupted before completion; app restarted."
+                ))
+            }
+        }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
@@ -214,12 +224,24 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
                             val startedAt = System.currentTimeMillis()
+                            val executionId = java.util.UUID.randomUUID().toString()
+                            workflowExecutionDao.insert(WorkflowExecutionRecord(
+                                id = executionId,
+                                workflowId = flow.id,
+                                workflowName = flow.name.take(80),
+                                trigger = "MANUAL",
+                                startedAt = startedAt,
+                                finishedAt = startedAt,
+                                completed = false,
+                                trace = "RUNNING",
+                                blockedReason = "RUNNING"
+                            ))
                             val result = withContext(Dispatchers.IO) {
                                 workflowRuntime.execute(flow, "MANUAL", flow.variables)
                             }
                             val finishedAt = System.currentTimeMillis()
                             workflowExecutionDao.insert(WorkflowExecutionRecord(
-                                id = java.util.UUID.randomUUID().toString(),
+                                id = executionId,
                                 workflowId = flow.id,
                                 workflowName = flow.name.take(80),
                                 trigger = "MANUAL",
