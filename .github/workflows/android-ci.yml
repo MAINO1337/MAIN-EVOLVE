@@ -58,7 +58,7 @@ jobs:
             echo "::error::No repository branches were discovered; verification cannot continue."
             exit 1
           fi
-          matrix="$(printf '%s\\n' "$branch_lines" | jq -R -s -c 'split("\\n") | map(select(length > 0) | split(" ") | {branch: .[0], sha: .[1]}) | sort_by(.branch)')"
+          matrix="$(printf '%s\n' "$branch_lines" | jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ") | {branch: .[0], sha: .[1]}) | sort_by(.branch)')"
           branch_count="$(jq -r 'length' <<< "$matrix")"
           {
             echo "matrix=$matrix"
