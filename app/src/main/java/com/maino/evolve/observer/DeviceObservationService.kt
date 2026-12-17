@@ -33,7 +33,9 @@ class DeviceObservationService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao())
+        repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao()) { type, attributes ->
+            com.maino.evolve.engine.WorkflowEventRouter.route(applicationContext, type, attributes)
+        }
         networkObserver = NetworkObserver(applicationContext, repository)
         systemSignalObserver = SystemSignalObserver(applicationContext, repository)
         usageStatsObserver = UsageStatsObserver(applicationContext, repository)
