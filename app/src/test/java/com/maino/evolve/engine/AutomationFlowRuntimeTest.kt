@@ -1,0 +1,89 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationConnection
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationNode
+import org.junit.Assert.*
+import org.junit.Test
+
+class AutomationFlowRuntimeTest {
+    @Test fun dispatchesActionNodesAndCompletesGraph() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val action = AutomationNode(type = AutomationBlockType.ACTION, config = mapOf("action" to "CUSTOM"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val dispatched = mutableListOf<String>()
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { node ->
+            dispatched += node.config["action"].orEmpty()
+            WorkflowActionOutcome(true, "handled")
+        })
+        val result = runtime.execute(
+            AutomationFlow("runtime", "Runtime", listOf(trigger, action, end), listOf(
+                AutomationConnection(trigger.id, toNodeId = action.id),
+                AutomationConnection(action.id, toNodeId = end.id)
+            )), "MANUAL"
+        )
+        assertTrue(result.completed)
+        assertEquals(listOf("CUSTOM"), dispatched)
+        assertEquals("FLOW END", result.trace.last())
+    }
+
+    @Test fun stopsAndReportsUnavailableCapability() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val action = AutomationNode(type = AutomationBlockType.OPEN_APP)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher {
+            WorkflowActionOutcome(false, "Accessibility capability unavailable.")
+        })
+        val result = runtime.execute(
+            AutomationFlow("missing-capability", "Missing capability", listOf(trigger, action, end), listOf(
+                AutomationConnection(trigger.id, toNodeId = action.id),
+                AutomationConnection(action.id, toNodeId = end.id)
+            )), "MANUAL"
+        )
+        assertFalse(result.completed)
+        assertEquals("Accessibility capability unavailable.", result.blockedReason)
+    }
+
+    @Test fun routesConditionToCorrectBranch() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "ready"))
+        val yes = AutomationNode(type = AutomationBlockType.END)
+        val no = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val runtime = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "logged") },
+            WorkflowConditionEvaluator { _, vars -> vars["ready"] == "true" }
+        )
+        val flow = AutomationFlow("branch", "Branch", listOf(trigger, branch, yes, no), listOf(
+            AutomationConnection(trigger.id, toNodeId = branch.id),
+            AutomationConnection(branch.id, "YES", yes.id),
+            AutomationConnection(branch.id, "NO", no.id),
+            AutomationConnection(no.id, toNodeId = yes.id)
+        ))
+        assertTrue(runtime.execute(flow, "MANUAL", mapOf("ready" to "true")).completed)
+        assertTrue(runtime.execute(flow, "MANUAL", mapOf("ready" to "false")).completed)
+    }
+
+    @Test fun rejectsMismatchedTriggerBeforeDispatch() {
+        val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { fail("Must not dispatch") })
+        val flow = AutomationFlow("trigger", "Trigger", listOf(trigger, end),
+            listOf(AutomationConnection(trigger.id, toNodeId = end.id)))
+        assertFalse(runtime.execute(flow, "WIFI_DISCONNECTED").completed)
+    }
+
+    @Test fun opaqueImportedBlocksFailExplicitly() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val opaque = AutomationNode(type = AutomationBlockType.OPAQUE_IMPORTED, title = "Unknown imported action")
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { fail("Opaque block must not dispatch") })
+        val flow = AutomationFlow("opaque", "Opaque", listOf(trigger, opaque, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = opaque.id),
+            AutomationConnection(opaque.id, toNodeId = end.id)
+        ))
+        val result = runtime.execute(flow, "MANUAL")
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("unsupported"))
+    }
+}
