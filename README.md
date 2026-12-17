@@ -17,11 +17,13 @@ A local-first Android automation research and creation environment.
 - Automation Studio with a native typed flow graph, block palette, editable parameters, sequential connectors, saved-flow selection, structural validation, and JSON import/export.
 - MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
 - Partial LlamaLab Automate `.flo` decoder for verified block layouts, decision branches, primitive expressions and selected actions. Decoded and opaque imports retain the exact original binary payload for lossless source export; unsupported block/expression layouts are not guessed.
+- Android action providers for app/activity intents (including JSON categories and typed extras), HTTP(S) links, dialer, share sheet, notifications, toast, media volume, vibration, screen brightness (with user-granted Write Settings), accessibility actions and Shizuku-backed diagnostics.
+- WorkManager one-shot, repeating-interval and daily local-time scheduling; event routing from opted-in observation for Wi-Fi transitions, battery, power, screen and package-level foreground events. Explicit opt-in observation is restored after reboot when Android permits the foreground-service start.
 - Shizuku provider integration, permission-state reporting, a read-only allow-listed diagnostic terminal, and an optional Rish script/DEX install path with bounded command execution and per-command confirmation.
 
 ## Important compatibility boundaries
 
-- This is not a full reimplementation of LlamaLab Automate's hundreds of block types. Current .flo support recognises the binary envelope and preserves the original bytes; it does not yet decode or execute imported Automate blocks.
+- This is not a full reimplementation of LlamaLab Automate's hundreds of block types. Current `.flo` support decodes a verified subset (including selected decisions/actions and ActivityStart with primitive fields) and retains the exact original bytes. Complex expressions, non-empty ActivityStart categories/extras/options, arrays/dictionaries and most other blocks still fall back to opaque preservation; they are not executed.
 - MacroDroid-style triggers/actions/constraints are available in EVOLVE's native editor. The proprietary/encrypted MacroDroid full-backup format is not yet imported or exported.
 - The Shizuku terminal requires Shizuku to be installed, running, and explicitly authorised. ADB-level Shizuku access is not root. EVOLVE cannot grant itself system privileges.
 - Rish script and DEX files can be installed into app-private storage. The current checks validate basic file structure, not cryptographic authenticity; use files obtained from a trusted official Shizuku distribution. Rish commands require individual confirmation and are not restricted to the diagnostic allow-list.
