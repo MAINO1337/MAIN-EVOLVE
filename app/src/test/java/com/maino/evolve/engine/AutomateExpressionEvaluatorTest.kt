@@ -1,0 +1,47 @@
+package com.maino.evolve.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AutomateExpressionEvaluatorTest {
+    @Test fun evaluatesArithmeticAndPrecedence() {
+        assertEquals(14.0, AutomateExpressionEvaluator.evaluate("2 + 3 * 4"))
+        assertEquals(3.0, AutomateExpressionEvaluator.evaluate("10 // 3"))
+        assertEquals(2.0, AutomateExpressionEvaluator.evaluate("12 % 5"))
+    }
+
+    @Test fun evaluatesTextConcatenationAndCoercion() {
+        assertEquals("Goodbye", AutomateExpressionEvaluator.evaluate("\"Good\" ++ \"bye\""))
+        assertEquals("22", AutomateExpressionEvaluator.evaluate("2 ++ 2"))
+        assertEquals(255.0, AutomateExpressionEvaluator.evaluate("+\"0xFF\""))
+    }
+
+    @Test fun evaluatesComparisonsLogicalAndTernary() {
+        assertEquals(1, AutomateExpressionEvaluator.evaluate("3 >= 3"))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("!3"))
+        assertEquals("two", AutomateExpressionEvaluator.evaluate("2 = 2 ? \"two\" : \"other\""))
+        assertEquals(3.0, AutomateExpressionEvaluator.evaluate("2 && 3"))
+        assertEquals(2.0, AutomateExpressionEvaluator.evaluate("2 || 3"))
+    }
+
+    @Test fun supportsArrayDictionaryAndSubscriptExpressions() {
+        assertEquals(2.0, AutomateExpressionEvaluator.evaluate("[1,2,3][1]"))
+        assertEquals(2.0, AutomateExpressionEvaluator.evaluate("{\"a\":1,\"b\":2}[\"b\"]"))
+        assertEquals(3, AutomateExpressionEvaluator.evaluate("#[1,2,3]"))
+        assertEquals(2, AutomateExpressionEvaluator.evaluate("#{\"a\":1,\"b\":2}"))
+    }
+
+    @Test fun resolvesVariablesAndUsesAutomateTruthiness() {
+        assertEquals(42.0, AutomateExpressionEvaluator.evaluate("answer + 2", mapOf("answer" to "40")))
+        assertTrue(AutomateExpressionEvaluator.truthy(listOf(1)))
+        assertFalse(AutomateExpressionEvaluator.truthy(emptyList<Any>()))
+        assertFalse(AutomateExpressionEvaluator.truthy(""))
+    }
+
+    @Test fun rejectsUnknownVariablesAndUnsupportedCode() {
+        runCatching { AutomateExpressionEvaluator.evaluate("unknown + 1") }.onSuccess { throw AssertionError("Unknown variable was accepted") }
+        runCatching { AutomateExpressionEvaluator.evaluate("System.exit(0)") }.onSuccess { throw AssertionError("Unsupported code was accepted") }
+    }
+}
