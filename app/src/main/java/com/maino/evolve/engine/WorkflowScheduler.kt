@@ -17,7 +17,7 @@ import com.maino.evolve.data.WorkflowRecord
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withContext\nimport kotlinx.coroutines.flow.first
 
 /** WorkManager-backed queue. Work survives process death and is restored after reboot by WorkManager. */
 object WorkflowScheduler {
