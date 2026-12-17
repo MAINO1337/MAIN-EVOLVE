@@ -36,13 +36,17 @@ class AndroidDeviceConditionEvaluator(context: Context) : WorkflowConditionEvalu
         }
         return try {
             when (expression) {
-                "network", "networkavailable", "check_network" ->
-                    connectivity?.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+                "network", "networkavailable", "check_network" -> {
+                    val manager = connectivity ?: return false
+                    val network = manager.activeNetwork ?: return false
+                    manager.getNetworkCapabilities(network)
                         ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                }
                 "wifi", "wifienabled" -> wifi?.isWifiEnabled == true
                 "wificonnected", "check_wifi_ssid" -> {
-                    val network = connectivity?.activeNetwork
-                    val caps = network?.let { connectivity.getNetworkCapabilities(it) }
+                    val manager = connectivity ?: return false
+                    val network = manager.activeNetwork ?: return false
+                    val caps = manager.getNetworkCapabilities(network)
                     val connected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
                     val expected = node.config["ssid"]?.trim()?.trim('"').orEmpty()
                     if (expected.isBlank()) connected
