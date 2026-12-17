@@ -1,5 +1,11 @@
 package com.maino.evolve.engine
 
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
 /**
  * Independent evaluator for the documented Automate expression subset.
  *
@@ -145,8 +151,8 @@ object AutomateExpressionEvaluator {
                 val right = multiplicative()
                 value = when (op) {
                     "++" -> stringify(value) + stringify(right)
-                    "+" -> asDouble(value) + asDouble(right)
-                    else -> asDouble(value) - asDouble(right)
+                    "+" -> if (value is BigInteger && right is BigInteger) value.add(right) else asDouble(value) + asDouble(right)
+                    else -> if (value is BigInteger && right is BigInteger) value.subtract(right) else asDouble(value) - asDouble(right)
                 }
             }
             return value
@@ -156,9 +162,17 @@ object AutomateExpressionEvaluator {
             var value = unary()
             while (peek().value in setOf("*", "/", "//", "%")) {
                 val op = take().value
-                val right = asDouble(unary())
+                val rightValue = unary()
+                val right = asDouble(rightValue)
                 val left = asDouble(value)
-                value = when (op) {
+                value = if (value is BigInteger && rightValue is BigInteger) {
+                    when (op) {
+                        "*" -> value.multiply(rightValue)
+                        "/" -> value.divide(rightValue)
+                        "//" -> value.divide(rightValue)
+                        else -> value.remainder(rightValue)
+                    }
+                } else when (op) {
                     "*" -> left * right
                     "/" -> left / right
                     "//" -> kotlin.math.floor(left / right)
@@ -171,7 +185,10 @@ object AutomateExpressionEvaluator {
         private fun unary(): Any? {
             if (accept("!")) return number(!truthy(unary()))
             if (accept("~")) return asLong(unary()).toInt().inv()
-            if (accept("-")) return -asDouble(unary())
+            if (accept("-")) {
+                val value = unary()
+                return if (value is BigInteger) value.negate() else -asDouble(value)
+            }
             if (accept("+")) return asDouble(unary())
             if (accept("++")) return stringify(unary())
             if (accept("#")) {
@@ -199,8 +216,7 @@ object AutomateExpressionEvaluator {
         private fun primary(): Any? {
             val token = take()
             return when {
-                token.kind == Kind.NUMBER -> token.value.toDoubleOrNull()
-                    ?: throw IllegalArgumentException("Invalid number '${token.value}'.")
+                token.kind == Kind.NUMBER -> parseNumber(token.value)
                 token.kind == Kind.STRING -> interpolate(token.value, variables)
                 token.value == "null" -> null
                 token.value == "true" -> 1
@@ -341,8 +357,28 @@ object AutomateExpressionEvaluator {
             }
         }
 
-        private fun compare(a: Any?, b: Any?): Int = if (a is String && b is String) a.compareTo(b)
-            else asDouble(a).compareTo(asDouble(b))
+        private fun parseNumber(raw: String): Number {
+            if (raw.endsWith("n")) {
+                val value = raw.dropLast(1)
+                return when {
+                    value.startsWith("0x", true) -> BigInteger(value.drop(2), 16)
+                    value.startsWith("0b", true) -> BigInteger(value.drop(2), 2)
+                    else -> BigInteger(value)
+                }
+            }
+            if (raw.startsWith("0x", true)) return raw.drop(2).toLongOrNull(16)?.toDouble()
+                ?: BigInteger(raw.drop(2), 16)
+            if (raw.startsWith("0b", true)) return raw.drop(2).toLongOrNull(2)?.toDouble()
+                ?: BigInteger(raw.drop(2), 2)
+            return raw.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid number '$raw'.")
+        }
+
+        private fun compare(a: Any?, b: Any?): Int = when {
+            a is String && b is String -> a.compareTo(b)
+            a is BigInteger && b is BigInteger -> a.compareTo(b)
+            a is Number && b is Number -> BigDecimal(a.toString()).compareTo(BigDecimal(b.toString()))
+            else -> asDouble(a).compareTo(asDouble(b))
+        }
         private fun comparable(a: Any?, b: Any?): Boolean = if (a is Number && b is Number)
             a.toDouble() == b.toDouble() else a == b
         private fun asDouble(value: Any?): Double = when (value) {
@@ -382,8 +418,20 @@ object AutomateExpressionEvaluator {
                 require(closed) { "Unterminated string literal." }
                 result += Token(value.toString(), Kind.STRING)
             } else if (c.isDigit() || (c == '.' && i + 1 < source.length && source[i + 1].isDigit())) {
-                val start = i++
-                while (i < source.length && (source[i].isDigit() || source[i] == '.')) i++
+                val start = i
+                if (source.startsWith("0x", i, true) || source.startsWith("0b", i, true)) {
+                    i += 2
+                    while (i < source.length && source[i].isLetterOrDigit()) i++
+                } else {
+                    i++
+                    while (i < source.length && (source[i].isDigit() || source[i] == '.')) i++
+                    if (i < source.length && source[i] in "eE") {
+                        i++
+                        if (i < source.length && source[i] in "+-") i++
+                        while (i < source.length && source[i].isDigit()) i++
+                    }
+                }
+                if (i < source.length && source[i] == 'n') i++
                 result += Token(source.substring(start, i), Kind.NUMBER)
             } else if (c.isLetter() || c == '_' || c == '$') {
                 val start = i++
