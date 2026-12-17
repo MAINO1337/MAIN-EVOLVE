@@ -152,7 +152,7 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
+                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Source branch: ' + process.env.TARGET_BRANCH + '; Legacy source commit: ' + legacySourceSha
                 }
               });
               passed = true;
@@ -297,7 +297,7 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
+                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Source branch: ' + process.env.TARGET_BRANCH + '; Legacy source commit: ' + legacySourceSha
                 }
               });
               passed = true;
@@ -488,7 +488,7 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'Reusable test pass',
-                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Legacy source commit: ' + legacySourceSha
+                  summary: 'Migrated compatible v2 success. Suite and source/config fingerprint match. Original successful Actions run and check remain preserved. Source branch: ' + process.env.TARGET_BRANCH + '; Legacy source commit: ' + legacySourceSha
                 }
               });
               passed = true;
