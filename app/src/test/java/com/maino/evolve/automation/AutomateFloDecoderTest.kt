@@ -433,4 +433,44 @@ class AutomateFloDecoderTest {
         }
     }.toByteArray()
 
+
+    @Test fun decodesImplicitActivityStartWithoutPackage() {
+        val flow = AutomateFloDecoder.decode(sampleImplicitActivityStart(), "Implicit intent")
+        val launch = flow.nodes.single { it.type == AutomationBlockType.OPEN_APP }
+        assertEquals("", launch.config["packageName"])
+        assertEquals("android.intent.action.VIEW", launch.config["intentAction"])
+        assertEquals("https://example.com", launch.config["dataUri"])
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
+    private fun sampleImplicitActivityStart(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 2144)
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2002)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0) // package
+            writeUnsigned(out, 0) // activity class
+            writeStringExpression(out, "android.intent.action.VIEW")
+            writeStringExpression(out, "https://example.com")
+            writeUnsigned(out, 0) // MIME
+            repeat(5) { writeUnsigned(out, 0) } // category, extras, flags, options, chooser
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0)
+            out.writeByte(0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 3)
+        }
+    }.toByteArray()
+
 }
