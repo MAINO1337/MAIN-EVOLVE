@@ -51,7 +51,7 @@ object AutomateFloDecoder {
                     title = block.title?.takeIf { it.isNotBlank() } ?: "Automate flow beginning",
                     config = mapOf("event" to "MANUAL", "sourceBlockTypeId" to FLOW_BEGINNING.toString())
                 )
-                APP_KILL -> AutomationNode(
+                ACTIVITY_START -> AutomationNode(\n                    id = ids.getValue(block),\n                    type = AutomationBlockType.OPEN_APP,\n                    title = "Start app" + (block.packageName?.let { ": " + it } ?: ""),\n                    config = mapOf(\n                        "packageName" to block.packageName.orEmpty(),\n                        "className" to block.className.orEmpty(),\n                        "intentAction" to block.action.orEmpty(),\n                        "dataUri" to block.uri.orEmpty(),\n                        "mimeType" to block.mimeType.orEmpty(),\n                        "sourceBlockTypeId" to ACTIVITY_START.toString()\n                    )\n                )\n                APP_KILL -> AutomationNode(
                     id = ids.getValue(block),
                     type = AutomationBlockType.APP_KILL,
                     title = "Stop app" + (block.packageName?.let { ": " + it } ?: ""),
@@ -206,6 +206,9 @@ object AutomateFloDecoder {
         var title: String? = null
         var packageName: String? = null
         var className: String? = null
+        var action: String? = null
+        var uri: String? = null
+        var mimeType: String? = null
         var ssid: String? = null
         var variableName: String? = null
         var value: String? = null
@@ -263,6 +266,20 @@ object AutomateFloDecoder {
                     readActionHeader(obj)
                     obj.packageName = readObject(depth + 1)?.stringValue
                     require(!obj.packageName.isNullOrBlank()) { "Automate Stop app block has no package name." }
+                }
+                ACTIVITY_START -> {
+                    readActionHeader(obj, depth)
+                    obj.packageName = readObject(depth + 1)?.stringValue
+                    obj.className = readObject(depth + 1)?.stringValue
+                    obj.action = readObject(depth + 1)?.stringValue
+                    obj.uri = readObject(depth + 1)?.stringValue
+                    obj.mimeType = readObject(depth + 1)?.stringValue
+                    require(readObject(depth + 1) == null) { "ActivityStart category lists are retained in the original .flo payload but not decoded." }
+                    require(readObject(depth + 1) == null) { "ActivityStart extras are retained in the original .flo payload but not decoded." }
+                    require(readObject(depth + 1) == null) { "ActivityStart flags are retained in the original .flo payload but not decoded." }
+                    require(readObject(depth + 1) == null) { "ActivityStart options are retained in the original .flo payload but not decoded." }
+                    require(readObject(depth + 1) == null) { "ActivityStart chooser options are retained in the original .flo payload but not decoded." }
+                    require(!obj.packageName.isNullOrBlank()) { "Automate App start block has no package name." }
                 }
                 APP_FOREGROUND -> {
                     readDecisionHeader(obj, depth)
@@ -451,7 +468,7 @@ object AutomateFloDecoder {
     }
 
     private const val FLOW_BEGINNING = 1072
-    private const val APP_KILL = 1221
+    private const val APP_KILL = 1221\n    private const val ACTIVITY_START = 1001
     private const val DELAY = 1046
     private const val APP_FOREGROUND = 1006
     private const val WIFI_NETWORK_CONNECTED = 1146
