@@ -89,6 +89,38 @@ class AutomationFlowSimulatorTest {
         assertEquals("quiet", result.finalState.dictionaries["settings"]?.get("mode"))
     }
 
+    @Test fun simulatesArraySetDictionaryRemoveAndLabel() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val set = AutomationNode(type = AutomationBlockType.ARRAY_SET, config = mapOf(
+            "arrayName" to "items", "index" to "1", "value" to "updated"
+        ))
+        val remove = AutomationNode(type = AutomationBlockType.DICTIONARY_REMOVE, config = mapOf(
+            "dictionaryName" to "settings", "key" to "obsolete", "oldValueVariable" to "removedSetting"
+        ))
+        val label = AutomationNode(type = AutomationBlockType.LABEL, config = mapOf("label" to "checkpoint"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Collection mutation simulation",
+            nodes = listOf(trigger, set, remove, label, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", set.id),
+                AutomationConnection(set.id, "NEXT", remove.id),
+                AutomationConnection(remove.id, "NEXT", label.id),
+                AutomationConnection(label.id, "NEXT", end.id)
+            )
+        )
+        val initial = VirtualDeviceState(
+            arrays = mapOf("items" to listOf("first", "second")),
+            dictionaries = mapOf("settings" to mapOf("obsolete" to "old-value"))
+        )
+        val result = simulator.run(flow, "MANUAL", initial)
+        assertTrue(result.completed)
+        assertEquals(listOf("first", "updated"), result.finalState.arrays["items"])
+        assertFalse(result.finalState.dictionaries["settings"].orEmpty().containsKey("obsolete"))
+        assertEquals("old-value", result.finalState.variables["removedSetting"])
+        assertTrue(result.trace.contains("LABEL: checkpoint"))
+    }
+
     @Test fun blocksEveryRealWorldActionTypeInsideSandbox() {
         val blockedTypes = listOf(
             AutomationBlockType.OPEN_URL,
