@@ -41,6 +41,7 @@ import com.maino.evolve.data.WorkflowRecord
 fun AutomationStudio(
     workflows: List<WorkflowRecord>,
     onSave: (AutomationFlow) -> Unit,
+    onRun: (AutomationFlow) -> Unit,
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
     onExportMacro: (AutomationFlow) -> Unit,
@@ -338,6 +339,12 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth()
         ) { Text("SAVE AUTOMATION") }
 
+        Button(
+            onClick = { onSave(currentFlow); onRun(currentFlow); status = "LIVE EXECUTION REQUESTED — SEE EXECUTION HISTORY" },
+            enabled = validation.valid && selectedRecord != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("EXECUTE SAVED WORKFLOW ON DEVICE") }
+
         Text("SANDBOX TEST", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = simulationTrigger,
@@ -359,7 +366,7 @@ fun AutomationStudio(
         }
         Text(status, color = Color(0xFF39D5C8), fontSize = 10.sp)
         Text(
-            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
+            "This editor supports manual block ordering and explicit output-to-block connections. Live actions use Android capabilities available on this device; unsupported or OS-restricted actions are reported in execution history. Full Automate block decoding remains in progress.",
             color = Color(0xFF91A3AE), fontSize = 10.sp
         )
     }
