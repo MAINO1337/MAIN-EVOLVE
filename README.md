@@ -16,7 +16,7 @@ A local-first Android automation research and creation environment.
 - Sandbox-only workflow simulation and safe genome mutation/crossover.
 - Automation Studio with a native typed flow graph, block palette, editable parameters, sequential connectors, saved-flow selection, structural validation, and JSON import/export.
 - MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
-- Initial LlamaLab Automate .flo signature/header reader. Valid .flo files can be retained as opaque source attachments; full block graph decoding and round-trip writing are not yet implemented.
+- Partial LlamaLab Automate `.flo` decoder for verified block layouts, decision branches, primitive expressions and selected actions. Decoded and opaque imports retain the exact original binary payload for lossless source export; unsupported block/expression layouts are not guessed.
 - Shizuku provider integration, permission-state reporting, a read-only allow-listed diagnostic terminal, and an optional Rish script/DEX install path with bounded command execution and per-command confirmation.
 
 ## Important compatibility boundaries
@@ -26,7 +26,7 @@ A local-first Android automation research and creation environment.
 - The Shizuku terminal requires Shizuku to be installed, running, and explicitly authorised. ADB-level Shizuku access is not root. EVOLVE cannot grant itself system privileges.
 - Rish script and DEX files can be installed into app-private storage. The current checks validate basic file structure, not cryptographic authenticity; use files obtained from a trusted official Shizuku distribution. Rish commands require individual confirmation and are not restricted to the diagnostic allow-list.
 - The Rish process bridge has a 15-second timeout and a 12,000-character output cap. UserService migration and device-specific compatibility verification remain outstanding.
-- Real-world workflow execution is not enabled. The simulator operates only on in-memory virtual state and rejects external side effects.
+- The runtime can execute the supported native workflow subset through Android action providers and WorkManager. Imported Automate blocks that remain opaque cannot execute; unsupported Android operations report a blocked result rather than claiming success.
 
 ## Safety and privacy
 
