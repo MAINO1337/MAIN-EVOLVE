@@ -90,7 +90,14 @@ class AndroidDeviceConditionEvaluator(context: Context) : WorkflowConditionEvalu
                     node.config["start"] ?: node.config["startTime"],
                     node.config["end"] ?: node.config["endTime"]
                 )
-                else -> variables[expression]?.equals("true", ignoreCase = true) == true
+                else -> when (node.config["expressionTypeId"]) {
+                    "1" -> expression.equals("true", ignoreCase = true)
+                    "104" -> expression.toDoubleOrNull()?.let { it != 0.0 } == true
+                    "102" -> variables[expression]?.equals("true", ignoreCase = true) == true
+                    else -> expression.equals("true", ignoreCase = true) ||
+                        (!expression.equals("false", ignoreCase = true) &&
+                            variables[expression]?.equals("true", ignoreCase = true) == true)
+                }
             }
         } catch (_: SecurityException) {
             false
