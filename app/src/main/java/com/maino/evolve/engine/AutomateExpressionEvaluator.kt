@@ -399,11 +399,11 @@ object AutomateExpressionEvaluator {
             null -> 0.0
             is Number -> value.toDouble()
             is Boolean -> if (value) 1.0 else 0.0
-            is String -> value.toDoubleOrNull()
-                ?: if (value.startsWith("0x", true)) value.drop(2).toLongOrNull(16)?.toDouble()
+            is String -> value.toDoubleOrNull() ?: (
+                if (value.startsWith("0x", true)) value.drop(2).toLongOrNull(16)?.toDouble()
                 else if (value.startsWith("0b", true)) value.drop(2).toLongOrNull(2)?.toDouble()
                 else null
-                ?: throw IllegalArgumentException("Cannot convert '$value' to a number.")
+            ) ?: throw IllegalArgumentException("Cannot convert '$value' to a number.")
             else -> throw IllegalArgumentException("Value is not numeric.")
         }
         private fun asLong(value: Any?): Long = asDouble(value).toLong()
