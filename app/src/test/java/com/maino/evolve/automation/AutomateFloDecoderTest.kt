@@ -389,4 +389,48 @@ class AutomateFloDecoderTest {
         }
     }.toByteArray()
 
+
+    @Test fun decodesActivityStartCategoriesExtrasFlagsAndLaunchOptionsExpressions() {
+        val flow = AutomateFloDecoder.decode(sampleActivityStartWithExtras(), "Intent extras")
+        val launch = flow.nodes.single { it.type == AutomationBlockType.OPEN_APP }
+        assertEquals("[\"android.intent.category.DEFAULT\"]", launch.config["categoriesExpression"])
+        assertEquals("{\"android.intent.extra.TEXT\":\"hello\"}", launch.config["extrasExpression"])
+        assertEquals("0.0", launch.config["flagsExpression"])
+        assertEquals("true", launch.config["chooserExpression"])
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
+    private fun sampleActivityStartWithExtras(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 2144)
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2002)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 0)
+            writeStringExpression(out, "com.example.targetapp")
+            writeStringExpression(out, "com.example.targetapp.MainActivity")
+            repeat(3) { writeUnsigned(out, 0) } // action, URI, MIME
+            writeStringExpression(out, "[\"android.intent.category.DEFAULT\"]")
+            writeStringExpression(out, "{\"android.intent.extra.TEXT\":\"hello\"}")
+            writeUnsigned(out, 208) // DoubleExpr flags
+            out.writeDouble(0.0)
+            writeUnsigned(out, 0) // launch options
+            writeStringExpression(out, "true") // chooser expression
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0)
+            out.writeByte(0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 3) // top-level back-reference to ActivityStart
+        }
+    }.toByteArray()
+
 }
