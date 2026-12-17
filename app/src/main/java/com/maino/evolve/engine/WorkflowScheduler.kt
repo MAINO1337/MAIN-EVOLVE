@@ -17,7 +17,8 @@ import com.maino.evolve.data.WorkflowRecord
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext\nimport kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 /** WorkManager-backed queue. Work survives process death and is restored after reboot by WorkManager. */
 object WorkflowScheduler {
@@ -48,7 +49,6 @@ object WorkflowScheduler {
 
     fun cancel(context: Context, workflowId: String) {
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId))
-        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-periodic")
     }
 
     private fun uniqueName(workflowId: String) = "maino-evolve-workflow-$workflowId"
@@ -63,9 +63,8 @@ class WorkflowExecutionWorker(
             ?: return@withContext Result.failure()
         val trigger = inputData.getString(KEY_TRIGGER) ?: "MANUAL"
         val database = EvolveDatabase.getInstance(applicationContext)
-        val workflowRecord = database.workflowDao().observeAll()
-        // Resolve a single persisted workflow without keeping a second in-memory queue.
-        val record = kotlinx.coroutines.flow.first(workflowRecord).firstOrNull { it.id == workflowId }
+        // Resolve the latest persisted graph; WorkManager owns durable queue state.
+        val record = database.workflowDao().observeAll().first().firstOrNull { it.id == workflowId }
             ?: return@withContext Result.failure()
         executePersisted(record, trigger, database)
     }
