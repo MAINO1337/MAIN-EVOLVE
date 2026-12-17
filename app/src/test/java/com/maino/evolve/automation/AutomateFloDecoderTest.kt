@@ -351,4 +351,42 @@ class AutomateFloDecoderTest {
         }
     }.toByteArray()
 
+
+    @Test fun decodesExpressionDecisionWithPrimitiveBooleanExpression() {
+        val flow = AutomateFloDecoder.decode(sampleFlowWithExpressionDecision(), "Expression decision")
+        val condition = flow.nodes.first { it.type == AutomationBlockType.CONDITION }
+        assertEquals("true", condition.config["expression"])
+        assertEquals("1", condition.config["expressionTypeId"])
+        assertTrue(flow.connections.any { it.fromNodeId == condition.id && it.fromPort == "YES" })
+        assertTrue(flow.connections.any { it.fromNodeId == condition.id && it.fromPort == "NO" })
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
+    private fun sampleFlowWithExpressionDecision(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 2144) // FlowBeginning
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2116) // ExpressionDecision 1058
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 0) // positive branch
+            writeUnsigned(out, 0) // negative branch
+            writeUnsigned(out, 2) // BooleanExpr type 1
+            out.writeByte(1)
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0)
+            out.writeByte(0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 3) // back-reference to ExpressionDecision
+        }
+    }.toByteArray()
+
 }
