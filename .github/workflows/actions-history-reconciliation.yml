@@ -115,6 +115,7 @@ jobs:
               return ok;
             };
             const matrixSnapshotCache = new Map();
+            const noJobsStarted = new Set();
             const getMatrixSnapshot = async run => {
               if (matrixSnapshotCache.has(run.id)) return matrixSnapshotCache.get(run.id);
               try {
@@ -122,6 +123,13 @@ jobs:
                   owner, repo, run_id: run.id, per_page: 100, page: 1
                 });
                 const jobs = jobsResponse.data.jobs || [];
+                const testJobs = jobs.filter(j => /JVM tests|Android instrumentation|Android lint/i.test(j.name));
+                if (testJobs.length === 0 || !testJobs.some(j => j.started_at)) {
+                  noJobsStarted.add(run.id);
+                  matrixSnapshotCache.set(run.id, null);
+                  core.info('Matrix run #' + run.run_number + ' was cancelled before any test job started.');
+                  return null;
+                }
                 const discovery = jobs.find(j => /Discover.*branch/i.test(j.name));
                 if (!discovery || discovery.conclusion !== 'success') {
                   matrixSnapshotCache.set(run.id, null);
@@ -210,12 +218,30 @@ jobs:
             };
             const supersededReason = new Map();
             const oldUnresolved = runs.filter(r => r.status === 'completed' && ['failure','cancelled'].includes(r.conclusion) && !superseded.has(r.id));
+            // Resolve cancelled matrix entries with no test jobs as non-executed work,
+            // once a later complete matrix succeeds on a descendant workflow commit.
+            for (const r of oldUnresolved.filter(x => isMatrixRun(x) && x.conclusion === 'cancelled')) {
+              await getMatrixSnapshot(r);
+            }
             for (const r of oldUnresolved) {
               // Trigger type does not change the suite contract. A later successful
               // descendant run of the same workflow definition/path and branch can
               // supersede a failed manual run as well as a failed push-triggered run.
               const matrixRun = isMatrixRun(r);
               const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && (!matrixRun || isMatrixRun(w)) && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
+              if (matrixRun && noJobsStarted.has(r.id)) {
+                for (const w of laterPasses) {
+                  try {
+                    if (await isAncestor(r.head_sha, w.head_sha)) {
+                      superseded.add(r.id);
+                      supersededReason.set(r.id, 'cancelled before any test job started; replaced by complete matrix #' + w.run_number);
+                      core.info('Closed cancelled-before-execution run #' + r.run_number + ' with complete matrix #' + w.run_number + '.');
+                      break;
+                    }
+                  } catch (error) { core.warning('Could not verify replacement for pre-execution cancellation #' + r.run_number + ': ' + error.message); }
+                }
+              }
+              if (superseded.has(r.id)) continue;
               for (const w of laterPasses) {
                 try {
                   if (!(await isAncestor(r.head_sha, w.head_sha))) continue;
@@ -269,18 +295,18 @@ jobs:
               else if (state !== 'skipped') s.active++;
               if (superseded.has(r.id)) s.superseded++;
               const isMatrix = /MAJOR VERIFICATION|Test Every Committed Branch/i.test(name);
-              return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), matrix_coverage_required:isMatrix, superseded_by_equivalent_success:superseded.has(r.id) && !supersededReason.has(r.id), superseded_by_verified_success:superseded.has(r.id), superseded_reason:supersededReason.get(r.id) || (superseded.has(r.id) ? 'exact same-commit successful run' : null), repair_queue:!superseded.has(r.id) && r.status==='completed' && ['failure','cancelled'].includes(r.conclusion), apk_artifact_required:isMatrix, url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
+              return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), matrix_coverage_required:isMatrix, superseded_by_equivalent_success:superseded.has(r.id) && !supersededReason.has(r.id), superseded_by_verified_success:superseded.has(r.id), superseded_reason:supersededReason.get(r.id) || (superseded.has(r.id) ? 'exact same-commit successful run' : null), repair_queue:!superseded.has(r.id) && !noJobsStarted.has(r.id) && r.status==='completed' && ['failure','cancelled'].includes(r.conclusion), no_jobs_started:noJobsStarted.has(r.id), apk_artifact_required:isMatrix, url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
             });
             const report = { generated_at:new Date().toISOString(), repository:owner+'/'+repo, api_reported_total:total, retrieved_total:runs.length, inventory_complete:runs.length===total, counts, workflows:[...byWorkflow.entries()].map(([name,s])=>({name,...s})).sort((a,b)=>b.failure-a.failure), runs:rows };
             require('fs').writeFileSync('actions-history-reconciliation.json', JSON.stringify(report,null,2));
-            const csv = [['run_id','run_number','attempt','workflow_id','workflow_name','path','event','branch','commit_sha','status','conclusion','matrix_coverage_required','superseded_by_equivalent_success','superseded_by_verified_success','superseded_reason','repair_queue','apk_artifact_required','url'].join(','), ...rows.map(r => [r.id,r.run_number,r.attempt,r.workflow_id,r.name,r.path,r.event,r.branch,r.sha,r.status,r.conclusion,r.matrix_coverage_required,r.superseded_by_equivalent_success,r.superseded_by_verified_success,r.superseded_reason,r.repair_queue,r.apk_artifact_required,r.url].map(v => '"'+String(v ?? '').replaceAll('"','""')+'"').join(','))].join('\n');
+            const csv = [['run_id','run_number','attempt','workflow_id','workflow_name','path','event','branch','commit_sha','status','conclusion','matrix_coverage_required','superseded_by_equivalent_success','superseded_by_verified_success','superseded_reason','repair_queue','no_jobs_started','apk_artifact_required','url'].join(','), ...rows.map(r => [r.id,r.run_number,r.attempt,r.workflow_id,r.name,r.path,r.event,r.branch,r.sha,r.status,r.conclusion,r.matrix_coverage_required,r.superseded_by_equivalent_success,r.superseded_by_verified_success,r.superseded_reason,r.repair_queue,r.no_jobs_started,r.apk_artifact_required,r.url].map(v => '"'+String(v ?? '').replaceAll('"','""')+'"').join(','))].join('\n');
             require('fs').writeFileSync('actions-history-reconciliation.csv',csv);
             const table = [['Workflow','Runs','Pass','Fail','Cancelled','Active','Superseded'], ...report.workflows.map(w=>[w.name,String(w.total),String(w.success),String(w.failure),String(w.cancelled),String(w.active),String(w.superseded)])];
             await core.summary.addHeading('MAINO EVOLVE — Actions history reconciliation')
               .addRaw('Retrieved **'+runs.length+'** of **'+total+'** API-reported runs. Inventory complete: **'+report.inventory_complete+'**.')
               .addTable([['Metric','Count'],...Object.entries(counts).map(([k,v])=>[k,String(v)])])
               .addHeading('Workflow breakdown',2).addTable(table)
-              .addRaw('A failed/cancelled run is superseded only by an exact equivalent success, a verified descendant workflow success, or complete durable JVM + instrumentation + lint coverage on a descendant commit for a single-branch run. Multi-branch matrices require a later successful full matrix whose recorded snapshot contains every older branch target at the same or a descendant commit; a successful matrix also proves the gated APK job and artifact upload completed. Unproven or incomplete runs remain outstanding. No history is deleted.')
+              .addRaw('A failed/cancelled run is superseded only by an exact equivalent success, a verified descendant workflow success, or complete durable JVM + instrumentation + lint coverage on a descendant commit for a single-branch run. Multi-branch matrices require a later successful full matrix whose recorded snapshot contains every older branch target at the same or a descendant commit; a successful matrix also proves the gated APK job and artifact upload completed. Cancelled matrix runs with no test jobs started are separately classified as pre-execution cancellations, not failed tests. Unproven or incomplete runs remain outstanding. No history is deleted.')
               .write();
             core.setOutput('complete',String(report.inventory_complete));
 
