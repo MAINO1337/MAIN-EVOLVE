@@ -118,8 +118,7 @@ jobs:
               passed = validLedgerPass || validLegacyPass;
               if (!validLedgerPass && validLegacyPass) {
                 try {
-                  try {
-              await github.rest.checks.create({
+                  await github.rest.checks.create({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     name,
@@ -168,18 +167,19 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v5 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
-            await github.rest.checks.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              name: process.env.PASS_CHECK_NAME,
-              head_sha: process.env.PASS_LEDGER_SHA,
-              status: 'completed',
-              conclusion: 'success',
-              completed_at: new Date().toISOString(),
-              output: {
-                title: 'Reusable test pass',
-                summary: 'Reusable JVM + Gradle pass. Exact suite and source/config fingerprint. Source branch: ' + process.env.TARGET_BRANCH + '; Source commit: ' + process.env.TARGET_SHA
-              }
+            try {
+              await github.rest.checks.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: process.env.PASS_CHECK_NAME,
+                head_sha: process.env.PASS_LEDGER_SHA,
+                status: 'completed',
+                conclusion: 'success',
+                completed_at: new Date().toISOString(),
+                output: {
+                  title: 'Reusable test pass',
+                  summary: 'Reusable JVM + Gradle pass. Exact suite and source/config fingerprint. Source branch: ' + process.env.TARGET_BRANCH + '; Source commit: ' + process.env.TARGET_SHA
+                }
               });
               core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
             } catch (error) {
@@ -251,8 +251,7 @@ jobs:
               passed = validLedgerPass || validLegacyPass;
               if (!validLedgerPass && validLegacyPass) {
                 try {
-                  try {
-              await github.rest.checks.create({
+                  await github.rest.checks.create({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     name,
@@ -349,18 +348,19 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v5 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
-            await github.rest.checks.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              name: process.env.PASS_CHECK_NAME,
-              head_sha: process.env.PASS_LEDGER_SHA,
-              status: 'completed',
-              conclusion: 'success',
-              completed_at: new Date().toISOString(),
-              output: {
-                title: 'Reusable test pass',
-                summary: 'Reusable Android instrumentation pass. Exact suite and source/config fingerprint. Source branch: ' + process.env.TARGET_BRANCH + '; Source commit: ' + process.env.TARGET_SHA
-              }
+            try {
+              await github.rest.checks.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: process.env.PASS_CHECK_NAME,
+                head_sha: process.env.PASS_LEDGER_SHA,
+                status: 'completed',
+                conclusion: 'success',
+                completed_at: new Date().toISOString(),
+                output: {
+                  title: 'Reusable test pass',
+                  summary: 'Reusable Android instrumentation pass. Exact suite and source/config fingerprint. Source branch: ' + process.env.TARGET_BRANCH + '; Source commit: ' + process.env.TARGET_SHA
+                }
               });
               core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
             } catch (error) {
@@ -430,8 +430,7 @@ jobs:
               passed = validLedgerPass || validLegacyPass;
               if (!validLedgerPass && validLegacyPass) {
                 try {
-                  try {
-              await github.rest.checks.create({
+                  await github.rest.checks.create({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     name,
@@ -480,18 +479,19 @@ jobs:
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v5 — Android lint — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/actions/**') }}"
         with:
           script: |
-            await github.rest.checks.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              name: process.env.PASS_CHECK_NAME,
-              head_sha: process.env.PASS_LEDGER_SHA,
-              status: 'completed',
-              conclusion: 'success',
-              completed_at: new Date().toISOString(),
-              output: {
-                title: 'Reusable test pass',
-                summary: 'Reusable Android lint pass. Exact suite and source/config fingerprint. Source branch: ' + process.env.TARGET_BRANCH + '; Source commit: ' + process.env.TARGET_SHA
-              }
+            try {
+              await github.rest.checks.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: process.env.PASS_CHECK_NAME,
+                head_sha: process.env.PASS_LEDGER_SHA,
+                status: 'completed',
+                conclusion: 'success',
+                completed_at: new Date().toISOString(),
+                output: {
+                  title: 'Reusable test pass',
+                  summary: 'Reusable Android lint pass. Exact suite and source/config fingerprint. Source branch: ' + process.env.TARGET_BRANCH + '; Source commit: ' + process.env.TARGET_SHA
+                }
               });
               core.info('Recorded durable green pass: ' + process.env.PASS_CHECK_NAME);
             } catch (error) {
