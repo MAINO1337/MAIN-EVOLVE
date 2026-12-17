@@ -75,8 +75,30 @@ class WorkflowExecutionWorker(
         database: EvolveDatabase
     ): Result {
         val startedAt = System.currentTimeMillis()
+        val dao = database.workflowExecutionDao()
+        val recoveredAt = System.currentTimeMillis()
+        dao.findRunning().filter { it.workflowId == record.id }.forEach { stale ->
+            dao.insert(stale.copy(
+                finishedAt = recoveredAt,
+                trace = stale.trace + "\nINTERRUPTED: WorkManager resumed after an unfinished attempt.",
+                blockedReason = "Interrupted before completion; execution recovered."
+            ))
+        }
+        val executionId = UUID.randomUUID().toString()
+        dao.insert(WorkflowExecutionRecord(
+            id = executionId,
+            workflowId = record.id,
+            workflowName = record.name,
+            trigger = trigger,
+            startedAt = startedAt,
+            finishedAt = startedAt,
+            completed = false,
+            trace = "RUNNING",
+            blockedReason = "RUNNING"
+        ))
         val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrElse { error ->
-            persistFailure(record, trigger, startedAt, "Saved workflow could not be decoded: ${error.message}", database)
+            persistFailure(record, trigger, startedAt, executionId,
+                "Saved workflow could not be decoded: ${error.message}", database)
             return Result.failure()
         }
         val runtime = AutomationFlowRuntime(
@@ -84,23 +106,22 @@ class WorkflowExecutionWorker(
             conditionEvaluator = AndroidDeviceConditionEvaluator(applicationContext)
         )
         val result = runCatching { runtime.execute(flow, trigger, flow.variables) }.getOrElse { error ->
-            persistFailure(record, trigger, startedAt, "Runtime exception: ${error.message}", database)
+            persistFailure(record, trigger, startedAt, executionId,
+                "Runtime exception: ${error.message}", database)
             return Result.retry()
         }
         val finishedAt = System.currentTimeMillis()
-        database.workflowExecutionDao().insert(
-            WorkflowExecutionRecord(
-                id = UUID.randomUUID().toString(),
-                workflowId = record.id,
-                workflowName = record.name,
-                trigger = trigger,
-                startedAt = startedAt,
-                finishedAt = finishedAt,
-                completed = result.completed,
-                trace = result.trace.joinToString("\n").take(30_000),
-                blockedReason = result.blockedReason.orEmpty().take(2_000)
-            )
-        )
+        dao.insert(WorkflowExecutionRecord(
+            id = executionId,
+            workflowId = record.id,
+            workflowName = record.name,
+            trigger = trigger,
+            startedAt = startedAt,
+            finishedAt = finishedAt,
+            completed = result.completed,
+            trace = result.trace.joinToString("\n").take(30_000),
+            blockedReason = result.blockedReason.orEmpty().take(2_000)
+        ))
         return if (result.completed) Result.success() else Result.failure()
     }
 
@@ -108,13 +129,14 @@ class WorkflowExecutionWorker(
         record: WorkflowRecord,
         trigger: String,
         startedAt: Long,
+        executionId: String,
         reason: String,
         database: EvolveDatabase
     ) {
         val now = System.currentTimeMillis()
         database.workflowExecutionDao().insert(
             WorkflowExecutionRecord(
-                id = UUID.randomUUID().toString(),
+                id = executionId,
                 workflowId = record.id,
                 workflowName = record.name,
                 trigger = trigger,
