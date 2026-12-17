@@ -61,6 +61,11 @@ object AutomateFloDecoder {
                         "intentAction" to block.action.orEmpty(),
                         "dataUri" to block.uri.orEmpty(),
                         "mimeType" to block.mimeType.orEmpty(),
+                        "categoriesExpression" to expressionText(block.categoriesExpression).orEmpty(),
+                        "extrasExpression" to expressionText(block.extrasExpression).orEmpty(),
+                        "flagsExpression" to expressionText(block.flagsExpression).orEmpty(),
+                        "activityOptionsExpression" to expressionText(block.activityOptionsExpression).orEmpty(),
+                        "chooserExpression" to expressionText(block.chooserExpression).orEmpty(),
                         "sourceBlockTypeId" to ACTIVITY_START.toString()
                     )
                 )
@@ -316,6 +321,11 @@ object AutomateFloDecoder {
         var doubleValue: Double? = null
         var booleanValue: Boolean? = null
         var expression: FloObject? = null
+        var categoriesExpression: FloObject? = null
+        var extrasExpression: FloObject? = null
+        var flagsExpression: FloObject? = null
+        var activityOptionsExpression: FloObject? = null
+        var chooserExpression: FloObject? = null
         var indexExpression: FloObject? = null
         var arrayVariable: FloObject? = null
         var dictionaryVariable: FloObject? = null
@@ -416,11 +426,11 @@ object AutomateFloDecoder {
                     obj.action = readObject(depth + 1)?.stringValue
                     obj.uri = readObject(depth + 1)?.stringValue
                     obj.mimeType = readObject(depth + 1)?.stringValue
-                    require(readObject(depth + 1) == null) { "ActivityStart category lists are retained in the original .flo payload but not decoded." }
-                    require(readObject(depth + 1) == null) { "ActivityStart extras are retained in the original .flo payload but not decoded." }
-                    require(readObject(depth + 1) == null) { "ActivityStart flags are retained in the original .flo payload but not decoded." }
-                    require(readObject(depth + 1) == null) { "ActivityStart options are retained in the original .flo payload but not decoded." }
-                    require(readObject(depth + 1) == null) { "ActivityStart chooser options are retained in the original .flo payload but not decoded." }
+                    obj.categoriesExpression = readObject(depth + 1)
+                    obj.extrasExpression = readObject(depth + 1)
+                    obj.flagsExpression = readObject(depth + 1)
+                    obj.activityOptionsExpression = readObject(depth + 1)
+                    obj.chooserExpression = readObject(depth + 1)
                     require(!obj.packageName.isNullOrBlank()) { "Automate App start block has no package name." }
                 }
                 APP_FOREGROUND -> {
