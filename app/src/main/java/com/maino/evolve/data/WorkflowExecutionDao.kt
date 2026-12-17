@@ -17,6 +17,9 @@ interface WorkflowExecutionDao {
     @Query("SELECT * FROM workflow_executions WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): WorkflowExecutionRecord?
 
+    @Query("SELECT * FROM workflow_executions WHERE blockedReason = 'RUNNING'")
+    suspend fun findRunning(): List<WorkflowExecutionRecord>
+
     @Query("DELETE FROM workflow_executions WHERE startedAt < :cutoff")
     suspend fun pruneBefore(cutoff: Long)
 }
