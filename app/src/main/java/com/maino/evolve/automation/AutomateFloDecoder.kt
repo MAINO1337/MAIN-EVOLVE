@@ -78,6 +78,11 @@ object AutomateFloDecoder {
                     title = "App foreground" + (block.packageName?.let { ": " + it } ?: ""),
                     config = mapOf("expression" to "appForeground", "packageName" to block.packageName.orEmpty(), "className" to block.className.orEmpty(), "sourceBlockTypeId" to APP_FOREGROUND.toString())
                 )
+                CAR_MODE_ENABLED -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.CONDITION,
+                    title = "Car mode enabled?",
+                    config = mapOf("expression" to "carModeEnabled", "sourceBlockTypeId" to CAR_MODE_ENABLED.toString())
+                )
                 WIFI_ENABLED -> AutomationNode(
                     id = ids.getValue(block), type = AutomationBlockType.CONDITION,
                     title = "Wi-Fi enabled?",
@@ -302,7 +307,7 @@ object AutomateFloDecoder {
                     readObject(depth + 1) // optional package-name variable
                     readObject(depth + 1) // optional class-name variable
                 }
-                WIFI_ENABLED, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED -> readDecisionHeader(obj, depth)
+                WIFI_ENABLED, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED, CAR_MODE_ENABLED -> readDecisionHeader(obj, depth)
                 APP_INSTALLED -> {
                     readDecisionHeader(obj, depth)
                     obj.packageName = readObject(depth + 1)?.stringValue
@@ -483,6 +488,7 @@ object AutomateFloDecoder {
 
     private const val FLOW_BEGINNING = 1072
     private const val APP_KILL = 1221
+    private const val CAR_MODE_ENABLED = 1201
     private const val ACTIVITY_START = 1001
     private const val DELAY = 1046
     private const val APP_FOREGROUND = 1006
@@ -502,7 +508,7 @@ object AutomateFloDecoder {
     private const val VARIABLE_ASSIGN = 1012
     private const val TOAST_SHOW = 1120
     private const val LOG_APPEND = 1093
-    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, APP_INSTALLED, BATTERY_CHARGING, DEVICE_DOCKED, SCREEN_BRIGHTNESS, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED)
+    private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, APP_INSTALLED, BATTERY_CHARGING, DEVICE_DOCKED, SCREEN_BRIGHTNESS, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED, CAR_MODE_ENABLED)
     private const val STRING_EXPR = 106
     private const val VARIABLE_EXPR = 102
     private const val DOUBLE_EXPR = 104
