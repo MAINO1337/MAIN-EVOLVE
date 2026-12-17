@@ -78,6 +78,58 @@ object AutomateFloDecoder {
                     title = "App foreground" + (block.packageName?.let { ": " + it } ?: ""),
                     config = mapOf("expression" to "appForeground", "packageName" to block.packageName.orEmpty(), "className" to block.className.orEmpty(), "sourceBlockTypeId" to APP_FOREGROUND.toString())
                 )
+                ARRAY_ADD -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.ARRAY_ADD,
+                    title = "Add array element",
+                    config = mapOf(
+                        "arrayName" to block.arrayVariable?.stringValue.orEmpty(),
+                        "index" to expressionText(block.indexExpression).orEmpty(),
+                        "value" to expressionText(block.valueExpression).orEmpty(),
+                        "sourceBlockTypeId" to ARRAY_ADD.toString()
+                    )
+                )
+                ARRAY_REMOVE -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.ARRAY_REMOVE,
+                    title = "Remove array element",
+                    config = mapOf(
+                        "arrayName" to block.arrayVariable?.stringValue.orEmpty(),
+                        "index" to expressionText(block.indexExpression).orEmpty(),
+                        "oldValueVariable" to block.oldValueVariable?.stringValue.orEmpty(),
+                        "sourceBlockTypeId" to ARRAY_REMOVE.toString()
+                    )
+                )
+                ARRAY_SET -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.ARRAY_SET,
+                    title = "Set array element",
+                    config = mapOf(
+                        "arrayName" to block.arrayVariable?.stringValue.orEmpty(),
+                        "index" to expressionText(block.indexExpression).orEmpty(),
+                        "value" to expressionText(block.valueExpression).orEmpty(),
+                        "sourceBlockTypeId" to ARRAY_SET.toString()
+                    )
+                )
+                DICTIONARY_PUT -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.DICTIONARY_PUT,
+                    title = "Put dictionary entry",
+                    config = mapOf(
+                        "dictionaryName" to block.dictionaryVariable?.stringValue.orEmpty(),
+                        "key" to expressionText(block.keyExpression).orEmpty(),
+                        "oldValueVariable" to block.oldValueVariable?.stringValue.orEmpty(),
+                        "value" to expressionText(block.valueExpression).orEmpty(),
+                        "valueType" to expressionText(block.valueTypeExpression).orEmpty(),
+                        "sourceBlockTypeId" to DICTIONARY_PUT.toString()
+                    )
+                )
+                DICTIONARY_REMOVE -> AutomationNode(
+                    id = ids.getValue(block), type = AutomationBlockType.DICTIONARY_REMOVE,
+                    title = "Remove dictionary entry",
+                    config = mapOf(
+                        "dictionaryName" to block.dictionaryVariable?.stringValue.orEmpty(),
+                        "key" to expressionText(block.keyExpression).orEmpty(),
+                        "oldValueVariable" to block.oldValueVariable?.stringValue.orEmpty(),
+                        "sourceBlockTypeId" to DICTIONARY_REMOVE.toString()
+                    )
+                )
                 LABEL -> AutomationNode(
                     id = ids.getValue(block), type = AutomationBlockType.LABEL,
                     title = "Label" + (block.expression?.stringValue?.takeIf { it.isNotBlank() }?.let { ": " + it } ?: ""),
@@ -264,6 +316,13 @@ object AutomateFloDecoder {
         var doubleValue: Double? = null
         var booleanValue: Boolean? = null
         var expression: FloObject? = null
+        var indexExpression: FloObject? = null
+        var arrayVariable: FloObject? = null
+        var dictionaryVariable: FloObject? = null
+        var keyExpression: FloObject? = null
+        var oldValueVariable: FloObject? = null
+        var valueExpression: FloObject? = null
+        var valueTypeExpression: FloObject? = null
     }
 
     private class Reader(bytes: ByteArray) {
@@ -314,6 +373,36 @@ object AutomateFloDecoder {
                     obj.positive = readObject(depth + 1)
                     obj.negative = readObject(depth + 1)
                     obj.expression = readObject(depth + 1)
+                }
+                ARRAY_ADD, ARRAY_SET -> {
+                    readActionHeader(obj, depth)
+                    obj.indexExpression = readObject(depth + 1)
+                    obj.arrayVariable = readObject(depth + 1)
+                    obj.valueExpression = readObject(depth + 1)
+                    require(!obj.arrayVariable?.stringValue.isNullOrBlank()) { "Array action has no array variable." }
+                }
+                ARRAY_REMOVE -> {
+                    readActionHeader(obj, depth)
+                    obj.indexExpression = readObject(depth + 1)
+                    obj.arrayVariable = readObject(depth + 1)
+                    obj.oldValueVariable = readObject(depth + 1)
+                    require(!obj.arrayVariable?.stringValue.isNullOrBlank()) { "Array remove has no array variable." }
+                }
+                DICTIONARY_PUT -> {
+                    readActionHeader(obj, depth)
+                    obj.keyExpression = readObject(depth + 1)
+                    obj.dictionaryVariable = readObject(depth + 1)
+                    obj.oldValueVariable = readObject(depth + 1)
+                    obj.valueExpression = readObject(depth + 1)
+                    obj.valueTypeExpression = readObject(depth + 1)
+                    require(!obj.dictionaryVariable?.stringValue.isNullOrBlank()) { "Dictionary put has no dictionary variable." }
+                }
+                DICTIONARY_REMOVE -> {
+                    readActionHeader(obj, depth)
+                    obj.keyExpression = readObject(depth + 1)
+                    obj.dictionaryVariable = readObject(depth + 1)
+                    obj.oldValueVariable = readObject(depth + 1)
+                    require(!obj.dictionaryVariable?.stringValue.isNullOrBlank()) { "Dictionary remove has no dictionary variable." }
                 }
                 APP_KILL -> {
                     readActionHeader(obj)
@@ -522,6 +611,11 @@ object AutomateFloDecoder {
 
     private const val FLOW_BEGINNING = 1072
     private const val APP_KILL = 1221
+    private const val ARRAY_ADD = 1009
+    private const val ARRAY_REMOVE = 1010
+    private const val ARRAY_SET = 1011
+    private const val DICTIONARY_PUT = 1055
+    private const val DICTIONARY_REMOVE = 1056
     private const val CAR_MODE_ENABLED = 1201
     private const val EXPRESSION_DECISION = 1058
     private const val LABEL = 1288
@@ -544,6 +638,12 @@ object AutomateFloDecoder {
     private const val VARIABLE_ASSIGN = 1012
     private const val TOAST_SHOW = 1120
     private const val LOG_APPEND = 1093
+    private fun expressionText(value: FloObject?): String? = when (value?.typeId) {
+        STRING_EXPR, VARIABLE_EXPR -> value.stringValue
+        DOUBLE_EXPR -> value.doubleValue?.toString()
+        BOOLEAN_OBJECT -> value.booleanValue?.let { if (it) "1" else "0" }
+        else -> null
+    }
     private val DECISION_TYPES = setOf(APP_FOREGROUND, WIFI_ENABLED, WIFI_NETWORK_CONNECTED, BATTERY_LEVEL, APP_INSTALLED, BATTERY_CHARGING, DEVICE_DOCKED, SCREEN_BRIGHTNESS, BLUETOOTH_ENABLED, AIRPLANE_MODE_ENABLED, CAR_MODE_ENABLED, EXPRESSION_DECISION)
     private const val STRING_EXPR = 106
     private const val VARIABLE_EXPR = 102
