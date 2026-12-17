@@ -26,6 +26,18 @@ object AutomateExpressionEvaluator {
         else -> true
     }
 
+    fun toExpressionSource(value: Any?): String = when (value) {
+        null -> "null"
+        is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
+        is Number -> value.toString()
+        is Boolean -> if (value) "1" else "0"
+        is List<*> -> value.joinToString(prefix = "[", postfix = "]") { toExpressionSource(it) }
+        is Map<*, *> -> value.entries.joinToString(prefix = "{", postfix = "}") {
+            toExpressionSource(it.key) + ":" + toExpressionSource(it.value)
+        }
+        else -> throw IllegalArgumentException("Unsupported Automate expression value.")
+    }
+
     fun stringify(value: Any?): String = when (value) {
         null -> "null"
         is Boolean -> if (value) "1" else "0"
@@ -218,6 +230,7 @@ object AutomateExpressionEvaluator {
                     val raw = variables[token.value]
                     when {
                         raw == null -> throw IllegalArgumentException("Unknown variable '${token.value}'.")
+                        raw.startsWith("[") || raw.startsWith("{") -> Parser(raw, variables).parse()
                         raw.equals("true", true) -> 1
                         raw.equals("false", true) -> 0
                         raw.toDoubleOrNull() != null -> raw.toDouble()
