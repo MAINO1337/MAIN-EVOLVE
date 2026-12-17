@@ -53,4 +53,12 @@ class AutomateExpressionEvaluatorTest {
         assertEquals(6.0, AutomateExpressionEvaluator.evaluate("sum([1,2,3])"))
     }
 
+
+    @Test fun supportsAutomateHexBinaryAndBigIntegerLiterals() {
+        assertEquals(255.0, AutomateExpressionEvaluator.evaluate("0xFF"))
+        assertEquals(3.0, AutomateExpressionEvaluator.evaluate("0b11"))
+        assertEquals(java.math.BigInteger("100000000000000000000"),
+            AutomateExpressionEvaluator.evaluate("99999999999999999999n + 1n"))
+    }
+
 }
