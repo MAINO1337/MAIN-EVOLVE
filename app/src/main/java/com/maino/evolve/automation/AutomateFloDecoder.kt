@@ -431,7 +431,6 @@ object AutomateFloDecoder {
                     obj.flagsExpression = readObject(depth + 1)
                     obj.activityOptionsExpression = readObject(depth + 1)
                     obj.chooserExpression = readObject(depth + 1)
-                    require(!obj.packageName.isNullOrBlank()) { "Automate App start block has no package name." }
                 }
                 APP_FOREGROUND -> {
                     readDecisionHeader(obj, depth)
