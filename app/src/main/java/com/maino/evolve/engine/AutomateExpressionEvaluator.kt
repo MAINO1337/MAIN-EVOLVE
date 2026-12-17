@@ -301,7 +301,8 @@ object AutomateExpressionEvaluator {
 
         private fun peek() = tokens[position]
         private fun take() = tokens[position++]
-        private fun accept(value: String): Boolean = if (peek().value == value) { position++; true } else false
+        private fun accept(value: String): Boolean =
+            if (peek().kind == Kind.OP && peek().value == value) { position++; true } else false
         private fun expect(value: String) { require(accept(value)) { "Expected '$value', found '${peek().value}'." } }
 
         private fun callFunction(name: String, args: List<Any?>): Any? {
