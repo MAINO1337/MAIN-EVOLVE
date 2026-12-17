@@ -147,7 +147,15 @@ jobs:
                 // SHAs. Reconstruct those SHAs from the first available matrix job's
                 // checkout log. If any branch never started, leave the run unresolved.
                 if (snapshot.size === 0) {
-                  const branchNames = [...new Set([...discoveryLog.matchAll(/\*\s+\[new branch\]\s+.+?-> origin\/([A-Za-z0-9._/-]+)/g)].map(m => m[1]))];
+                  let branchNames = [...new Set([...discoveryLog.matchAll(/\*\s+\[new branch\]\s+.+?-> origin\/([A-Za-z0-9._/-]+)/g)].map(m => m[1]))];
+                  if (branchNames.length === 0) {
+                    // Some older "Test Every Committed Branch" runs did not print the
+                    // fetched refs. Their matrix job names still preserve the target branch set.
+                    branchNames = [...new Set(jobs.map(j => {
+                      const match = j.name.match(/(?:JVM tests \+ Gradle check|Android instrumentation|Android lint)\s*[—-]\s*(.+?)(?:\s+@\s+[0-9a-f]{40})?$/);
+                      return match?.[1]?.trim();
+                    }).filter(Boolean))];
+                  }
                   if (branchNames.length === 0) {
                     matrixSnapshotCache.set(run.id, null);
                     return null;
