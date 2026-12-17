@@ -51,6 +51,7 @@ object WorkflowScheduler {
 
     fun cancel(context: Context, workflowId: String) {
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-once")
+        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-periodic")
     }
 
     private fun uniqueName(workflowId: String) = "maino-evolve-workflow-$workflowId"
