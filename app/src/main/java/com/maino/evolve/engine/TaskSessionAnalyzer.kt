@@ -73,7 +73,7 @@ class TaskSessionAnalyzer {
                         val band = when { it < 20 -> "low"; it < 80 -> "medium"; else -> "high" }
                         facts += "battery=$band"
                     }
-                    "package", "packageName" -> if (value.matches(Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+"))) facts += "app=$value"
+                    "package", "packagename" -> if (value.matches(Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+"))) facts += "app=$value"
                 }
             }
         }
