@@ -36,12 +36,14 @@ import kotlinx.coroutines.runBlocking
 class AndroidWorkflowActionDispatcher(
     context: Context,
     private val onLog: (String) -> Unit = {}
-) : WorkflowActionDispatcher {
+) : ContextualWorkflowActionDispatcher {
     private val app = context.applicationContext
     private val accessibility = AccessibilityWorkflowActionDispatcher()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    override fun dispatch(node: AutomationNode): WorkflowActionOutcome {
+    override fun dispatch(node: AutomationNode): WorkflowActionOutcome = dispatch(node, emptyMap())
+
+    override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
         return when (node.type) {
             AutomationBlockType.LOG_EVENT -> {
                 val message = node.config["message"] ?: node.title
@@ -53,7 +55,7 @@ class AndroidWorkflowActionDispatcher(
                 mainHandler.post { Toast.makeText(app, message, Toast.LENGTH_SHORT).show() }
                 WorkflowActionOutcome(true, "Toast queued on Android main thread.")
             }
-            AutomationBlockType.OPEN_APP -> openApp(node)
+            AutomationBlockType.OPEN_APP -> openApp(node, variables)
             AutomationBlockType.OPEN_URL -> openUrl(node)
             AutomationBlockType.DIAL_NUMBER -> dialNumber(node)
             AutomationBlockType.SHARE_TEXT -> shareText(node)
@@ -79,7 +81,7 @@ class AndroidWorkflowActionDispatcher(
         }
     }
 
-    private fun openApp(node: AutomationNode): WorkflowActionOutcome {
+    private fun openApp(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
         val packageName = node.config["packageName"].orEmpty()
         val rawClassName = node.config["className"].orEmpty()
         val className = when {
@@ -102,32 +104,74 @@ class AndroidWorkflowActionDispatcher(
         if (dataUri.isNotBlank() && mimeType.isNotBlank()) intent.setDataAndType(Uri.parse(dataUri), mimeType)
         else if (dataUri.isNotBlank()) intent.data = Uri.parse(dataUri)
         else if (mimeType.isNotBlank()) intent.type = mimeType
-        val categories = node.config["categoriesJson"].orEmpty()
-        if (categories.isNotBlank()) {
-            val values = JSONArray(categories)
-            for (index in 0 until values.length()) {
-                val category = values.optString(index).takeIf { it.isNotBlank() }
-                    ?: return WorkflowActionOutcome(false, "Intent category at index $index is invalid.")
+        val categoriesExpression = node.config["categoriesExpression"].orEmpty()
+        if (categoriesExpression.isNotBlank()) {
+            val values = runCatching { AutomateExpressionEvaluator.evaluate(categoriesExpression, variables) }.getOrElse {
+                return WorkflowActionOutcome(false, "ActivityStart Category expression failed: ${it.message}")
+            } as? List<*> ?: return WorkflowActionOutcome(false, "ActivityStart Category expression must evaluate to an array.")
+            values.forEachIndexed { index, value ->
+                val category = value as? String
+                    ?: return WorkflowActionOutcome(false, "ActivityStart category at index $index is not text.")
                 intent.addCategory(category)
             }
+        } else {
+            val categories = node.config["categoriesJson"].orEmpty()
+            if (categories.isNotBlank()) {
+                val values = JSONArray(categories)
+                for (index in 0 until values.length()) {
+                    val category = values.optString(index).takeIf { it.isNotBlank() }
+                        ?: return WorkflowActionOutcome(false, "Intent category at index $index is invalid.")
+                    intent.addCategory(category)
+                }
+            }
         }
-        val extras = node.config["extrasJson"].orEmpty()
-        if (extras.isNotBlank()) {
-            val bundle = runCatching { jsonExtrasToBundle(JSONObject(extras)) }.getOrElse {
-                return WorkflowActionOutcome(false, "Intent extras are invalid or unsupported: ${it.message}")
+        val extrasExpression = node.config["extrasExpression"].orEmpty()
+        if (extrasExpression.isNotBlank()) {
+            val values = runCatching { AutomateExpressionEvaluator.evaluate(extrasExpression, variables) }.getOrElse {
+                return WorkflowActionOutcome(false, "ActivityStart Extras expression failed: ${it.message}")
+            } as? Map<*, *> ?: return WorkflowActionOutcome(false, "ActivityStart Extras expression must evaluate to a dictionary.")
+            val bundle = runCatching { expressionMapToBundle(values) }.getOrElse {
+                return WorkflowActionOutcome(false, "ActivityStart Extras contains an unsupported value: ${it.message}")
             }
             intent.putExtras(bundle)
+        } else {
+            val extras = node.config["extrasJson"].orEmpty()
+            if (extras.isNotBlank()) {
+                val bundle = runCatching { jsonExtrasToBundle(JSONObject(extras)) }.getOrElse {
+                    return WorkflowActionOutcome(false, "Intent extras are invalid or unsupported: ${it.message}")
+                }
+                intent.putExtras(bundle)
+            }
         }
         val importedFlags = node.config["intentFlags"]?.let { raw ->
             raw.toLongOrNull() ?: raw.removePrefix("0x").removePrefix("0X").toLongOrNull(16)
         }
-        if (importedFlags != null) {
-            if (importedFlags !in 0L..0xFFFFFFFFL) return WorkflowActionOutcome(false, "Intent flags are outside the supported 32-bit range.")
-            intent.addFlags(importedFlags.toInt())
+        val expressionFlags = node.config["flagsExpression"].orEmpty()
+        val resolvedFlags = if (expressionFlags.isNotBlank()) {
+            runCatching { (AutomateExpressionEvaluator.evaluate(expressionFlags, variables) as? Number)?.toLong() }
+                .getOrElse { return WorkflowActionOutcome(false, "ActivityStart Flags expression failed: ${it.message}") }
+                ?: return WorkflowActionOutcome(false, "ActivityStart Flags expression must evaluate to a number.")
+        } else importedFlags
+        if (resolvedFlags != null) {
+            if (resolvedFlags !in 0L..0xFFFFFFFFL) return WorkflowActionOutcome(false, "Intent flags are outside the supported 32-bit range.")
+            intent.addFlags(resolvedFlags.toInt())
+        }
+        val optionsExpression = node.config["activityOptionsExpression"].orEmpty()
+        if (optionsExpression.isNotBlank()) {
+            val options = runCatching { AutomateExpressionEvaluator.evaluate(optionsExpression, variables) }.getOrElse {
+                return WorkflowActionOutcome(false, "ActivityStart Launch options expression failed: ${it.message}")
+            } as? Map<*, *> ?: return WorkflowActionOutcome(false, "ActivityStart Launch options must evaluate to a dictionary.")
+            intent.putExtras(runCatching { expressionMapToBundle(options) }.getOrElse {
+                return WorkflowActionOutcome(false, "ActivityStart Launch options are unsupported: ${it.message}")
+            })
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val chooserExpression = node.config["chooserExpression"].orEmpty()
+        val launchIntent = if (chooserExpression.isNotBlank() &&
+            runCatching { AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(chooserExpression, variables)) }.getOrDefault(false)
+        ) Intent.createChooser(intent, node.config["chooserTitle"] ?: "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else intent
         return try {
-            app.startActivity(intent)
+            app.startActivity(launchIntent)
             WorkflowActionOutcome(true, "Started Android intent for ${packageName.ifBlank { action }}.")
         } catch (error: Exception) {
             WorkflowActionOutcome(false, "Could not start Android intent: ${error.message ?: error.javaClass.simpleName}")
@@ -219,6 +263,35 @@ class AndroidWorkflowActionDispatcher(
         return if (Settings.System.putInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)) {
             WorkflowActionOutcome(true, "Screen brightness set to $value/255.")
         } else WorkflowActionOutcome(false, "Android rejected the screen brightness setting.")
+    }
+
+    private fun expressionMapToBundle(values: Map<*, *>): Bundle {
+        val bundle = Bundle()
+        values.forEach { (rawKey, value) ->
+            val key = rawKey as? String ?: throw IllegalArgumentException("Bundle keys must be text.")
+            when (value) {
+                null -> bundle.putString(key, null)
+                is String -> when (key) {
+                    Intent.EXTRA_TEXT, Intent.EXTRA_TITLE, Intent.EXTRA_SUBJECT -> bundle.putCharSequence(key, value)
+                    else -> bundle.putString(key, value)
+                }
+                is Boolean -> bundle.putBoolean(key, value)
+                is Int -> bundle.putInt(key, value)
+                is Long -> bundle.putLong(key, value)
+                is Double -> bundle.putDouble(key, value)
+                is Float -> bundle.putFloat(key, value)
+                is Number -> bundle.putDouble(key, value.toDouble())
+                is Map<*, *> -> bundle.putBundle(key, expressionMapToBundle(value))
+                is List<*> -> when {
+                    value.all { it is String } -> bundle.putStringArrayList(key, ArrayList(value.map { it as String }))
+                    value.all { it is Boolean } -> bundle.putBooleanArray(key, BooleanArray(value.size) { value[it] as Boolean })
+                    value.all { it is Number } -> bundle.putDoubleArray(key, DoubleArray(value.size) { (value[it] as Number).toDouble() })
+                    else -> throw IllegalArgumentException("Mixed or nested arrays for '$key' need an explicit conversion type.")
+                }
+                else -> throw IllegalArgumentException("Unsupported value type for '$key'.")
+            }
+        }
+        return bundle
     }
 
     private fun jsonExtrasToBundle(values: JSONObject): Bundle {
