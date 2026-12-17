@@ -315,4 +315,40 @@ class AutomateFloDecoderTest {
         }
     }.toByteArray()
 
+
+    @Test fun decodesCarModeDecisionAndPreservesBothBranches() {
+        val flow = AutomateFloDecoder.decode(sampleFlowWithCarModeDecision(), "Car mode")
+        val condition = flow.nodes.first { it.type == AutomationBlockType.CONDITION }
+        assertEquals("carModeEnabled", condition.config["expression"])
+        assertTrue(flow.connections.any { it.fromNodeId == condition.id && it.fromPort == "YES" })
+        assertTrue(flow.connections.any { it.fromNodeId == condition.id && it.fromPort == "NO" })
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
+    private fun sampleFlowWithCarModeDecision(): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0x4C41466C)
+            out.writeShort(114)
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 2144) // FlowBeginning
+            writeUnsigned(out, 2)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 2402) // CarModeEnabled 1201
+            writeUnsigned(out, 4)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 12)
+            writeUnsigned(out, 0) // positive branch
+            writeUnsigned(out, 0) // negative branch
+            writeUnsigned(out, 0) // continuity
+            writeUnsigned(out, 0) // FlowBeginning title
+            out.writeByte(0)
+            out.writeByte(0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 0)
+            writeUnsigned(out, 3) // back-reference to CarModeEnabled
+        }
+    }.toByteArray()
+
 }
