@@ -46,7 +46,7 @@ The Automate model is not equivalent to a simple list. Fibers can run concurrent
 
 - Strict version-114 header and object-table parsing, bounds checks and object back-reference resolution.
 - Exact original source payload retained on decoded imports, allowing lossless preservation/export even when some nodes are unsupported.
-- Verified statement layouts currently include FlowBeginning, ActivityStart (primitive fields only), AppKill, Delay, selected app/device/radio/battery decisions and actions, VariableAssign, ToastShow, LogAppend, Label, ExpressionDecision, CarModeEnabled, ArrayAdd, ArrayRemove, ArraySet, DictionaryPut and DictionaryRemove.
+- Verified statement layouts currently include FlowBeginning, ActivityStart (including category/extras/flags/launch-options/chooser expression fields), AppKill, Delay, selected app/device/radio/battery decisions and actions, VariableAssign, ToastShow, LogAppend, Label, ExpressionDecision, CarModeEnabled, ArrayAdd, ArrayRemove, ArraySet, DictionaryPut and DictionaryRemove.
 - Array and dictionary mutation actions operate on workflow variables using typed expression values.
 - Bounded expression parser currently supports numeric/text/null values, array/dictionary literals, indexing, arithmetic, comparison, logical and bitwise operators, ternary expressions, basic string interpolation, common math/string/container functions, hex/binary literals and BigInteger literals.
 - Unsupported expression syntax or unknown statement layouts fail explicitly; the importer retains the original bytes rather than silently inventing field offsets.
