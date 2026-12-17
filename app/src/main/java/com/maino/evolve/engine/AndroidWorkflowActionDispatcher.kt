@@ -156,14 +156,15 @@ class AndroidWorkflowActionDispatcher(
             if (resolvedFlags !in 0L..0xFFFFFFFFL) return WorkflowActionOutcome(false, "Intent flags are outside the supported 32-bit range.")
             intent.addFlags(resolvedFlags.toInt())
         }
+        var launchOptions: Bundle? = null
         val optionsExpression = node.config["activityOptionsExpression"].orEmpty()
         if (optionsExpression.isNotBlank()) {
             val options = runCatching { AutomateExpressionEvaluator.evaluate(optionsExpression, variables) }.getOrElse {
                 return WorkflowActionOutcome(false, "ActivityStart Launch options expression failed: ${it.message}")
             } as? Map<*, *> ?: return WorkflowActionOutcome(false, "ActivityStart Launch options must evaluate to a dictionary.")
-            intent.putExtras(runCatching { expressionMapToBundle(options) }.getOrElse {
+            launchOptions = runCatching { expressionMapToBundle(options) }.getOrElse {
                 return WorkflowActionOutcome(false, "ActivityStart Launch options are unsupported: ${it.message}")
-            })
+            }
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val chooserExpression = node.config["chooserExpression"].orEmpty()
@@ -171,7 +172,8 @@ class AndroidWorkflowActionDispatcher(
             runCatching { AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(chooserExpression, variables)) }.getOrDefault(false)
         ) Intent.createChooser(intent, node.config["chooserTitle"] ?: "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else intent
         return try {
-            app.startActivity(launchIntent)
+            if (launchOptions != null && Build.VERSION.SDK_INT >= 16) app.startActivity(launchIntent, launchOptions)
+            else app.startActivity(launchIntent)
             WorkflowActionOutcome(true, "Started Android intent for ${packageName.ifBlank { action }}.")
         } catch (error: Exception) {
             WorkflowActionOutcome(false, "Could not start Android intent: ${error.message ?: error.javaClass.simpleName}")
