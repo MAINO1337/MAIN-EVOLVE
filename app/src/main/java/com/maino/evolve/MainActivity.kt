@@ -278,6 +278,19 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onScheduleDailyAutomationFlow = { flow, timeOfDay ->
+                        lifecycleScope.launch {
+                            workflowRepository.saveFlow(flow)
+                            runCatching {
+                                WorkflowScheduler.scheduleDaily(this@MainActivity, flow.id, timeOfDay)
+                            }.onSuccess {
+                                Toast.makeText(this@MainActivity,
+                                    "Workflow scheduled daily at $timeOfDay local time.", Toast.LENGTH_LONG).show()
+                            }.onFailure {
+                                Toast.makeText(this@MainActivity, "Daily schedule failed: ${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
                     onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
                     onExportAutomationFlow = { flow ->
                         pendingExportText = AutomationFlowCodec.encode(flow)
