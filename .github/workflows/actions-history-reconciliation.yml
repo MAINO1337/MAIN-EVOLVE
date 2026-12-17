@@ -228,29 +228,30 @@ jobs:
               // descendant run of the same workflow definition/path and branch can
               // supersede a failed manual run as well as a failed push-triggered run.
               const matrixRun = isMatrixRun(r);
-              const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && w.head_branch === r.head_branch && w.status === 'completed' && w.conclusion === 'success' && (!matrixRun || isMatrixRun(w)) && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
+              const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && (matrixRun ? isMatrixRun(w) : w.head_branch === r.head_branch) && w.status === 'completed' && w.conclusion === 'success' && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
               if (matrixRun && noJobsStarted.has(r.id)) {
                 for (const w of laterPasses) {
                   try {
-                    if (await isAncestor(r.head_sha, w.head_sha)) {
-                      superseded.add(r.id);
-                      supersededReason.set(r.id, 'cancelled before any test job started; replaced by complete matrix #' + w.run_number);
-                      core.info('Closed cancelled-before-execution run #' + r.run_number + ' with complete matrix #' + w.run_number + '.');
-                      break;
-                    }
+                    superseded.add(r.id);
+                    supersededReason.set(r.id, 'cancelled before any test job started; replaced by complete matrix #' + w.run_number);
+                    core.info('Closed cancelled-before-execution run #' + r.run_number + ' with complete matrix #' + w.run_number + '.');
+                    break;
                   } catch (error) { core.warning('Could not verify replacement for pre-execution cancellation #' + r.run_number + ': ' + error.message); }
                 }
               }
               if (superseded.has(r.id)) continue;
               for (const w of laterPasses) {
                 try {
-                  if (!(await isAncestor(r.head_sha, w.head_sha))) continue;
-                  if (matrixRun && !(await matrixCoveredBy(r, w))) continue;
+                  if (matrixRun) {
+                    if (!(await matrixCoveredBy(r, w))) continue;
+                  } else if (!(await isAncestor(r.head_sha, w.head_sha))) {
+                    continue;
+                  }
                   superseded.add(r.id);
                   supersededReason.set(r.id, matrixRun
-                    ? 'successful descendant matrix #' + w.run_number + ' covers every recorded branch tip'
+                    ? 'successful matrix #' + w.run_number + ' covers every recorded branch tip'
                     : 'descendant workflow success #' + w.run_number);
-                  core.info('Covered cancelled/failed run #' + r.run_number + ' by verified descendant success #' + w.run_number + '.');
+                  core.info('Covered cancelled/failed run #' + r.run_number + ' by verified success #' + w.run_number + '.');
                   break;
                 } catch (error) { core.warning('Could not prove ancestry or matrix coverage for run #' + r.run_number + ': ' + error.message); }
               }
