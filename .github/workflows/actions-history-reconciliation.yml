@@ -65,7 +65,7 @@ jobs:
 
             // Exact duplicate means same workflow definition ID, exact commit, event and path.
             // A green equivalent supersedes old failures/cancellations, but never another commit.
-            const isMatrixRun = r => /MAJOR VERIFICATION|Test Every Committed Branch/i.test(r.name || '');
+            const isMatrixRun = r => /MAJOR VERIFICATION|Test Every Committed Branch|Test Everything/i.test(r.name || '');
             const key = r => [r.workflow_id, r.head_sha, r.event, r.path].join('|');
             const groups = new Map();
             for (const r of runs) {
@@ -294,7 +294,7 @@ jobs:
               else if (state === 'cancelled') s.cancelled++;
               else if (state !== 'skipped') s.active++;
               if (superseded.has(r.id)) s.superseded++;
-              const isMatrix = /MAJOR VERIFICATION|Test Every Committed Branch/i.test(name);
+              const isMatrix = /MAJOR VERIFICATION|Test Every Committed Branch|Test Everything/i.test(name);
               return { id:r.id, run_number:r.run_number, attempt:r.run_attempt, workflow_id:r.workflow_id, name, path:r.path, event:r.event, branch:r.head_branch, sha:r.head_sha, status:r.status, conclusion:r.conclusion, exact_key:key(r), matrix_coverage_required:isMatrix, superseded_by_equivalent_success:superseded.has(r.id) && !supersededReason.has(r.id), superseded_by_verified_success:superseded.has(r.id), superseded_reason:supersededReason.get(r.id) || (superseded.has(r.id) ? 'exact same-commit successful run' : null), repair_queue:!superseded.has(r.id) && !noJobsStarted.has(r.id) && r.status==='completed' && ['failure','cancelled'].includes(r.conclusion), no_jobs_started:noJobsStarted.has(r.id), apk_artifact_required:isMatrix, url:r.html_url, created_at:r.created_at, updated_at:r.updated_at };
             });
             const report = { generated_at:new Date().toISOString(), repository:owner+'/'+repo, api_reported_total:total, retrieved_total:runs.length, inventory_complete:runs.length===total, counts, workflows:[...byWorkflow.entries()].map(([name,s])=>({name,...s})).sort((a,b)=>b.failure-a.failure), runs:rows };
