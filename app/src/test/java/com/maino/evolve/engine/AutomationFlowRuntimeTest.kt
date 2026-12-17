@@ -67,7 +67,7 @@ class AutomationFlowRuntimeTest {
     @Test fun rejectsMismatchedTriggerBeforeDispatch() {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)
-        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { fail("Must not dispatch") })
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { throw AssertionError("Must not dispatch") })
         val flow = AutomationFlow("trigger", "Trigger", listOf(trigger, end),
             listOf(AutomationConnection(trigger.id, toNodeId = end.id)))
         assertFalse(runtime.execute(flow, "WIFI_DISCONNECTED").completed)
@@ -77,7 +77,7 @@ class AutomationFlowRuntimeTest {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val opaque = AutomationNode(type = AutomationBlockType.OPAQUE_IMPORTED, title = "Unknown imported action")
         val end = AutomationNode(type = AutomationBlockType.END)
-        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { fail("Opaque block must not dispatch") })
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { throw AssertionError("Opaque block must not dispatch") })
         val flow = AutomationFlow("opaque", "Opaque", listOf(trigger, opaque, end), listOf(
             AutomationConnection(trigger.id, toNodeId = opaque.id),
             AutomationConnection(opaque.id, toNodeId = end.id)
