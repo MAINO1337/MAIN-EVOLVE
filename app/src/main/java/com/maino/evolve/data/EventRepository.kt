@@ -3,7 +3,10 @@ package com.maino.evolve.data
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
-class EventRepository(private val dao: EventDao) {
+class EventRepository(
+    private val dao: EventDao,
+    private val onEventRecorded: (suspend (String, String) -> Unit)? = null
+) {
     fun observeRecentEvents(): Flow<List<DeviceEvent>> = dao.observeRecent()
     fun observeLearningEvents(): Flow<List<DeviceEvent>> = dao.observeLearningEvents()
     fun observeEventCount(): Flow<Int> = dao.observeCount()
@@ -14,6 +17,7 @@ class EventRepository(private val dao: EventDao) {
     suspend fun recordAt(type: String, source: String, summary: String, attributes: String = "", timestamp: Long) {
         require(timestamp > 0L) { "Event timestamp must be positive." }
         dao.insert(DeviceEvent(UUID.randomUUID().toString(), type, source, timestamp, summary, attributes))
+        onEventRecorded?.invoke(type, attributes)
         dao.pruneToLimit(MAX_EVENTS)
     }
 
