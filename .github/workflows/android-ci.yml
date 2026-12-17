@@ -44,26 +44,30 @@ jobs:
       matrix: ${{ steps.list.outputs.matrix }}
       branch-count: ${{ steps.list.outputs.branch-count }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Build immutable branch matrix
         id: list
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const branches = await github.paginate(
-              github.rest.repos.listBranches,
-              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
-            );
-            const targets = branches
-              .map(({ name, commit }) => ({ branch: name, sha: commit.sha }))
-              .sort((a, b) => a.branch.localeCompare(b.branch));
-            if (targets.length === 0) {
-              core.setFailed('No repository branches were discovered; verification cannot continue.');
-              return;
-            }
-            core.info(`Discovered ${targets.length} branches.`);
-            for (const target of targets) core.info(`${target.branch} @ ${target.sha}`);
-            core.setOutput('matrix', JSON.stringify(targets));
-            core.setOutput('branch-count', String(targets.length));
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+          branch_lines="$(git for-each-ref --format='%(refname:strip=3) %(objectname)' refs/remotes/origin | awk '$1 != "HEAD" {print}')"
+          if [[ -z "$branch_lines" ]]; then
+            echo "::error::No repository branches were discovered; verification cannot continue."
+            exit 1
+          fi
+          matrix="$(printf '%s\\n' "$branch_lines" | jq -R -s -c 'split("\\n") | map(select(length > 0) | split(" ") | {branch: .[0], sha: .[1]}) | sort_by(.branch)')"
+          branch_count="$(jq -r 'length' <<< "$matrix")"
+          {
+            echo "matrix=$matrix"
+            echo "branch-count=$branch_count"
+          } >> "$GITHUB_OUTPUT"
+          echo "Discovered $branch_count branches."
+          while read -r branch sha; do
+            [[ -n "$branch" ]] && echo "$branch @ $sha"
+          done <<< "$branch_lines"
 
   unit-and-gradle-check:
     name: JVM tests + Gradle check — ${{ matrix.target.branch }}
