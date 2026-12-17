@@ -63,7 +63,7 @@ fun AutomationStudio(
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingCanvasConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
-    var simulationTrigger by remember { mutableStateOf("MANUAL") }
+    var simulationTrigger by remember { mutableStateOf("MANUAL") }\n    var repeatMinutes by remember { mutableStateOf("60") }
     var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
     val validator = remember { AutomationFlowValidator() }
     val simulator = remember { AutomationFlowSimulator() }
@@ -345,7 +345,7 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth()
         ) { Text("EXECUTE SAVED WORKFLOW ON DEVICE") }
 
-        Text("SANDBOX TEST", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(\n            value = repeatMinutes,\n            onValueChange = { repeatMinutes = it.filter(Char::isDigit).take(5) },\n            label = { Text("Repeat interval in minutes (15–10080)") },\n            modifier = Modifier.fillMaxWidth(),\n            singleLine = true\n        )\n        OutlinedButton(\n            onClick = { onSave(currentFlow); onSchedule(currentFlow, repeatMinutes.toLong()) ; status = "PERSISTENT BACKGROUND SCHEDULE REQUESTED" },\n            enabled = validation.valid && selectedRecord != null && (repeatMinutes.toLongOrNull() ?: 0L) in 15L..10_080L,\n            modifier = Modifier.fillMaxWidth()\n        ) { Text("SCHEDULE REPEATING WORKFLOW") }\n\n        Text("Schedules are stored by Android WorkManager and can resume after process death or reboot. Android battery policies may still defer execution.")\n\n        Text("SANDBOX TEST", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = simulationTrigger,
             onValueChange = { simulationTrigger = it.take(80) },
