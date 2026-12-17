@@ -31,7 +31,7 @@ jobs:
   reconcile-history:
     name: Inventory every Actions run and reconcile exact + descendant passes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Inventory all pages and reconcile exact pass duplicates
         id: inventory
