@@ -16,6 +16,9 @@ import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
 import com.maino.evolve.data.WorkflowRecord
 import java.util.UUID
+import java.time.Duration
+import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,9 +52,34 @@ object WorkflowScheduler {
         )
     }
 
+    /**
+     * Durable local-time schedule. A one-time request is appended after each run,
+     * avoiding periodic-work drift and surviving process death/reboot through WorkManager.
+     */
+    fun scheduleDaily(context: Context, workflowId: String, timeOfDay: String) {
+        require(workflowId.isNotBlank())
+        val time = LocalTime.parse(timeOfDay)
+        val now = ZonedDateTime.now()
+        var next = now.withHour(time.hour).withMinute(time.minute).withSecond(0).withNano(0)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        val delay = Duration.between(now, next).toMillis().coerceAtLeast(0L)
+        val request = OneTimeWorkRequestBuilder<WorkflowExecutionWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInputData(Data.Builder()
+                .putString(WorkflowExecutionWorker.KEY_WORKFLOW_ID, workflowId)
+                .putString(WorkflowExecutionWorker.KEY_TRIGGER, "TIME_OF_DAY")
+                .build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            uniqueName(workflowId) + "-daily", ExistingWorkPolicy.APPEND_OR_REPLACE, request
+        )
+    }
+
     fun cancel(context: Context, workflowId: String) {
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-once")
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-periodic")
+        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-daily")
     }
 
     private fun uniqueName(workflowId: String) = "maino-evolve-workflow-$workflowId"
@@ -131,6 +159,13 @@ class WorkflowExecutionWorker(
             trace = result.trace.joinToString("\n").take(30_000),
             blockedReason = result.blockedReason.orEmpty().take(2_000)
         ))
+        if (trigger == "TIME_OF_DAY") {
+            val scheduledTime = flow.nodes.singleOrNull { it.type.family == "TRIGGER" }
+                ?.config?.get("timeOfDay")
+            if (!scheduledTime.isNullOrBlank()) {
+                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
+            }
+        }
         return if (result.completed) Result.success() else Result.failure()
     }
 
