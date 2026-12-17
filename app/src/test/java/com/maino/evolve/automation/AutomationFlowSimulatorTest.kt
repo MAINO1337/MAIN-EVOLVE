@@ -123,13 +123,21 @@ class AutomationFlowSimulatorTest {
 
     @Test fun blocksEveryRealWorldActionTypeInsideSandbox() {
         val blockedTypes = listOf(
+            AutomationBlockType.SHOW_NOTIFICATION,
+            AutomationBlockType.OPEN_APP,
+            AutomationBlockType.APP_KILL,
+            AutomationBlockType.SET_WIFI_STATE,
+            AutomationBlockType.SHOW_TOAST,
+            AutomationBlockType.SET_BLUETOOTH_STATE,
+            AutomationBlockType.SET_AIRPLANE_MODE_STATE,
+            AutomationBlockType.HTTP_REQUEST,
+            AutomationBlockType.SHELL_COMMAND,
             AutomationBlockType.OPEN_URL,
             AutomationBlockType.DIAL_NUMBER,
             AutomationBlockType.SHARE_TEXT,
             AutomationBlockType.SET_VOLUME,
             AutomationBlockType.VIBRATE,
-            AutomationBlockType.SET_SCREEN_BRIGHTNESS,
-            AutomationBlockType.SHELL_COMMAND
+            AutomationBlockType.SET_SCREEN_BRIGHTNESS
         )
         blockedTypes.forEach { type ->
             val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
