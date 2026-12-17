@@ -201,7 +201,7 @@ object AutomateExpressionEvaluator {
             return when {
                 token.kind == Kind.NUMBER -> token.value.toDoubleOrNull()
                     ?: throw IllegalArgumentException("Invalid number '${token.value}'.")
-                token.kind == Kind.STRING -> token.value
+                token.kind == Kind.STRING -> interpolate(token.value, variables)
                 token.value == "null" -> null
                 token.value == "true" -> 1
                 token.value == "false" -> 0
@@ -227,6 +227,15 @@ object AutomateExpressionEvaluator {
                     result
                 }
                 token.kind == Kind.IDENT -> {
+                    if (accept("(")) {
+                        val arguments = mutableListOf<Any?>()
+                        if (!accept(")")) {
+                            do { arguments += conditional() } while (accept(","))
+                            expect(")")
+                        }
+                        callFunction(token.value, arguments)
+                    } else if (token.value == "Now") System.currentTimeMillis() / 1000.0
+                    else {
                     val raw = variables[token.value]
                     when {
                         raw == null -> throw IllegalArgumentException("Unknown variable '${token.value}'.")
@@ -235,6 +244,7 @@ object AutomateExpressionEvaluator {
                         raw.equals("false", true) -> 0
                         raw.toDoubleOrNull() != null -> raw.toDouble()
                         else -> raw
+                    }
                     }
                 }
                 else -> throw IllegalArgumentException("Unexpected expression token '${token.value}'.")
@@ -250,6 +260,86 @@ object AutomateExpressionEvaluator {
         private fun take() = tokens[position++]
         private fun accept(value: String): Boolean = if (peek().value == value) { position++; true } else false
         private fun expect(value: String) { require(accept(value)) { "Expected '$value', found '${peek().value}'." } }
+
+        private fun callFunction(name: String, args: List<Any?>): Any? {
+            fun arg(index: Int): Any? = args.getOrNull(index)
+            fun text(index: Int): String = stringify(arg(index))
+            fun number(index: Int): Double = asDouble(arg(index))
+            fun list(index: Int): List<*> = arg(index) as? List<*>
+                ?: throw IllegalArgumentException("$name expects an array argument.")
+            return when (name) {
+                "abs" -> kotlin.math.abs(number(0))
+                "acos" -> kotlin.math.acos(number(0))
+                "asin" -> kotlin.math.asin(number(0))
+                "atan" -> kotlin.math.atan(number(0))
+                "atan2" -> kotlin.math.atan2(number(0), number(1))
+                "ceil" -> kotlin.math.ceil(number(0))
+                "cos" -> kotlin.math.cos(number(0))
+                "exp" -> kotlin.math.exp(number(0))
+                "floor" -> kotlin.math.floor(number(0))
+                "log" -> kotlin.math.ln(number(0))
+                "max" -> if (args.size == 1 && arg(0) is List<*>) list(0).maxOfOrNull { asDouble(it) } else maxOf(number(0), number(1))
+                "min" -> if (args.size == 1 && arg(0) is List<*>) list(0).minOfOrNull { asDouble(it) } else minOf(number(0), number(1))
+                "pow" -> Math.pow(number(0), number(1))
+                "round" -> kotlin.math.round(number(0))
+                "sin" -> kotlin.math.sin(number(0))
+                "sqrt" -> kotlin.math.sqrt(number(0))
+                "tan" -> kotlin.math.tan(number(0))
+                "trunc" -> kotlin.math.truncate(number(0))
+                "celsius" -> (number(0) - 32.0) * 5.0 / 9.0
+                "fahrenheit" -> number(0) * 9.0 / 5.0 + 32.0
+                "char" -> String(Character.toChars(number(0).toInt()))
+                "concat" -> args.flatMap { it as? List<*> ?: listOf(it) }
+                "contains" -> {
+                    val container = arg(0)
+                    val needle = arg(1)
+                    when (container) {
+                        is String -> container.contains(stringify(needle))
+                        is List<*> -> container.contains(needle)
+                        is Map<*, *> -> container.containsValue(needle) || (args.getOrNull(2) == "k" && container.containsKey(needle))
+                        else -> false
+                    }.let { if (it) 1 else 0 }
+                }
+                "distinct" -> list(0).distinct()
+                "indexOf" -> list(0).indexOf(arg(1))
+                "join" -> list(0).joinToString(text(1).ifBlank { "" }) { stringify(it) }
+                "keys" -> (arg(0) as? Map<*, *>)?.keys?.toList() ?: emptyList<Any?>()
+                "values" -> (arg(0) as? Map<*, *>)?.values?.toList() ?: emptyList<Any?>()
+                "lowerCase" -> text(0).lowercase()
+                "upperCase" -> text(0).uppercase()
+                "trim" -> text(0).trim()
+                "reverse" -> when (val value = arg(0)) {
+                    is String -> value.reversed()
+                    is List<*> -> value.reversed()
+                    else -> throw IllegalArgumentException("reverse expects text or array.")
+                }
+                "shuffle" -> list(0).shuffled()
+                "sort" -> list(0).sortedBy { stringify(it) }
+                "split" -> text(0).split(Regex(args.getOrNull(1)?.let { stringify(it) } ?: ""))
+                "substr" -> text(0).substring(
+                    number(1).toInt().coerceIn(0, text(0).length),
+                    args.getOrNull(2)?.let { (number(1).toInt() + asDouble(it).toInt()).coerceIn(0, text(0).length) } ?: text(0).length
+                )
+                "sum" -> when (val value = arg(0)) {
+                    is List<*> -> value.sumOf { asDouble(it) }
+                    is Map<*, *> -> value.values.sumOf { asDouble(it) }
+                    else -> 0.0
+                }
+                "coalesce" -> args.firstOrNull { it != null }
+                "type" -> when (arg(0)) {
+                    null -> "null"; is Number -> "number"; is String -> "text"; is List<*> -> "array"; is Map<*, *> -> "dictionary"; else -> "unknown"
+                }
+                else -> throw IllegalArgumentException("Automate function '$name' is not implemented.")
+            }
+        }
+
+        private fun interpolate(value: String, variables: Map<String, String>): String {
+            val pattern = Regex("\\{([^{}]+)}")
+            return pattern.replace(value) { match ->
+                val expression = match.groupValues[1].substringBefore(';').trim()
+                stringify(AutomateExpressionEvaluator.evaluate(expression, variables))
+            }
+        }
 
         private fun compare(a: Any?, b: Any?): Int = if (a is String && b is String) a.compareTo(b)
             else asDouble(a).compareTo(asDouble(b))
