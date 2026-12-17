@@ -32,7 +32,7 @@ object WorkflowScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            uniqueName(workflowId), ExistingWorkPolicy.KEEP, request
+            uniqueName(workflowId) + "-once", ExistingWorkPolicy.KEEP, request
         )
     }
 
@@ -45,12 +45,12 @@ object WorkflowScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            uniqueName(workflowId), ExistingPeriodicWorkPolicy.UPDATE, request
+            uniqueName(workflowId) + "-periodic", ExistingPeriodicWorkPolicy.UPDATE, request
         )
     }
 
     fun cancel(context: Context, workflowId: String) {
-        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId))
+        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-once")
     }
 
     private fun uniqueName(workflowId: String) = "maino-evolve-workflow-$workflowId"
