@@ -76,6 +76,10 @@ class AutomationFlowRuntime(
                     trace += "FLOW END"
                     return WorkflowRuntimeResult(true, trace, variables.toMap())
                 }
+                AutomationBlockType.LABEL -> {
+                    trace += "LABEL: ${node.config["label"].orEmpty()}"
+                    current = next(flow, node.id)
+                }
                 AutomationBlockType.SET_VARIABLE -> {
                     val name = node.config["name"].orEmpty()
                     if (name.isBlank()) return blocked(trace, variables, "SET_VARIABLE has no variable name.")
