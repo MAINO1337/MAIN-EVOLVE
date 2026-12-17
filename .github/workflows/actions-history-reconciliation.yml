@@ -124,7 +124,7 @@ jobs:
                 });
                 const jobs = jobsResponse.data.jobs || [];
                 const testJobs = jobs.filter(j => /JVM tests|Android instrumentation|Android lint/i.test(j.name));
-                if (testJobs.length === 0 || !testJobs.some(j => j.started_at)) {
+                if (run.conclusion === 'cancelled' && (testJobs.length === 0 || !testJobs.some(j => j.started_at))) {
                   noJobsStarted.add(run.id);
                   matrixSnapshotCache.set(run.id, null);
                   core.info('Matrix run #' + run.run_number + ' was cancelled before any test job started.');
