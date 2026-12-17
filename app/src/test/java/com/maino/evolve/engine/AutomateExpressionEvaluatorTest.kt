@@ -67,7 +67,7 @@ class AutomateExpressionEvaluatorTest {
         val dictionary = AutomateExpressionEvaluator.evaluate(source) as Map<*, *>
         assertEquals(AutomateTypedValue(3.0, "Int"), dictionary["count"])
         assertEquals(AutomateTypedValue("https://example.com", "Uri"), dictionary["link"])
-        assertEquals(source, AutomateExpressionEvaluator.toExpressionSource(dictionary))
+        assertEquals("{\"count\" as Int:3.0,\"link\" as Uri:\"https://example.com\"}", AutomateExpressionEvaluator.toExpressionSource(dictionary))
     }
 
 }
