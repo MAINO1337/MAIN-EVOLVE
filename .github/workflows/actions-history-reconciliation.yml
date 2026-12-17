@@ -242,14 +242,13 @@ jobs:
             const supersededReason = new Map();
             const oldUnresolved = runs.filter(r => r.status === 'completed' && ['failure','cancelled'].includes(r.conclusion) && !superseded.has(r.id));
             // Resolve cancelled matrix entries with no test jobs as non-executed work,
-            // once a later complete matrix succeeds on a descendant workflow commit.
+            // once any later complete matrix succeeds; no old test work needs preservation.
             for (const r of oldUnresolved.filter(x => isMatrixRun(x) && x.conclusion === 'cancelled')) {
               await getMatrixSnapshot(r);
             }
             for (const r of oldUnresolved) {
-              // Trigger type does not change the suite contract. A later successful
-              // descendant run of the same workflow definition/path and branch can
-              // supersede a failed manual run as well as a failed push-triggered run.
+              // Single-branch entries require a later successful descendant on the same branch.
+              // Matrix entries use their complete per-branch snapshots and may be launched from any branch.
               const matrixRun = isMatrixRun(r);
               const laterPasses = runs.filter(w => w.workflow_id === r.workflow_id && w.path === r.path && (matrixRun ? isMatrixRun(w) : w.head_branch === r.head_branch) && w.status === 'completed' && w.conclusion === 'success' && new Date(w.created_at) > new Date(r.created_at)).sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
               if (matrixRun && noJobsStarted.has(r.id)) {
