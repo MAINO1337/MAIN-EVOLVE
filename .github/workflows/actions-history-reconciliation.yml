@@ -40,22 +40,37 @@ jobs:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const runs = [];
-            let total = null;
-            for (let page = 1; page <= 100; page++) {
-              let response;
+            const withApiRetry = async (request, label) => {
+              let lastError;
               for (let attempt = 0; attempt < 6; attempt++) {
                 try {
-                  response = await github.rest.actions.listWorkflowRunsForRepo({ owner, repo, per_page: 100, page });
-                  break;
+                  return await request();
                 } catch (error) {
+                  lastError = error;
                   const status = error.status || error.response?.status;
-                  if (![429,500,502,503,504].includes(status) || attempt === 5) throw error;
-                  const delay = Math.min(30000, 1000 * (2 ** attempt));
-                  core.warning(`Actions API HTTP ${status}; retry ${attempt + 1}/5 after ${delay}ms.`);
+                  const headers = error.response?.headers || {};
+                  const message = error.response?.data?.message || error.message || '';
+                  const rateLimited = status === 403 && /rate limit/i.test(message);
+                  const transient = [429,500,502,503,504].includes(status);
+                  if ((!rateLimited && !transient) || attempt === 5) throw error;
+                  const resetAt = Number(headers['x-ratelimit-reset'] || 0) * 1000;
+                  const retryAfter = Number(headers['retry-after'] || 0) * 1000;
+                  const delay = rateLimited
+                    ? Math.max(1000, Math.min(55 * 60 * 1000, resetAt > Date.now() ? resetAt - Date.now() + 1500 : retryAfter || 60000))
+                    : Math.max(1000, Math.min(30000, retryAfter || 1000 * (2 ** attempt)));
+                  core.warning(label + ' returned HTTP ' + status + (rateLimited ? ' (core API rate limit)' : '') + '; retry ' + (attempt + 1) + '/5 after ' + Math.round(delay / 1000) + 's.');
                   await new Promise(resolve => setTimeout(resolve, delay));
                 }
               }
+              throw lastError;
+            };
+            const runs = [];
+            let total = null;
+            for (let page = 1; page <= 100; page++) {
+              const response = await withApiRetry(
+                () => github.rest.actions.listWorkflowRunsForRepo({ owner, repo, per_page: 100, page }),
+                'Workflow run inventory page ' + page
+              );
               const pageRuns = response.data.workflow_runs || [];
               if (total === null) total = response.data.total_count;
               runs.push(...pageRuns);
@@ -88,7 +103,7 @@ jobs:
             // in one bounded matrix, so its ledger checks also cover older branch-specific
             // Android Verification runs without launching one emulator per branch workflow.
             const ledgerSha = '70400796677efcde1635868d0f0e99a5bae9e448';
-            const ledgerChecks = await github.paginate(github.rest.checks.listForRef, {
+            const ledgerChecks = await github.paginate(params => withApiRetry(() => github.rest.checks.listForRef(params), 'Pass-ledger checks'), {
               owner, repo, ref: ledgerSha, per_page: 100
             });
             const passCoverage = new Map();
@@ -109,7 +124,7 @@ jobs:
             const isAncestor = async (base, head) => {
               const k = base + '...' + head;
               if (ancestryCache.has(k)) return ancestryCache.get(k);
-              const result = await github.rest.repos.compareCommits({ owner, repo, base, head });
+              const result = await withApiRetry(() => github.rest.repos.compareCommits({ owner, repo, base, head }), 'Commit ancestry comparison');
               const ok = result.data.status === 'ahead' || result.data.status === 'identical';
               ancestryCache.set(k, ok);
               return ok;
@@ -119,9 +134,9 @@ jobs:
             const getMatrixSnapshot = async run => {
               if (matrixSnapshotCache.has(run.id)) return matrixSnapshotCache.get(run.id);
               try {
-                const jobsResponse = await github.rest.actions.listJobsForWorkflowRun({
+                const jobsResponse = await withApiRetry(() => github.rest.actions.listJobsForWorkflowRun({
                   owner, repo, run_id: run.id, per_page: 100, page: 1
-                });
+                }), 'Matrix jobs for run #' + run.run_number);
                 const jobs = jobsResponse.data.jobs || [];
                 const testJobs = jobs.filter(j => /JVM tests|JVM unit tests|Android instrumentation|Android lint/i.test(j.name));
                 if (run.conclusion === 'cancelled' && (testJobs.length === 0 || !testJobs.some(j => j.started_at))) {
@@ -136,9 +151,9 @@ jobs:
                   return null;
                 }
                 const downloadLog = async jobId => {
-                  const response = await github.rest.actions.downloadJobLogsForWorkflowRun({
+                  const response = await withApiRetry(() => github.rest.actions.downloadJobLogsForWorkflowRun({
                     owner, repo, job_id: jobId
-                  });
+                  }), 'Matrix job log ' + jobId);
                   const raw = response.data;
                   if (typeof raw === 'string') return raw;
                   if (typeof Buffer !== 'undefined' && Buffer.isBuffer(raw)) return raw.toString('utf8');
