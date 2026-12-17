@@ -74,7 +74,9 @@ fun AutomationStudio(
         name = name,
         nodes = nodes,
         connections = edges,
-        sourceFormat = "MAINO_FLOW_V1"
+        sourceFormat = loadedFlow?.sourceFormat ?: "MAINO_FLOW_V1",
+        sourceVersion = loadedFlow?.sourceVersion ?: "1",
+        sourcePayloadBase64 = loadedFlow?.sourcePayloadBase64
     )
     val validation = validator.validate(currentFlow)
 
@@ -203,6 +205,19 @@ fun AutomationStudio(
                         AutomationBlockType.LOOP -> "maxIterations"
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
                         else -> "filter"
+                    }
+                    if (node.type == AutomationBlockType.CHECK_TIME_RANGE) {
+                        listOf("startTime", "endTime").forEach { key ->
+                            OutlinedTextField(
+                                value = node.config[key] ?: "",
+                                onValueChange = { value ->
+                                    nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it }
+                                },
+                                label = { Text("$key (HH:mm)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
                     }
                     if (node.type == AutomationBlockType.CONDITION) {
                         when (node.config["expression"]) {
