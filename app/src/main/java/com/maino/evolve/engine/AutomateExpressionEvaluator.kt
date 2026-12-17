@@ -55,6 +55,8 @@ object AutomateExpressionEvaluator {
         null -> "null"
         is Boolean -> if (value) "1" else "0"
         is AutomateTypedValue -> stringify(value.value)
+        is Double -> if (value.isFinite()) BigDecimal(value.toString()).stripTrailingZeros().toPlainString() else value.toString()
+        is Float -> if (value.isFinite()) BigDecimal(value.toString()).stripTrailingZeros().toPlainString() else value.toString()
         is List<*> -> value.joinToString(prefix = "[", postfix = "]") { stringify(it) }
         is Map<*, *> -> value.entries.joinToString(prefix = "{", postfix = "}") { "${stringify(it.key)}:${stringify(it.value)}" }
         else -> value.toString()
@@ -233,8 +235,12 @@ object AutomateExpressionEvaluator {
                 token.value == "[" -> {
                     val result = mutableListOf<Any?>()
                     if (!accept("]")) {
-                        do { result += conditional() } while (accept(","))
-                        expect("]")
+                        while (true) {
+                            require(peek().value != "]") { "Missing value in array literal." }
+                            result += conditional()
+                            if (accept("]")) break
+                            expect(",")
+                        }
                     }
                     result
                 }
@@ -261,8 +267,12 @@ object AutomateExpressionEvaluator {
                     if (accept("(")) {
                         val arguments = mutableListOf<Any?>()
                         if (!accept(")")) {
-                            do { arguments += conditional() } while (accept(","))
-                            expect(")")
+                            while (true) {
+                                require(peek().value != ")") { "Missing argument in function '${token.value}'." }
+                                arguments += conditional()
+                                if (accept(")")) break
+                                expect(",")
+                            }
                         }
                         callFunction(token.value, arguments)
                     } else if (token.value == "Now") System.currentTimeMillis() / 1000.0
