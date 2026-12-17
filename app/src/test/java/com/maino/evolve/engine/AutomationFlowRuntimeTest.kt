@@ -86,4 +86,47 @@ class AutomationFlowRuntimeTest {
         assertFalse(result.completed)
         assertTrue(result.blockedReason.orEmpty().contains("unsupported"))
     }
+
+    @Test fun executesArrayAddAndSetWithExpressionValues() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val add = AutomationNode(type = AutomationBlockType.ARRAY_ADD, config = mapOf(
+            "arrayName" to "items", "index" to "1", "value" to "\"new\""
+        ))
+        val set = AutomationNode(type = AutomationBlockType.ARRAY_SET, config = mapOf(
+            "arrayName" to "items", "index" to "0", "value" to "42"
+        ))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("array", "Array", listOf(trigger, add, set, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = add.id),
+            AutomationConnection(add.id, toNodeId = set.id),
+            AutomationConnection(set.id, toNodeId = end.id)
+        ))
+        val result = AutomationFlowRuntime(WorkflowActionDispatcher { WorkflowActionOutcome(true, "ok") })
+            .execute(flow, "MANUAL", mapOf("items" to "[1,2]"))
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("[42.0,\"new\",2.0]", result.variables["items"])
+    }
+
+    @Test fun executesDictionaryPutAndRemoveAndCapturesOldValue() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val put = AutomationNode(type = AutomationBlockType.DICTIONARY_PUT, config = mapOf(
+            "dictionaryName" to "settings", "key" to "\"mode\"", "value" to "\"fast\"",
+            "oldValueVariable" to "previous"
+        ))
+        val remove = AutomationNode(type = AutomationBlockType.DICTIONARY_REMOVE, config = mapOf(
+            "dictionaryName" to "settings", "key" to "\"mode\""
+        ))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("dictionary", "Dictionary", listOf(trigger, put, remove, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = put.id),
+            AutomationConnection(put.id, toNodeId = remove.id),
+            AutomationConnection(remove.id, toNodeId = end.id)
+        ))
+        val result = AutomationFlowRuntime(WorkflowActionDispatcher { WorkflowActionOutcome(true, "ok") })
+            .execute(flow, "MANUAL", mapOf("settings" to "{\"mode\":\"slow\"}"))
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("\"slow\"", result.variables["previous"])
+        assertEquals("{}", result.variables["settings"])
+    }
+
 }
