@@ -59,7 +59,9 @@ data class AutomationFlow(
     val variables: Map<String, String> = emptyMap(),
     val constraints: List<String> = emptyList(),
     val sourceFormat: String = "MAINO_FLOW_V1",
-    val sourceVersion: String = "1"
+    val sourceVersion: String = "1",
+    /** Exact original imported file, retained for lossless export and future decoder upgrades. */
+    val sourcePayloadBase64: String? = null
 )
 
 data class FlowValidationIssue(val code: String, val message: String, val nodeId: String? = null)
