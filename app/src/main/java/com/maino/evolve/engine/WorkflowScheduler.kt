@@ -98,6 +98,11 @@ class WorkflowExecutionWorker(
         // Resolve the latest persisted graph; WorkManager owns durable queue state.
         val record = database.workflowDao().observeAll().first().firstOrNull { it.id == workflowId }
             ?: return@withContext Result.failure()
+        if (trigger == "TIME_OF_DAY") {
+            inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
+                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
+            }
+        }
         executePersisted(record, trigger, database)
     }
 
@@ -160,13 +165,7 @@ class WorkflowExecutionWorker(
             trace = result.trace.joinToString("\n").take(30_000),
             blockedReason = result.blockedReason.orEmpty().take(2_000)
         ))
-        if (trigger == "TIME_OF_DAY") {
-            val scheduledTime = inputData.getString(KEY_TIME_OF_DAY)
-            if (!scheduledTime.isNullOrBlank()) {
-                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
-            }
-        }
-        return if (trigger == "TIME_OF_DAY" || result.completed) Result.success() else Result.failure()
+        return if (result.completed) Result.success() else Result.failure()
     }
 
     private suspend fun persistFailure(
