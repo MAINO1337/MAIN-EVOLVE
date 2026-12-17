@@ -43,6 +43,7 @@ fun AutomationStudio(
     onSave: (AutomationFlow) -> Unit,
     onRun: (AutomationFlow) -> Unit,
     onSchedule: (AutomationFlow, Long) -> Unit,
+    onScheduleDaily: (AutomationFlow, String) -> Unit,
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
     onExportMacro: (AutomationFlow) -> Unit,
@@ -66,6 +67,7 @@ fun AutomationStudio(
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
     var simulationTrigger by remember { mutableStateOf("MANUAL") }
     var repeatMinutes by remember { mutableStateOf("60") }
+    var dailyTime by remember { mutableStateOf("08:00") }
     var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
     val validator = remember { AutomationFlowValidator() }
     val simulator = remember { AutomationFlowSimulator() }
@@ -378,6 +380,23 @@ fun AutomationStudio(
                 (repeatMinutes.toLongOrNull() ?: 0L) in 15L..10_080L,
             modifier = Modifier.fillMaxWidth()
         ) { Text("SCHEDULE REPEATING WORKFLOW") }
+
+        OutlinedTextField(
+            value = dailyTime,
+            onValueChange = { dailyTime = it.take(5) },
+            label = { Text("Daily local time (HH:mm)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedButton(
+            onClick = {
+                onScheduleDaily(currentFlow, dailyTime)
+                status = "DAILY LOCAL-TIME TRIGGER SCHEDULED"
+            },
+            enabled = validation.valid && selectedRecord != null &&
+                runCatching { java.time.LocalTime.parse(dailyTime) }.isSuccess,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("SCHEDULE DAILY AT THIS TIME") }
 
         Text(
             "Schedules are stored by Android WorkManager and can resume after process death or reboot. Android battery policies may still defer execution.",
