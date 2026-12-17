@@ -43,7 +43,9 @@ object AutomateExpressionEvaluator {
         is AutomateTypedValue -> toExpressionSource(value.value) + " as " + value.conversionType
         is List<*> -> value.joinToString(separator = ",", prefix = "[", postfix = "]") { toExpressionSource(it) }
         is Map<*, *> -> value.entries.joinToString(separator = ",", prefix = "{", postfix = "}") {
-            toExpressionSource(it.key) + ":" + toExpressionSource(it.value)
+            val typed = it.value as? AutomateTypedValue
+            if (typed == null) toExpressionSource(it.key) + ":" + toExpressionSource(it.value)
+            else toExpressionSource(it.key) + " as " + typed.conversionType + ":" + toExpressionSource(typed.value)
         }
         else -> throw IllegalArgumentException("Unsupported Automate expression value.")
     }
@@ -51,6 +53,7 @@ object AutomateExpressionEvaluator {
     fun stringify(value: Any?): String = when (value) {
         null -> "null"
         is Boolean -> if (value) "1" else "0"
+        is AutomateTypedValue -> stringify(value.value)
         is List<*> -> value.joinToString(prefix = "[", postfix = "]") { stringify(it) }
         is Map<*, *> -> value.entries.joinToString(prefix = "{", postfix = "}") { "${stringify(it.key)}:${stringify(it.value)}" }
         else -> value.toString()
