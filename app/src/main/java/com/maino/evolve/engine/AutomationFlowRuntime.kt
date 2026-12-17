@@ -12,6 +12,12 @@ fun interface WorkflowActionDispatcher {
     fun dispatch(node: AutomationNode): WorkflowActionOutcome
 }
 
+/** Optional dispatcher contract for actions whose expressions depend on fiber variables. */
+interface ContextualWorkflowActionDispatcher : WorkflowActionDispatcher {
+    fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome
+    override fun dispatch(node: AutomationNode): WorkflowActionOutcome = dispatch(node, emptyMap())
+}
+
 fun interface WorkflowConditionEvaluator {
     fun evaluate(node: AutomationNode, variables: Map<String, String>): Boolean
 }
@@ -132,7 +138,11 @@ class AutomationFlowRuntime(
                     current = next(flow, node.id)
                 }
                 else -> {
-                    val outcome = try { actionDispatcher.dispatch(node) }
+                    val outcome = try {
+                        if (actionDispatcher is ContextualWorkflowActionDispatcher) {
+                            actionDispatcher.dispatch(node, variables.toMap())
+                        } else actionDispatcher.dispatch(node)
+                    }
                     catch (error: Exception) {
                         return blocked(trace, variables, "Action ${node.type.name} threw: ${error.message ?: error.javaClass.simpleName}")
                     }
