@@ -303,6 +303,35 @@ jobs:
           channel: stable
           script: |
             set -euo pipefail
+
+            echo "Recovering Android Debug Bridge before emulator health checks..."
+            adb kill-server >/dev/null 2>&1 || true
+            sleep 2
+            adb start-server || true
+            adb reconnect offline || true
+
+            device_ready=false
+            for attempt in $(seq 1 60); do
+              devices="$(adb devices 2>&1 | tr -d '\r' || true)"
+              if grep -Eq '^emulator-[0-9]+[[:space:]]+device([[:space:]]|$)' <<< "$devices"; then
+                device_ready=true
+                break
+              fi
+              if (( attempt % 5 == 0 )); then
+                adb kill-server >/dev/null 2>&1 || true
+                sleep 1
+              fi
+              adb start-server >/dev/null 2>&1 || true
+              sleep 2
+            done
+
+            if [[ "$device_ready" != "true" ]]; then
+              echo "::error::ADB could not reconnect to the Android emulator."
+              adb devices -l || true
+              ps -ef | grep -E '[a]db|[e]mulator|[q]emu' || true
+              ss -ltnp | grep 5037 || true
+              exit 1
+            fi
             adb wait-for-device
 
             package_ready=false
