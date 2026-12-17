@@ -31,7 +31,13 @@ class AutomationFlowRuntime(
     private val actionDispatcher: WorkflowActionDispatcher,
     private val conditionEvaluator: WorkflowConditionEvaluator = WorkflowConditionEvaluator { node, vars ->
         val key = node.config["expression"].orEmpty()
-        vars[key] == "true" || key.equals("true", ignoreCase = true)
+        when (node.config["expressionTypeId"]) {
+            "1" -> key.equals("true", ignoreCase = true)
+            "104" -> key.toDoubleOrNull()?.let { it != 0.0 } == true
+            "102" -> vars[key]?.equals("true", ignoreCase = true) == true
+            else -> key.equals("true", ignoreCase = true) ||
+                key.equals("false", ignoreCase = true).not() && vars[key]?.equals("true", ignoreCase = true) == true
+        }
     },
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500
