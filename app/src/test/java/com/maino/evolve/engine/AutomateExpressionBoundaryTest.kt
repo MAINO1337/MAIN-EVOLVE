@@ -70,6 +70,8 @@ class AutomateExpressionBoundaryTest {
         assertEquals(1, AutomateExpressionEvaluator.evaluate("\"A\" < \"a\""))
         assertEquals(1, AutomateExpressionEvaluator.evaluate("null = null"))
         assertEquals(0, AutomateExpressionEvaluator.evaluate("[1] = [1]"))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("5 != \"5\""))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("[1] != [1]"))
     }
 
     @Test fun bigintArithmeticRequiresConsistentNumericTypes() {
