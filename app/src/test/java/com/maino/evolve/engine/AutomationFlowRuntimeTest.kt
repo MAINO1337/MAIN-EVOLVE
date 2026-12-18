@@ -186,6 +186,35 @@ class AutomationFlowRuntimeTest {
         assertTrue(result.blockedReason.orEmpty().contains("unsupported"))
     }
 
+    @Test fun declaredFlowVariablesProvideDefaultsAndSessionValuesOverrideCaseInsensitively() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "isReady"))
+        val yes = AutomationNode(type = AutomationBlockType.END, title = "Ready")
+        val no = AutomationNode(type = AutomationBlockType.END, title = "Not ready")
+        val flow = AutomationFlow(
+            "flow-variable-defaults", "Flow variable defaults",
+            listOf(trigger, branch, yes, no),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = branch.id),
+                AutomationConnection(branch.id, "YES", yes.id),
+                AutomationConnection(branch.id, "NO", no.id)
+            ),
+            variables = mapOf("isReady" to "1")
+        )
+        val runtime = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        )
+        val defaultResult = runtime.execute(flow, "MANUAL")
+        assertTrue(defaultResult.completed)
+        assertTrue(defaultResult.trace.contains("CONDITION BRANCH=true"))
+
+        val overrideResult = runtime.execute(flow, "MANUAL", mapOf("ISREADY" to "0"))
+        assertTrue(overrideResult.completed)
+        assertTrue(overrideResult.trace.contains("CONDITION BRANCH=false"))
+        assertEquals(setOf("isReady"), overrideResult.variables.keys)
+        assertEquals("0", overrideResult.variables["isReady"])
+    }
+
     @Test fun setVariableUpdatesExistingNameWithoutChangingItsCase() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val assignment = AutomationNode(
