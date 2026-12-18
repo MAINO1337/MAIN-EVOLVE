@@ -143,7 +143,7 @@ class AutomationFlowRuntime(
                             "SET_VARIABLE expression for '$name' is invalid: ${error.message ?: "unsupported expression"}"
                         )
                     }
-                    variables[name] = AutomateExpressionEvaluator.stringify(evaluated)
+                    putVariable(variables, name, AutomateExpressionEvaluator.stringify(evaluated))
                     trace += "VARIABLE UPDATED: $name"
                     current = next(flow, node.id)
                 }
@@ -192,6 +192,16 @@ class AutomationFlowRuntime(
         return blocked(trace, variables, "Maximum workflow step budget ($maxSteps) exhausted.")
     }
 
+    /** Automate variable identifiers are case-insensitive while their display spelling is preserved. */
+    private fun variableValue(variables: Map<String, String>, name: String): String? =
+        variables.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
+    private fun putVariable(variables: MutableMap<String, String>, name: String, value: String) {
+        require(name.isNotBlank()) { "Variable name cannot be blank." }
+        val storedName = variables.keys.firstOrNull { it.equals(name, ignoreCase = true) } ?: name
+        variables[storedName] = value
+    }
+
     private fun evaluateField(source: String, variables: Map<String, String>): Any? {
         if (source.isBlank()) return null
         return AutomateExpressionEvaluator.evaluate(source, variables)
@@ -199,7 +209,7 @@ class AutomationFlowRuntime(
 
     private fun mutableArray(name: String, variables: Map<String, String>): MutableList<Any?> {
         require(name.isNotBlank()) { "Array action has no array variable name." }
-        val raw = variables[name] ?: "[]"
+        val raw = variableValue(variables, name) ?: "[]"
         val value = AutomateExpressionEvaluator.evaluate(raw, variables)
         return (value as? List<*>)?.toMutableList()
             ?: throw IllegalArgumentException("Variable '$name' does not contain an Automate array.")
@@ -227,19 +237,19 @@ class AutomationFlowRuntime(
                 require(index in values.indices) { "Array removal index is out of range." }
                 val removed = values.removeAt(index)
                 node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
-                    variables[it] = AutomateExpressionEvaluator.toExpressionSource(removed)
+                    putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(removed))
                 }
             }
             else -> Unit
         }
-        variables[name] = AutomateExpressionEvaluator.toExpressionSource(values)
+        putVariable(variables, name, AutomateExpressionEvaluator.toExpressionSource(values))
         null
     }.getOrElse { it.message ?: "Array action failed." }
 
     private fun mutateDictionary(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
         val name = node.config["dictionaryName"].orEmpty()
         require(name.isNotBlank()) { "Dictionary action has no dictionary variable name." }
-        val raw = variables[name] ?: "{}"
+        val raw = variableValue(variables, name) ?: "{}"
         val current = AutomateExpressionEvaluator.evaluate(raw, variables)
         val dictionary = (current as? Map<*, *>)?.entries?.associate { it.key to it.value }?.toMutableMap()
             ?: throw IllegalArgumentException("Variable '$name' does not contain an Automate dictionary.")
@@ -249,7 +259,7 @@ class AutomationFlowRuntime(
             AutomationBlockType.DICTIONARY_PUT -> {
                 val old = dictionary.put(key, evaluateField(node.config["value"].orEmpty(), variables))
                 node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
-                    if (old != null) variables[it] = AutomateExpressionEvaluator.toExpressionSource(old)
+                    if (old != null) putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(old))
                 }
             }
             AutomationBlockType.DICTIONARY_REMOVE -> {
@@ -260,7 +270,7 @@ class AutomationFlowRuntime(
             }
             else -> Unit
         }
-        variables[name] = AutomateExpressionEvaluator.toExpressionSource(dictionary)
+        putVariable(variables, name, AutomateExpressionEvaluator.toExpressionSource(dictionary))
         null
     }.getOrElse { it.message ?: "Dictionary action failed." }
 
