@@ -232,6 +232,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onRevokeWorkflowApproval = { workflowId ->
+                        lifecycleScope.launch {
+                            val revoked = withContext(Dispatchers.IO) {
+                                workflowApprovalRepository.revoke(workflowId)
+                            }
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (revoked) "Workflow approval revoked." else "No active approval was found.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
                     onRunAutomationFlow = { flow ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
