@@ -311,7 +311,7 @@ class AutomationFlowRuntimeTest {
 
         val dictionary = run("{\"first\":1,\"second\":2}")
         assertEquals(listOf("1.0", "2.0"), dictionary.map { it["entry"] })
-        assertEquals(listOf("first", "second"), dictionary.map { it["entryKey"] })
+        assertEquals(listOf("\"first\"", "\"second\""), dictionary.map { it["entryKey"] })
 
         val text = run("\"A😀\"")
         assertEquals(listOf("\"A\"", "\"😀\""), text.map { it["entry"] })
