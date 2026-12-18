@@ -252,23 +252,24 @@ class AutomationFlowRuntime(
     private fun mutateDictionary(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
         val name = node.config["dictionaryName"].orEmpty()
         require(name.isNotBlank()) { "Dictionary action has no dictionary variable name." }
-        val raw = variableValue(variables, name) ?: "{}"
-        val current = AutomateExpressionEvaluator.evaluate(raw, variables)
+        val raw = variableValue(variables, name)
+        val current = raw?.let {
+            runCatching { AutomateExpressionEvaluator.evaluate(it, variables) }.getOrNull()
+        }
         val dictionary = (current as? Map<*, *>)?.entries?.associate { it.key to it.value }?.toMutableMap()
-            ?: throw IllegalArgumentException("Variable '$name' does not contain an Automate dictionary.")
-        val key = evaluateField(node.config["key"].orEmpty(), variables)
-            ?: throw IllegalArgumentException("Dictionary key is empty.")
+            ?: mutableMapOf<Any?, Any?>()
+        val key = AutomateExpressionEvaluator.stringify(evaluateField(node.config["key"].orEmpty(), variables))
         when (node.type) {
             AutomationBlockType.DICTIONARY_PUT -> {
                 val old = dictionary.put(key, evaluateField(node.config["value"].orEmpty(), variables))
                 node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
-                    if (old != null) putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(old))
+                    putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(old))
                 }
             }
             AutomationBlockType.DICTIONARY_REMOVE -> {
                 val old = dictionary.remove(key)
                 node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
-                    if (old != null) putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(old))
+                    putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(old))
                 }
             }
             else -> Unit
