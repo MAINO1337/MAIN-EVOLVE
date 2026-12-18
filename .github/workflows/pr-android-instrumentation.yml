@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - repair/explicit-execution-admission
+      - repair/persisted-approval-integration
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
