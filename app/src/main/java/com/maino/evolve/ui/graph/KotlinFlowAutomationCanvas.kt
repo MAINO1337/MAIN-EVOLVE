@@ -53,21 +53,9 @@ fun KotlinFlowAutomationCanvas(
         mutableStateOf(KotlinFlowGraphAdapter.toEditorGraph(flow).edges)
     }
 
-    // Reconcile edits made by the inspector or block palette without replacing
-    // the editor's viewport state. Coordinates are stored in canonical config.
+    // Inspector and palette edits are reflected from the canonical graph.
     LaunchedEffect(flow.nodes) {
-        val currentById = editorNodes.associateBy { it.id }
-        editorNodes = flow.nodes.mapIndexed { index, model ->
-            val prior = currentById[model.id]
-            val mapped = KotlinFlowGraphAdapter.toEditorGraph(
-                flow.copy(nodes = listOf(model), connections = emptyList())
-            ).nodes.first()
-            if (prior == null) mapped.copy(position = mapped.position)
-            else prior.copy(data = model)
-        }
-        if (editorNodes.size != flow.nodes.size || editorNodes.map { it.id }.toSet() != flow.nodes.map { it.id }.toSet()) {
-            editorNodes = KotlinFlowGraphAdapter.toEditorGraph(flow).nodes
-        }
+        editorNodes = KotlinFlowGraphAdapter.toEditorGraph(flow).nodes
     }
     LaunchedEffect(flow.connections) {
         editorEdges = KotlinFlowGraphAdapter.toEditorGraph(flow).edges
@@ -78,16 +66,19 @@ fun KotlinFlowAutomationCanvas(
         edges = editorEdges,
         modifier = modifier,
         onNodesChange = { changes ->
-            editorNodes = applyNodeChanges(changes, editorNodes)
-            onFlowChanged(KotlinFlowGraphAdapter.applyEditorGraph(flow, editorNodes, editorEdges))
+            val updated = applyNodeChanges(changes, editorNodes)
+            editorNodes = updated
+            onFlowChanged(KotlinFlowGraphAdapter.applyEditorGraph(flow, updated, editorEdges))
         },
         onEdgesChange = { changes ->
-            editorEdges = applyEdgeChanges(changes, editorEdges)
-            onFlowChanged(KotlinFlowGraphAdapter.applyEditorGraph(flow, editorNodes, editorEdges))
+            val updated = applyEdgeChanges(changes, editorEdges)
+            editorEdges = updated
+            onFlowChanged(KotlinFlowGraphAdapter.applyEditorGraph(flow, editorNodes, updated))
         },
         onConnect = { connection ->
-            editorEdges = addEdge(connection, editorEdges)
-            onFlowChanged(KotlinFlowGraphAdapter.applyEditorGraph(flow, editorNodes, editorEdges))
+            val updated = addEdge(connection, editorEdges)
+            editorEdges = updated
+            onFlowChanged(KotlinFlowGraphAdapter.applyEditorGraph(flow, editorNodes, updated))
         },
         backgroundVariant = BackgroundVariant.DOTS,
         snapToGrid = true,
@@ -97,21 +88,6 @@ fun KotlinFlowAutomationCanvas(
         nodesDraggable = true,
         nodesConnectable = true,
         elementsSelectable = true,
-        onNodesDelete = { deleted ->
-            val removed = deleted.map { it.id }.toSet()
-            onFlowChanged(
-                flow.copy(
-                    nodes = flow.nodes.filterNot { it.id in removed },
-                    connections = flow.connections.filterNot { it.fromNodeId in removed || it.toNodeId in removed }
-                )
-            )
-        },
-        onEdgesDelete = { deleted ->
-            val removed = deleted.map { it.id }.toSet()
-            val current = KotlinFlowGraphAdapter.toEditorGraph(flow)
-            val remaining = current.edges.filterNot { it.id in removed }
-            onFlowChanged(KotlinFlowGraphAdapter.applyEditorGraph(flow, editorNodes, remaining))
-        },
         background = { Background(variant = BackgroundVariant.DOTS) },
         controls = { Controls() },
         miniMap = { MiniMap() }
