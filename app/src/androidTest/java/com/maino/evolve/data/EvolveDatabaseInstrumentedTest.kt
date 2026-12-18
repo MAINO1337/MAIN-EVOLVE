@@ -158,7 +158,7 @@ class EvolveDatabaseInstrumentedTest {
     }
 
     @Test fun savingUnchangedFlowPreservesApprovalButEditingInvalidatesIt() = runBlocking {
-        val repository = WorkflowRepository(database.workflowDao())
+        val repository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
         val flow = AutomationFlow(
             id = "workflow-approval-preservation",
             name = "Preserve approval",
@@ -198,7 +198,7 @@ class EvolveDatabaseInstrumentedTest {
     }
 
     @Test fun approvalRepositoryPersistsApprovalRevalidatesEditsAndRevokes() = runBlocking {
-        val workflowRepository = WorkflowRepository(database.workflowDao())
+        val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
         val approvalRepository = WorkflowApprovalRepository(
             database.workflowDao(),
             database.workflowApprovalDao()
@@ -237,9 +237,18 @@ class EvolveDatabaseInstrumentedTest {
         assertTrue(approvalRepository.isApprovedAndCurrent(flow.id))
 
         // A changed definition resets the workflow to DRAFT and invalidates the old receipt.
-        workflowRepository.saveFlow(flow.copy(name = "Edited after approval"))
+        val editedFlow = flow.copy(name = "Edited after approval")
+        workflowRepository.saveFlow(editedFlow)
         assertEquals("DRAFT", database.workflowDao().findById(flow.id)?.status)
         assertFalse(approvalRepository.isApprovedAndCurrent(flow.id))
+        assertEquals(
+            WorkflowApprovalRecord.STATUS_REVOKED,
+            database.workflowApprovalDao().find(flow.id)?.status
+        )
+
+        // The edited definition requires a fresh approval before it can be current again.
+        approvalRepository.approve(flow.id, userConfirmed = true).getOrThrow()
+        assertTrue(approvalRepository.isApprovedAndCurrent(flow.id))
 
         // Revocation is persisted and the workflow status is also withdrawn.
         assertTrue(approvalRepository.revoke(flow.id))
@@ -247,6 +256,30 @@ class EvolveDatabaseInstrumentedTest {
             database.workflowApprovalDao().find(flow.id)?.status)
         assertEquals("REVOKED", database.workflowDao().findById(flow.id)?.status)
         assertFalse(approvalRepository.isApprovedAndCurrent(flow.id))
+    }
+
+
+    @Test fun deletingWorkflowRevokesItsPersistedApproval() = runBlocking {
+        val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
+        val approvalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
+        val flow = AutomationFlow(
+            id = "delete-approved-workflow",
+            name = "Delete approved workflow",
+            nodes = listOf(
+                AutomationNode(id = "trigger", type = AutomationBlockType.TRIGGER),
+                AutomationNode(id = "end", type = AutomationBlockType.END)
+            ),
+            connections = listOf(AutomationConnection("trigger", "NEXT", "end"))
+        )
+        workflowRepository.saveFlow(flow)
+        approvalRepository.approve(flow.id, userConfirmed = true).getOrThrow()
+        assertEquals(WorkflowApprovalRecord.STATUS_ACTIVE,
+            database.workflowApprovalDao().find(flow.id)?.status)
+
+        workflowRepository.delete(flow.id)
+        assertEquals(null, database.workflowDao().findById(flow.id))
+        assertEquals(WorkflowApprovalRecord.STATUS_REVOKED,
+            database.workflowApprovalDao().find(flow.id)?.status)
     }
 
 }

@@ -5,7 +5,10 @@ import com.maino.evolve.automation.AutomationFlowCodec
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
-class WorkflowRepository(private val dao: WorkflowDao) {
+class WorkflowRepository(
+    private val dao: WorkflowDao,
+    private val approvalDao: WorkflowApprovalDao? = null
+) {
     fun observeWorkflows(): Flow<List<WorkflowRecord>> = dao.observeAll()
 
     suspend fun createStarterWorkflow() {
@@ -30,6 +33,9 @@ class WorkflowRepository(private val dao: WorkflowDao) {
         // Preserve approval only for a byte-identical saved definition. Any edit
         // resets the status to DRAFT, so the old approval cannot authorize it.
         val unchanged = existing?.steps == encoded && existing.name == flow.name.take(80)
+        if (existing != null && !unchanged) {
+            approvalDao?.revoke(flow.id, System.currentTimeMillis())
+        }
         dao.upsert(
             WorkflowRecord(
                 id = flow.id,
@@ -43,5 +49,8 @@ class WorkflowRepository(private val dao: WorkflowDao) {
         )
     }
 
-    suspend fun delete(id: String) = dao.deleteById(id)
+    suspend fun delete(id: String) {
+        approvalDao?.revoke(id, System.currentTimeMillis())
+        dao.deleteById(id)
+    }
 }

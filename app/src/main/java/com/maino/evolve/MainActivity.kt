@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         taskCaptureEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("task_capture_enabled", false)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
-        val workflowRepository = WorkflowRepository(database.workflowDao())
+        val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
         val workflowApprovalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
         val workflowExecutionDao = database.workflowExecutionDao()
         val genomeRepository = GenomeRepository(database.genomeDao())
