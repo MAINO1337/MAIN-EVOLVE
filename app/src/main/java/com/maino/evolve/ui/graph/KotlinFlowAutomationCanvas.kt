@@ -20,14 +20,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.automation.AutomationFlow
-import com.maino.evolve.automation.AutomationNode
 import io.github.kotlinflow.components.Background
 import io.github.kotlinflow.components.Controls
 import io.github.kotlinflow.components.Handle
 import io.github.kotlinflow.components.KotlinFlow
 import io.github.kotlinflow.components.MiniMap
-import io.github.kotlinflow.models.EmptyEdgeData
-import io.github.kotlinflow.models.Node
 import io.github.kotlinflow.types.BackgroundVariant
 import io.github.kotlinflow.types.ColorMode
 import io.github.kotlinflow.types.HandleType
