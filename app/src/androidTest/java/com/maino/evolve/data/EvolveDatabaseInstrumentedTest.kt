@@ -1,5 +1,10 @@
 package com.maino.evolve.data
 
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationConnection
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationNode
+
 import android.content.Context
 import org.junit.Assert.assertNotNull
 import androidx.room.Room
@@ -148,6 +153,26 @@ class EvolveDatabaseInstrumentedTest {
             migrated.close()
             context.deleteDatabase(databaseName)
         }
+    }
+
+    @Test fun savingUnchangedFlowPreservesApprovalButEditingInvalidatesIt() = runBlocking {
+        val repository = WorkflowRepository(database.workflowDao())
+        val flow = AutomationFlow(
+            id = "workflow-approval-preservation",
+            name = "Preserve approval",
+            nodes = listOf(
+                AutomationNode(id = "trigger", type = AutomationBlockType.TRIGGER),
+                AutomationNode(id = "end", type = AutomationBlockType.END)
+            ),
+            connections = listOf(AutomationConnection("trigger", "NEXT", "end"))
+        )
+        repository.saveFlow(flow)
+        database.workflowDao().updateStatus(flow.id, "APPROVED")
+        repository.saveFlow(flow)
+        assertEquals("APPROVED", database.workflowDao().findById(flow.id)?.status)
+
+        repository.saveFlow(flow.copy(name = "Changed workflow"))
+        assertEquals("DRAFT", database.workflowDao().findById(flow.id)?.status)
     }
 
 }
