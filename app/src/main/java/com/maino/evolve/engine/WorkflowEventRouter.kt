@@ -40,6 +40,13 @@ object WorkflowEventRouter {
                 val expected = config["packageName"].orEmpty()
                 expected.isBlank() || fields["packageName"] == expected
             }
+            AutomationBlockType.NOTIFICATION_RECEIVED -> {
+                if (eventType != "NOTIFICATION_RECEIVED") return false
+                val expectedPackage = config["packageName"].orEmpty()
+                val expectedCategory = config["category"].orEmpty()
+                (expectedPackage.isBlank() || fields["packageName"] == expectedPackage) &&
+                    (expectedCategory.isBlank() || fields["category"] == expectedCategory)
+            }
             AutomationBlockType.TRIGGER -> config["event"].equals(eventType, ignoreCase = true)
             else -> false
         }
@@ -48,7 +55,8 @@ object WorkflowEventRouter {
     suspend fun route(context: Context, eventType: String, attributes: String = "") {
         val supported = setOf(
             "WIFI_CONNECTED", "WIFI_DISCONNECTED", "BATTERY_STATE", "BATTERY_CHANGED",
-            "POWER_CONNECTED", "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND"
+            "POWER_CONNECTED", "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND",
+            "NOTIFICATION_RECEIVED"
         )
         if (eventType !in supported) return
         runCatching {
