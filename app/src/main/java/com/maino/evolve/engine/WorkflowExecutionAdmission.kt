@@ -1,5 +1,7 @@
 package com.maino.evolve.engine
 
+import com.maino.evolve.automation.AutomationNode
+
 /**
  * Central fail-closed admission policy for real Android workflow execution.
  *
@@ -18,5 +20,28 @@ internal object WorkflowExecutionAdmission {
         !explicitlyApproved ->
             "Workflow has not received explicit user approval."
         else -> null
+    }
+}
+
+/**
+ * Rechecks the persisted approval immediately before every device-side action.
+ * This is a second boundary after worker admission: revocation or graph edits
+ * during a run stop subsequent actions instead of allowing the rest of the flow.
+ */
+internal class ApprovalRevalidatingActionDispatcher(
+    private val isApprovalCurrent: () -> Boolean,
+    private val delegate: ContextualWorkflowActionDispatcher
+) : ContextualWorkflowActionDispatcher {
+    override fun dispatch(
+        node: AutomationNode,
+        variables: Map<String, String>
+    ): WorkflowActionOutcome {
+        if (!isApprovalCurrent()) {
+            return WorkflowActionOutcome(
+                executed = false,
+                message = "Workflow approval was revoked or invalidated before this action."
+            )
+        }
+        return delegate.dispatch(node, variables)
     }
 }

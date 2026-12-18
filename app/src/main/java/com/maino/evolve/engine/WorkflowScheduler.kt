@@ -140,13 +140,14 @@ class WorkflowExecutionWorker(
             return@withContext Result.failure()
         }
 
-        executePersisted(record, trigger, database)
+        executePersisted(record, trigger, database, approvalRepository)
     }
 
     private suspend fun executePersisted(
         record: WorkflowRecord,
         trigger: String,
-        database: EvolveDatabase
+        database: EvolveDatabase,
+        approvalRepository: WorkflowApprovalRepository
     ): Result {
         val startedAt = System.currentTimeMillis()
         val dao = database.workflowExecutionDao()
@@ -177,12 +178,21 @@ class WorkflowExecutionWorker(
                 "Saved workflow could not be decoded: ${error.message}", database)
             return Result.failure()
         }
-        val runtime = AutomationFlowRuntime(
-            actionDispatcher = AndroidWorkflowActionDispatcher(applicationContext) { message ->
+        val androidDispatcher = AndroidWorkflowActionDispatcher(applicationContext) { message ->
+            runBlocking(Dispatchers.IO) {
+                EventRepository(database.eventDao()).record("WORKFLOW_ACTION", "WorkflowRuntime", message)
+            }
+        }
+        val guardedDispatcher = ApprovalRevalidatingActionDispatcher(
+            isApprovalCurrent = {
                 runBlocking(Dispatchers.IO) {
-                    EventRepository(database.eventDao()).record("WORKFLOW_ACTION", "WorkflowRuntime", message)
+                    approvalRepository.isApprovedAndCurrent(record.id)
                 }
             },
+            delegate = androidDispatcher
+        )
+        val runtime = AutomationFlowRuntime(
+            actionDispatcher = guardedDispatcher,
             conditionEvaluator = AndroidDeviceConditionEvaluator(applicationContext)
         )
         val result = runCatching { runtime.execute(flow, trigger, flow.variables) }.getOrElse { error ->
