@@ -2,6 +2,9 @@ name: MAINO EVOLVE — PR Android Instrumentation
 run-name: PR instrumentation — ${{ github.event.pull_request.head.ref || github.ref_name }} @ ${{ github.sha }}
 
 on:
+  push:
+    branches:
+      - repair/persisted-approval-integration
   pull_request:
     branches:
       - repair/explicit-execution-admission
