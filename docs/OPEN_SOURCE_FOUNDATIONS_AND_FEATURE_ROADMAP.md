@@ -69,7 +69,7 @@ Prefer MIT/Apache-2.0 foundations where technically suitable. GPL-derived code m
 **KotlinFlow — https://github.com/joaonart/KotlinFlow**
 - MIT; Jetpack Compose-native node canvas, pan/zoom, node dragging, typed handles, edge routing, minimap, auto-layout and JSON graph serialization.
 - Includes tests for geometry, graph state, serialization and layout.
-- Best current candidate for a bounded editor spike, subject to compatibility testing against this app's Kotlin 2.0.21 and Compose BOM 2024.12.01. Upstream publishes a newer library and uses a newer toolchain; do not upgrade the whole app just to consume it.
+- Best current candidate for a bounded editor spike. Source inspection confirms upstream Kotlin 2.0.21, AGP 8.9.1, compileSdk 35, JDK 17 and Compose BOM 2024.12.01, matching MAINO's Kotlin/Compose/JDK/SDK baseline. MAINO's AGP is 8.7.3, so dependency resolution and build compatibility still require CI proof.
 - Required spike: render the existing AutomationFlow model, preserve node IDs/ports/config, round-trip connections, maintain accessibility/touch usability on a 360dp-wide phone, and benchmark a 100-node graph.
 
 **Google Blockly Android — https://github.com/google/blockly-android**
@@ -204,7 +204,7 @@ Each tranche is a real code change with unit/instrumentation tests, not a docume
 - PR #6 remains open and stacked on the execution-admission branch; do not merge it until its current CI and API 34 instrumentation are green.
 - Two API 34 instrumentation attempts are currently in progress on the same head commit; avoid creating more duplicate runs. Review their outcomes before changing workflow configuration.
 - The original user-provided BingoNight! .flo fixture is not currently available in this project file search. Re-upload it to add it to the golden corpus.
-- Existing graph canvas is a custom implementation; no graph library has yet passed an in-project compatibility spike.
+- Existing graph canvas is a custom implementation. A KotlinFlow 1.0.1 integration spike is now on draft PR #7: https://github.com/MAINO1337/MAIN-EVOLVE/pull/7. It adds a one-way/two-way UI-model adapter and tests while retaining the canonical MAINO schema. CI has not yet passed, and the existing canvas remains in place.
 - Shizuku dependency exists, but dependency presence is not proof that the complete privileged capability layer is implemented or tested.
 - Local AI runtime is not integrated; target-device RAM/thermal benchmark is a prerequisite.
 - MacroDroid adapter exists, but full compatibility is not established.
