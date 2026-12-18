@@ -276,6 +276,25 @@ class AutomationFlowRuntimeTest {
         assertEquals("{\"link\" as Uri:\"https://example.com\"}", result.variables["extras"])
     }
 
+    @Test fun invalidConditionExpressionBlocksInsteadOfSilentlyTakingNoBranch() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val condition = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf(
+            "expression" to "unknownConditionVariable"
+        ))
+        val yes = AutomationNode(type = AutomationBlockType.END)
+        val no = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("invalid-condition", "Invalid condition", listOf(trigger, condition, yes, no), listOf(
+            AutomationConnection(trigger.id, toNodeId = condition.id),
+            AutomationConnection(condition.id, "YES", yes.id),
+            AutomationConnection(condition.id, "NO", no.id)
+        ))
+        val result = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(flow, "MANUAL")
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("Unknown variable"))
+    }
+
     @Test fun malformedExistingArrayAndDictionaryValuesBlockWithoutOverwritingThem() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val arrayAdd = AutomationNode(type = AutomationBlockType.ARRAY_ADD, config = mapOf(
