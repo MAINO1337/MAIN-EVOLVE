@@ -29,6 +29,14 @@ class AutomateFloDecoderTest {
         val launch = flow.nodes.first { it.type == AutomationBlockType.OPEN_APP }
         assertEquals("com.example.targetapp", launch.config["packageName"])
         assertEquals("com.example.targetapp.MainActivity", launch.config["className"])
+        assertEquals("android.intent.action.VIEW", launch.config["intentAction"])
+        assertEquals("https://example.com", launch.config["dataUri"])
+        assertEquals("text/plain", launch.config["mimeType"])
+        assertEquals("[\"android.intent.category.DEFAULT\"]", launch.config["categoriesExpression"])
+        assertEquals("{\"source\":\"maino\",\"enabled\":true}", launch.config["extrasExpression"])
+        assertEquals("0x10000000", launch.config["flagsExpression"])
+        assertEquals("{\"launchDisplayId\":0}", launch.config["activityOptionsExpression"])
+        assertEquals("true", launch.config["chooserExpression"])
         assertEquals("LLAMALAB_FLO_PARTIAL", flow.sourceFormat)
         assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), flow.sourcePayloadBase64)
         assertTrue(AutomationFlowValidator().validate(flow).valid)
@@ -51,7 +59,14 @@ class AutomateFloDecoderTest {
             writeUnsigned(out, 0) // onComplete
             writeStringExpression(out, "com.example.targetapp")
             writeStringExpression(out, "com.example.targetapp.MainActivity")
-            repeat(8) { writeUnsigned(out, 0) } // action, URI, MIME, categories, extras, flags, options, chooser
+            writeStringExpression(out, "android.intent.action.VIEW")
+            writeStringExpression(out, "https://example.com")
+            writeStringExpression(out, "text/plain")
+            writeStringExpression(out, "[\"android.intent.category.DEFAULT\"]")
+            writeStringExpression(out, "{\"source\":\"maino\",\"enabled\":true}")
+            writeStringExpression(out, "0x10000000")
+            writeStringExpression(out, "{\"launchDisplayId\":0}")
+            writeStringExpression(out, "true")
             writeUnsigned(out, 0) // FlowBeginning title
             out.writeByte(0) // hidden
             out.writeByte(0) // parallel

@@ -53,7 +53,7 @@ The Automate model is not equivalent to a simple list. Fibers can run concurrent
 
 ## Known gaps — do not claim these are supported yet
 
-1. ActivityStart categories, extras, flags, activity options and chooser options are not decoded when populated. They remain in the original source payload.
+1. ActivityStart categories, extras, flags, activity options and chooser options are retained as source text when represented by the supported scalar/string expression wrappers. A synthetic regression fixture now covers populated values for all five fields. Exact parity with real exported flows, typed nested object encodings and less common expression forms remains unverified; the original source payload is still retained.
 2. The expression engine is a useful subset, not a full implementation of every Automate function, formatting rule, conversion type, regular-expression flag or runtime global.
 3. BigInteger arithmetic is partially supported; exact compatibility for every operator and mixed numeric case is not yet verified.
 4. Many of the 423 registered Automate block types still lack a verified Kotlin field layout and native provider.
