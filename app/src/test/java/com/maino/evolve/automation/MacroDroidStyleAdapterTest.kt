@@ -12,7 +12,11 @@ class MacroDroidStyleAdapterTest {
         assertEquals(AutomationBlockType.WIFI_DISCONNECTED, flow.nodes.first().type)
         assertTrue(flow.nodes.any { it.type == AutomationBlockType.WAIT })
         assertTrue(flow.nodes.any { it.type == AutomationBlockType.CHECK_CHARGING })
-        assertEquals(flow.nodes.size - 1, flow.connections.size)
+        val charging = flow.nodes.single { it.type == AutomationBlockType.CHECK_CHARGING }
+        val log = flow.nodes.single { it.type == AutomationBlockType.LOG_EVENT }
+        val end = flow.nodes.single { it.type == AutomationBlockType.END }
+        assertTrue(flow.connections.any { it.fromNodeId == charging.id && it.fromPort == "YES" && it.toNodeId == log.id })
+        assertTrue(flow.connections.any { it.fromNodeId == charging.id && it.fromPort == "NO" && it.toNodeId == end.id })
     }
 
     @Test fun v2InterchangeRoundTripsTheCanonicalGraphLosslessly() {

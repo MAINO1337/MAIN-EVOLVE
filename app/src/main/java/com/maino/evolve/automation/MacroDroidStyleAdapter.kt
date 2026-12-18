@@ -16,24 +16,37 @@ object MacroDroidStyleAdapter {
         // Third-party MacroDroid-like JSON without this field uses the conservative mapper below.
         root.optJSONObject("mainoFlow")?.let { return AutomationFlowCodec.decode(it.toString()) }
         val name = root.optString("name", "Imported macro")
-        val nodes = mutableListOf<AutomationNode>()
-        val trigger = root.optString("trigger", "MANUAL")
-        nodes += AutomationNode(
-            type = mapTrigger(trigger),
-            title = trigger,
-            config = mapOf("sourceTrigger" to trigger)
+        val triggerName = root.optString("trigger", "MANUAL")
+        val trigger = AutomationNode(
+            type = mapTrigger(triggerName),
+            title = triggerName,
+            config = mapOf("sourceTrigger" to triggerName)
         )
-        appendItems(root.optJSONArray("actions"), nodes, false)
-        appendItems(root.optJSONArray("constraints"), nodes, true)
-        if (nodes.none { it.type == AutomationBlockType.END }) {
-            nodes += AutomationNode(type = AutomationBlockType.END)
+        val constraints = mutableListOf<AutomationNode>()
+        val actions = mutableListOf<AutomationNode>()
+        appendItems(root.optJSONArray("constraints"), constraints, true)
+        appendItems(root.optJSONArray("actions"), actions, false)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val nodes = listOf(trigger) + constraints + actions + end
+        val connections = mutableListOf<AutomationConnection>()
+        if (constraints.isEmpty()) {
+            connections += AutomationConnection(trigger.id, "NEXT", actions.firstOrNull()?.id ?: end.id)
+        } else {
+            connections += AutomationConnection(trigger.id, "NEXT", constraints.first().id)
+            constraints.forEachIndexed { index, condition ->
+                val successTarget = constraints.getOrNull(index + 1)?.id ?: actions.firstOrNull()?.id ?: end.id
+                connections += AutomationConnection(condition.id, "YES", successTarget)
+                connections += AutomationConnection(condition.id, "NO", end.id)
+            }
         }
-        val edges = nodes.zipWithNext().map { (a, b) -> AutomationConnection(a.id, "NEXT", b.id) }
+        actions.forEachIndexed { index, action ->
+            connections += AutomationConnection(action.id, "NEXT", actions.getOrNull(index + 1)?.id ?: end.id)
+        }
         return AutomationFlow(
             id = UUID.randomUUID().toString(),
             name = name,
             nodes = nodes,
-            connections = edges,
+            connections = connections,
             sourceFormat = "MACRODROID_STYLE_JSON"
         )
     }
