@@ -12,7 +12,7 @@ class AutomateExpressionBoundaryTest {
         val items = value["items"] as List<*>
         assertEquals(1.0, items[0])
         assertEquals("maino", (items[1] as Map<*, *>)["name"])
-        assertEquals(1, value["enabled"])
+        assertEquals(1.0, value["enabled"])
     }
 
     @Test fun negativeArrayIndicesAndChainedSubscriptsAreSupported() {
