@@ -98,6 +98,7 @@ fun EvolveDashboard(
         AutomationStudio(
             workflows = workflows,
             observationEnabled = observationEnabled,
+            onRequestShizukuPermission = onRequestShizukuPermission,
             onSave = onSaveAutomationFlow,
             onApprove = onApproveAutomationFlow,
             onRevoke = onRevokeWorkflowApproval,

@@ -43,7 +43,7 @@ import com.maino.evolve.terminal.ShizukuState
 import com.maino.evolve.terminal.ShizukuTerminal
 
 @Composable
-fun ActionCapabilityPanel(observationEnabled: Boolean) {
+fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermission: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var permissionRefreshKey by remember { mutableStateOf(0) }
@@ -110,6 +110,15 @@ fun ActionCapabilityPanel(observationEnabled: Boolean) {
                     )
                 }
                 Text(capability.requiredUserAction ?: capability.reason, color = Color(0xFF91A3AE), fontSize = 9.sp)
+            }
+            if (shizukuState == ShizukuState.PERMISSION_REQUIRED) {
+                OutlinedButton(
+                    onClick = onRequestShizukuPermission,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("AUTHORIZE SHIZUKU") }
+            }
+            if (shizukuState == ShizukuState.NOT_RUNNING) {
+                Text("Start Shizuku or Sui first; the app cannot start or authorize the service itself.", color = Color(0xFFE6C27A), fontSize = 9.sp)
             }
             if (!environment.usageAccessGranted) {
                 OutlinedButton(

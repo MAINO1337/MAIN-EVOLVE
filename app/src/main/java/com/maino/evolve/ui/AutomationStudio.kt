@@ -43,6 +43,7 @@ import com.maino.evolve.ui.graph.KotlinFlowAutomationCanvas
 fun AutomationStudio(
     workflows: List<WorkflowRecord>,
     observationEnabled: Boolean,
+    onRequestShizukuPermission: () -> Unit,
     onSave: (AutomationFlow) -> Unit,
     onApprove: (AutomationFlow) -> Unit,
     onRevoke: (String) -> Unit,
@@ -107,7 +108,7 @@ fun AutomationStudio(
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
-        ActionCapabilityPanel(observationEnabled = observationEnabled)
+        ActionCapabilityPanel(observationEnabled = observationEnabled, onRequestShizukuPermission = onRequestShizukuPermission)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onImport, modifier = Modifier.weight(1f)) { Text("IMPORT FILE") }
             OutlinedButton(onClick = { onExport(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT EVOLVE JSON") }
