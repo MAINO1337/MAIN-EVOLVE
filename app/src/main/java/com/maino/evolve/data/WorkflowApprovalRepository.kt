@@ -46,7 +46,7 @@ class WorkflowApprovalRepository(
             scopeFingerprint = approval.scopeFingerprint,
             approvedAt = approval.approvedAt,
             approvedCapabilities = approval.approvedCapabilities.split(',')
-                .map(String::trim).filter(String::isNotEmpty).toSet()
+                .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         )
         return approvalEngine.isCurrent(flow, receipt)
     }
