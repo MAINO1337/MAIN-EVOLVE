@@ -61,10 +61,10 @@ class AutomationFlowRuntimeTest {
             AutomationConnection(charging.id, "NO", end.id),
             AutomationConnection(log.id, toNodeId = end.id)
         ))
-        assertTrue(runtime.execute(flow, "MANUAL", mapOf("charging" to "true")).completed)
+        assertTrue(runtime.execute(flow, "MANUAL", mapOf("CHARGING" to "true")).completed)
         assertEquals(listOf("LOG_EVENT"), dispatched)
         dispatched.clear()
-        assertTrue(runtime.execute(flow, "MANUAL", mapOf("charging" to "false")).completed)
+        assertTrue(runtime.execute(flow, "MANUAL", mapOf("Charging" to "false")).completed)
         assertTrue(dispatched.isEmpty())
     }
 
@@ -85,7 +85,7 @@ class AutomationFlowRuntimeTest {
         val battery = evaluate(
             AutomationBlockType.CHECK_BATTERY,
             mapOf("thresholdPercent" to "20"),
-            mapOf("batteryPercent" to "15")
+            mapOf("BATTERYPERCENT" to "15")
         )
         assertTrue(battery.trace.contains("CONDITION CHECK_BATTERY=true"))
         val invalidBatteryThreshold = evaluate(
@@ -97,7 +97,7 @@ class AutomationFlowRuntimeTest {
         val missingSsid = evaluate(
             AutomationBlockType.CHECK_WIFI_SSID,
             emptyMap(),
-            mapOf("wifiSsid" to "Home")
+            mapOf("WIFISSID" to "Home")
         )
         assertTrue(missingSsid.trace.contains("CONDITION CHECK_WIFI_SSID=false"))
         val matchingSsid = evaluate(
@@ -109,13 +109,13 @@ class AutomationFlowRuntimeTest {
         val overnight = evaluate(
             AutomationBlockType.CHECK_TIME_RANGE,
             mapOf("startTime" to "22:00", "endTime" to "06:00"),
-            mapOf("localTime" to "23:30")
+            mapOf("LOCALTIME" to "23:30")
         )
         assertTrue(overnight.trace.contains("CONDITION CHECK_TIME_RANGE=true"))
         val outside = evaluate(
             AutomationBlockType.CHECK_TIME_RANGE,
             mapOf("startTime" to "22:00", "endTime" to "06:00"),
-            mapOf("localTime" to "12:00")
+            mapOf("LocalTime" to "12:00")
         )
         assertTrue(outside.trace.contains("CONDITION CHECK_TIME_RANGE=false"))
     }
