@@ -27,6 +27,23 @@ class AutomateExpressionBoundaryTest {
         assertEquals("fallback", AutomateExpressionEvaluator.evaluate("coalesce(null, null, \"fallback\")"))
     }
 
+    @Test fun variableNamesAreResolvedCaseInsensitively() {
+        val variables = mapOf("WiFiSsid" to "\"THE CAPITAL - CONNECT\"", "BatteryPercent" to "42")
+        assertEquals("THE CAPITAL - CONNECT", AutomateExpressionEvaluator.evaluate("wifissid", variables))
+        assertEquals(42.0, AutomateExpressionEvaluator.evaluate("BATTERYPERCENT", variables))
+    }
+
+    @Test fun automateTruthinessTreatsEmptyCollectionsAndNanAsFalse() {
+        assertEquals(false, AutomateExpressionEvaluator.truthy(null))
+        assertEquals(false, AutomateExpressionEvaluator.truthy(0.0))
+        assertEquals(false, AutomateExpressionEvaluator.truthy(Double.NaN))
+        assertEquals(false, AutomateExpressionEvaluator.truthy(""))
+        assertEquals(false, AutomateExpressionEvaluator.truthy(emptyList<Any>()))
+        assertEquals(false, AutomateExpressionEvaluator.truthy(emptyMap<String, Any>()))
+        assertEquals(true, AutomateExpressionEvaluator.truthy(listOf(0)))
+        assertEquals(true, AutomateExpressionEvaluator.truthy(mapOf("x" to 0)))
+    }
+
     @Test fun parserRejectsExcessiveNestingAndInputSize() {
         val deeplyNested = "(".repeat(80) + "1" + ")".repeat(80)
         assertThrows(IllegalArgumentException::class.java) {
