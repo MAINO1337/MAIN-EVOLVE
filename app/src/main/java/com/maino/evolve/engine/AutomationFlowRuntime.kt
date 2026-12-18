@@ -209,29 +209,32 @@ class AutomationFlowRuntime(
 
     private fun mutableArray(name: String, variables: Map<String, String>): MutableList<Any?> {
         require(name.isNotBlank()) { "Array action has no array variable name." }
-        val raw = variableValue(variables, name) ?: "[]"
+        val raw = variableValue(variables, name) ?: return mutableListOf()
         val value = AutomateExpressionEvaluator.evaluate(raw, variables)
-        return (value as? List<*>)?.toMutableList()
-            ?: throw IllegalArgumentException("Variable '$name' does not contain an Automate array.")
+        return (value as? List<*>)?.toMutableList() ?: mutableListOf()
     }
 
     private fun mutateArray(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
         val name = node.config["arrayName"].orEmpty()
         val values = mutableArray(name, variables)
         val rawIndex = node.config["index"].orEmpty()
-        val index = if (rawIndex.isBlank()) values.size else {
-            val value = evaluateField(rawIndex, variables) as? Number
-                ?: throw IllegalArgumentException("Array index is not numeric.")
-            value.toInt().let { if (it < 0) values.size + it else it }
+        val indexValue = if (rawIndex.isBlank()) null else evaluateField(rawIndex, variables)
+        val index = when (indexValue) {
+            null -> if (node.type == AutomationBlockType.ARRAY_REMOVE) 0 else values.size
+            is Number -> indexValue.toInt().let { if (it < 0) values.size + it else it }
+            else -> throw IllegalArgumentException("Array index is not numeric.")
         }
         when (node.type) {
             AutomationBlockType.ARRAY_ADD -> {
-                require(index in 0..values.size) { "Array insertion index is out of range." }
+                require(index >= 0) { "Array insertion index is out of range." }
+                while (values.size < index) values.add(null)
                 values.add(index, evaluateField(node.config["value"].orEmpty(), variables))
             }
             AutomationBlockType.ARRAY_SET -> {
-                require(index in values.indices) { "Array replacement index is out of range." }
-                values[index] = evaluateField(node.config["value"].orEmpty(), variables)
+                require(index >= 0) { "Array replacement index is out of range." }
+                while (values.size < index) values.add(null)
+                if (index == values.size) values.add(evaluateField(node.config["value"].orEmpty(), variables))
+                else values[index] = evaluateField(node.config["value"].orEmpty(), variables)
             }
             AutomationBlockType.ARRAY_REMOVE -> {
                 require(index in values.indices) { "Array removal index is out of range." }
