@@ -100,6 +100,15 @@ class WorkflowExecutionWorker(
         val record = database.workflowDao().observeAll().first().firstOrNull { it.id == workflowId }
             ?: return@withContext Result.failure()
 
+        // Keep the next local-time occurrence queued even while execution is
+        // blocked by approval or release policy. Scheduling itself performs no
+        // Android action and must not silently stop after a denied occurrence.
+        if (trigger == "TIME_OF_DAY") {
+            inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
+                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
+            }
+        }
+
         // Revalidate persisted approval against the current saved graph on every
         // worker invocation. Live execution remains release-disabled until the
         // runtime's full instrumentation and permission audit is complete.
@@ -131,11 +140,6 @@ class WorkflowExecutionWorker(
             return@withContext Result.failure()
         }
 
-        if (trigger == "TIME_OF_DAY") {
-            inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
-                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
-            }
-        }
         executePersisted(record, trigger, database)
     }
 
