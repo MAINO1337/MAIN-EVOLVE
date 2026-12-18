@@ -172,8 +172,18 @@ object AutomateExpressionEvaluator {
                 val right = multiplicative()
                 value = when (op) {
                     "++" -> stringify(value) + stringify(right)
-                    "+" -> if (value is BigInteger && right is BigInteger) value.add(right) else asDouble(value) + asDouble(right)
-                    else -> if (value is BigInteger && right is BigInteger) value.subtract(right) else asDouble(value) - asDouble(right)
+                    "+" -> {
+                        require((value is BigInteger) == (right is BigInteger)) {
+                            "Cannot mix bigint and number operands in arithmetic."
+                        }
+                        if (value is BigInteger) value.add(right as BigInteger) else asDouble(value) + asDouble(right)
+                    }
+                    else -> {
+                        require((value is BigInteger) == (right is BigInteger)) {
+                            "Cannot mix bigint and number operands in arithmetic."
+                        }
+                        if (value is BigInteger) value.subtract(right as BigInteger) else asDouble(value) - asDouble(right)
+                    }
                 }
             }
             return value
@@ -190,12 +200,16 @@ object AutomateExpressionEvaluator {
                 }
                 val right = asDouble(rightValue)
                 val left = asDouble(value)
-                value = if (value is BigInteger && rightValue is BigInteger) {
+                require((value is BigInteger) == (rightValue is BigInteger)) {
+                    "Cannot mix bigint and number operands in arithmetic."
+                }
+                value = if (value is BigInteger) {
+                    val bigRight = rightValue as BigInteger
                     when (op) {
-                        "*" -> value.multiply(rightValue)
-                        "/" -> value.divide(rightValue)
-                        "//" -> value.divide(rightValue)
-                        else -> value.remainder(rightValue)
+                        "*" -> value.multiply(bigRight)
+                        "/" -> value.divide(bigRight)
+                        "//" -> value.divide(bigRight)
+                        else -> value.remainder(bigRight)
                     }
                 } else when (op) {
                     "*" -> left * right
