@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -111,15 +110,15 @@ fun KotlinFlowAutomationCanvas(
             }
             Column(
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 0.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
             ) {
                 KotlinFlowGraphAdapter.sourcePortIds(flow, node.id).forEach { portId ->
                     Handle(
                         type = HandleType.SOURCE,
                         position = Position.RIGHT,
                         nodeId = node.id,
-                        id = portId,
-                        modifier = Modifier.offset(y = 0.dp)
+                        id = portId
                     )
                 }
             }
