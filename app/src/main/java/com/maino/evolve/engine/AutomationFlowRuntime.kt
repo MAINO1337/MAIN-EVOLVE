@@ -261,7 +261,11 @@ class AutomationFlowRuntime(
         val key = AutomateExpressionEvaluator.stringify(evaluateField(node.config["key"].orEmpty(), variables))
         when (node.type) {
             AutomationBlockType.DICTIONARY_PUT -> {
-                val old = dictionary.put(key, evaluateField(node.config["value"].orEmpty(), variables))
+                val rawValue = evaluateField(node.config["value"].orEmpty(), variables)
+                val conversionType = node.config["valueType"]?.trim()?.trim('"')?.takeIf { it.isNotBlank() }
+                val storedValue = if (conversionType == null) rawValue
+                    else AutomateTypedValue(rawValue, conversionType)
+                val old = dictionary.put(key, storedValue)
                 node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
                     putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(old))
                 }
