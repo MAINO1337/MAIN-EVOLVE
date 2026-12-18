@@ -70,6 +70,17 @@ class AutomateExpressionBoundaryTest {
         assertEquals(0, AutomateExpressionEvaluator.evaluate("[1] = [1]"))
     }
 
+    @Test fun bigintArithmeticRequiresConsistentNumericTypes() {
+        assertEquals(java.math.BigInteger("1"), AutomateExpressionEvaluator.evaluate("5n & 3n"))
+        assertEquals(java.math.BigInteger("4"), AutomateExpressionEvaluator.evaluate("8n >> 1n"))
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateExpressionEvaluator.evaluate("1n + 2")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateExpressionEvaluator.evaluate("1n * 2")
+        }
+    }
+
     @Test fun parserRejectsExcessiveNestingAndInputSize() {
         val deeplyNested = "(".repeat(80) + "1" + ")".repeat(80)
         assertThrows(IllegalArgumentException::class.java) {
