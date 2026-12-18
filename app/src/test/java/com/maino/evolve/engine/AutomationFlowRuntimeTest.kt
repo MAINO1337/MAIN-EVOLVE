@@ -186,6 +186,25 @@ class AutomationFlowRuntimeTest {
         assertTrue(result.blockedReason.orEmpty().contains("unsupported"))
     }
 
+    @Test fun setVariableUpdatesExistingNameWithoutChangingItsCase() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val assignment = AutomationNode(
+            type = AutomationBlockType.SET_VARIABLE,
+            config = mapOf("name" to "result", "value" to "42")
+        )
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("variable-case", "Variable case", listOf(trigger, assignment, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = assignment.id),
+            AutomationConnection(assignment.id, toNodeId = end.id)
+        ))
+        val result = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(flow, "MANUAL", mapOf("Result" to "0"))
+        assertTrue(result.completed)
+        assertEquals(setOf("Result"), result.variables.keys)
+        assertEquals("42", result.variables["Result"])
+    }
+
     @Test fun invalidSetVariableExpressionBlocksInsteadOfBecomingLiteralText() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val assignment = AutomationNode(
