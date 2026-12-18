@@ -460,7 +460,7 @@ object AutomateExpressionEvaluator {
             return pattern.replace(value) { match ->
                 val expression = match.groupValues[1].substringBefore(';').trim()
                 stringify(AutomateExpressionEvaluator.evaluate(expression, variables))
-            }
+            }.replace('\uE000', '{')
         }
 
         private fun parseNumber(raw: String): Number {
@@ -527,7 +527,23 @@ object AutomateExpressionEvaluator {
                     if (ch == '\\') {
                         require(i < source.length) { "Incomplete string escape." }
                         value.append(when (val escaped = source[i++]) {
-                            'n' -> '\n'; 'r' -> '\r'; 't' -> '\t'; '\\' -> '\\'; '"' -> '"'; '\'' -> '\''; else -> escaped
+                            'b' -> '\b'
+                            'f' -> '\u000C'
+                            'n' -> '\n'
+                            'r' -> '\r'
+                            't' -> '\t'
+                            '\\' -> '\\'
+                            '"' -> '"'
+                            '\'' -> '\''
+                            '{' -> '\uE000'
+                            'u' -> {
+                                require(i + 4 <= source.length) { "Incomplete Unicode escape." }
+                                val code = source.substring(i, i + 4)
+                                require(code.all { it.digitToIntOrNull(16) != null }) { "Invalid Unicode escape." }
+                                i += 4
+                                code.toInt(16).toChar()
+                            }
+                            else -> escaped
                         })
                     } else value.append(ch)
                 }
