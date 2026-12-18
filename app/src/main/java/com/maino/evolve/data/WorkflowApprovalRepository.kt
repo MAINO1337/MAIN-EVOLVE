@@ -28,7 +28,10 @@ class WorkflowApprovalRepository(
             status = WorkflowApprovalRecord.STATUS_ACTIVE
         )
         approvalDao.upsert(stored)
-        workflowDao.updateStatus(workflowId, "APPROVED")
+        if (workflowDao.updateStatus(workflowId, "APPROVED") != 1) {
+            approvalDao.delete(workflowId)
+            return Result.failure(IllegalStateException("Workflow changed or disappeared while approval was being saved."))
+        }
         return Result.success(stored)
     }
 
