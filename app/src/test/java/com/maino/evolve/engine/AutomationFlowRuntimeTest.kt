@@ -205,6 +205,30 @@ class AutomationFlowRuntimeTest {
         assertEquals("42", result.variables["Result"])
     }
 
+    @Test fun dictionaryBlocksCreateMissingValuesAndConvertNullKeysToText() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val put = AutomationNode(type = AutomationBlockType.DICTIONARY_PUT, config = mapOf(
+            "dictionaryName" to "settings", "key" to "null", "value" to "null",
+            "oldValueVariable" to "previous"
+        ))
+        val remove = AutomationNode(type = AutomationBlockType.DICTIONARY_REMOVE, config = mapOf(
+            "dictionaryName" to "settings", "key" to "null", "oldValueVariable" to "removed"
+        ))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("dictionary-null", "Dictionary null", listOf(trigger, put, remove, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = put.id),
+            AutomationConnection(put.id, toNodeId = remove.id),
+            AutomationConnection(remove.id, toNodeId = end.id)
+        ))
+        val result = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(flow, "MANUAL")
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("{}", result.variables["settings"])
+        assertEquals("null", result.variables["previous"])
+        assertEquals("null", result.variables["removed"])
+    }
+
     @Test fun invalidSetVariableExpressionBlocksInsteadOfBecomingLiteralText() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val assignment = AutomationNode(
