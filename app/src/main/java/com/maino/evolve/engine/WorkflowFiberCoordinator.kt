@@ -112,6 +112,8 @@ class WorkflowFiberCoordinator(
             "Only an active fiber can complete."
         }
         fiber.status = WorkflowFiberStatus.COMPLETED
+        // A parent finishing ends every attached child configured to stop with it.
+        cancelChildrenWithParent(fiber)
         fiber.parentId?.let { parentId ->
             val parent = requireFiber(parentId)
             if (fiber.kind == WorkflowFiberKind.SUBROUTINE && parent.status == WorkflowFiberStatus.WAITING_FOR_CHILD) {
@@ -137,11 +139,14 @@ class WorkflowFiberCoordinator(
         }
         fiber.status = WorkflowFiberStatus.FAILED
         fiber.failure = reason
+        // Do not leave attached fork fibers running after their parent has failed.
+        cancelChildrenWithParent(fiber)
         fiber.parentId?.let { parentId ->
             val parent = requireFiber(parentId)
             if (fiber.kind == WorkflowFiberKind.SUBROUTINE && parent.status == WorkflowFiberStatus.WAITING_FOR_CHILD) {
                 parent.status = WorkflowFiberStatus.FAILED
                 parent.failure = "Subroutine fiber failed: $reason"
+                cancelChildrenWithParent(parent)
             }
         }
         return fiber.snapshot()
@@ -185,9 +190,13 @@ class WorkflowFiberCoordinator(
         return child
     }
 
+    private fun cancelChildrenWithParent(parent: Fiber) {
+        parent.childIds.mapNotNull(fibers::get).filter { it.stopWithParent }.forEach(::cancel)
+    }
+
     private fun cancel(fiber: Fiber) {
         if (fiber.status in setOf(WorkflowFiberStatus.COMPLETED, WorkflowFiberStatus.FAILED, WorkflowFiberStatus.CANCELLED)) return
-        fiber.childIds.mapNotNull(fibers::get).filter { it.stopWithParent }.forEach(::cancel)
+        cancelChildrenWithParent(fiber)
         fiber.status = WorkflowFiberStatus.CANCELLED
         fiber.failure = null
         fiber.parentId?.let { parentId ->
