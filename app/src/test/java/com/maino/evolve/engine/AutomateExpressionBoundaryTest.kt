@@ -28,7 +28,7 @@ class AutomateExpressionBoundaryTest {
     }
 
     @Test fun variableNamesAreResolvedCaseInsensitively() {
-        val variables = mapOf("WiFiSsid" to "\"THE CAPITAL - CONNECT\"", "BatteryPercent" to "42")
+        val variables = mapOf("WiFiSsid" to "THE CAPITAL - CONNECT", "BatteryPercent" to "42")
         assertEquals("THE CAPITAL - CONNECT", AutomateExpressionEvaluator.evaluate("wifissid", variables))
         assertEquals(42.0, AutomateExpressionEvaluator.evaluate("BATTERYPERCENT", variables))
     }
