@@ -66,6 +66,13 @@ data class WorkflowRuntimeResult(
  * Executes the validated graph in order. Device-specific side effects are delegated
  * to an injected dispatcher; unsupported operations fail closed and are reported.
  */
+private data class ForEachEntry(val value: Any?, val index: Int, val key: String? = null)
+private data class ForEachState(
+    val entries: List<ForEachEntry>,
+    var nextIndex: Int = 0,
+    var currentAssigned: Boolean = false
+)
+
 class AutomationFlowRuntime(
     private val actionDispatcher: WorkflowActionDispatcher,
     private val conditionEvaluator: WorkflowConditionEvaluator = WorkflowConditionEvaluator(::evaluateRuntimeCondition),
@@ -96,6 +103,7 @@ class AutomationFlowRuntime(
         val nodes = flow.nodes.associateBy { it.id }
         val trace = mutableListOf("TRIGGER MATCH: $trigger")
         val visits = mutableMapOf<String, Int>()
+        val forEachStates = mutableMapOf<String, ForEachState>()
         // Flow-declared defaults are loaded first; event/session values override them
         // using Automate's case-insensitive variable identity rules.
         val variables = flow.variables.toMutableMap()
@@ -111,7 +119,7 @@ class AutomationFlowRuntime(
                 ?: return blocked(trace, variables, "Connection references a missing block.")
             val count = (visits[node.id] ?: 0) + 1
             visits[node.id] = count
-            if (count > 101) return blocked(trace, variables, "Per-block iteration limit reached.")
+            if (count > maxSteps) return blocked(trace, variables, "Per-block iteration limit reached.")
 
             when (node.type) {
                 AutomationBlockType.END -> {
@@ -170,6 +178,40 @@ class AutomationFlowRuntime(
                         flow.connections.any { it.fromNodeId == node.id && it.fromPort == "NO" }
                     current = if (hasBranches) edge(flow, node.id, if (passed) "YES" else "NO") else next(flow, node.id)
                 }
+                AutomationBlockType.FOR_EACH -> {
+                    val state = try {
+                        forEachStates.getOrPut(node.id) { createForEachState(node, variables) }
+                    } catch (error: Exception) {
+                        return blocked(trace, variables, "For Each container is invalid: ${error.message ?: "unsupported container"}")
+                    }
+                    val until = node.config["until"].orEmpty()
+                    val stop = if (state.currentAssigned && until.isNotBlank()) {
+                        try {
+                            AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(until, variables))
+                        } catch (error: Exception) {
+                            return blocked(trace, variables, "For Each Until expression is invalid: ${error.message ?: "unsupported expression"}")
+                        }
+                    } else false
+                    if (stop || state.nextIndex >= state.entries.size) {
+                        forEachStates.remove(node.id)
+                        trace += if (stop) "FOR EACH STOPPED BY UNTIL" else "FOR EACH COMPLETE"
+                        current = edge(flow, node.id, "OK")
+                    } else {
+                        val entry = state.entries[state.nextIndex++]
+                        state.currentAssigned = true
+                        node.config["valueVariable"]?.takeIf { it.isNotBlank() }?.let {
+                            putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(entry.value))
+                        }
+                        node.config["indexVariable"]?.takeIf { it.isNotBlank() }?.let {
+                            putVariable(variables, it, entry.index.toString() + ".0")
+                        }
+                        node.config["keyVariable"]?.takeIf { it.isNotBlank() }?.let {
+                            putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(entry.key))
+                        }
+                        trace += "FOR EACH ENTRY ${entry.index}"
+                        current = edge(flow, node.id, "DO")
+                    }
+                }
                 AutomationBlockType.LOOP -> {
                     val limit = (node.config["maxIterations"]?.toIntOrNull() ?: 0).coerceIn(1, 100)
                     trace += "LOOP $count/$limit"
@@ -218,6 +260,40 @@ class AutomationFlowRuntime(
     private fun evaluateField(source: String, variables: Map<String, String>): Any? {
         if (source.isBlank()) return null
         return AutomateExpressionEvaluator.evaluate(source, variables)
+    }
+
+    private fun createForEachState(node: AutomationNode, variables: Map<String, String>): ForEachState {
+        val container = evaluateField(node.config["container"].orEmpty(), variables)
+        val entries = when (container) {
+            is AutomateTypedValue -> createForEachEntries(container.value)
+            else -> createForEachEntries(container)
+        }
+        require(entries.size <= maxSteps) { "Container exceeds the per-run iteration safety budget ($maxSteps)." }
+        return ForEachState(entries)
+    }
+
+    private fun createForEachEntries(container: Any?): List<ForEachEntry> = when (container) {
+        is List<*> -> container.toList().mapIndexed { index, value -> ForEachEntry(value, index) }
+        is Map<*, *> -> container.entries.toList().mapIndexed { index, entry ->
+            ForEachEntry(entry.value, index, AutomateExpressionEvaluator.stringify(entry.key))
+        }
+        is String -> container.codePoints().toArray().mapIndexed { index, codePoint ->
+            ForEachEntry(String(Character.toChars(codePoint)), index)
+        }
+        is java.math.BigInteger -> {
+            require(container.signum() >= 0 && container <= java.math.BigInteger.valueOf(maxSteps.toLong())) {
+                "Numeric iteration count must be between 0 and $maxSteps."
+            }
+            (0 until container.toInt()).map { index -> ForEachEntry(index.toDouble(), index) }
+        }
+        is Number -> {
+            val count = container.toDouble()
+            require(count.isFinite() && count >= 0.0 && count <= maxSteps && count % 1.0 == 0.0) {
+                "Numeric iteration count must be a whole number between 0 and $maxSteps."
+            }
+            (0 until count.toInt()).map { index -> ForEachEntry(index.toDouble(), index) }
+        }
+        else -> throw IllegalArgumentException("Container must be an array, dictionary, text or iteration count.")
     }
 
     private fun mutableArray(name: String, variables: Map<String, String>): MutableList<Any?> {

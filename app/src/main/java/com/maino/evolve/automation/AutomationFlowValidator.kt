@@ -17,7 +17,7 @@ class AutomationFlowValidator {
             if (edge.fromNodeId !in idSet || edge.toNodeId !in idSet) {
                 issues += FlowValidationIssue("DANGLING_EDGE", "A connection references a missing block.")
             }
-            if (edge.fromPort !in setOf("NEXT", "YES", "NO", "ERROR")) {
+            if (edge.fromPort !in setOf("NEXT", "YES", "NO", "ERROR", "DO", "OK")) {
                 issues += FlowValidationIssue("INVALID_PORT", "Unsupported connector port: ${edge.fromPort}", edge.fromNodeId)
             }
         }
@@ -55,6 +55,27 @@ class AutomationFlowValidator {
             val ports = flow.connections.filter { it.fromNodeId == node.id }.map { it.fromPort }.toSet()
             if (!ports.containsAll(setOf("NEXT", "ERROR"))) {
                 issues += FlowValidationIssue("LOOP_OUTPUT_MISSING", "Loop blocks require NEXT and ERROR connections.", node.id)
+            }
+        }
+        val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
+        flow.nodes.filter { it.type == AutomationBlockType.FOR_EACH }.forEach { node ->
+            val ports = flow.connections.filter { it.fromNodeId == node.id }.map { it.fromPort }.toSet()
+            if (!ports.containsAll(setOf("DO", "OK"))) {
+                issues += FlowValidationIssue("FOR_EACH_OUTPUT_MISSING", "For Each blocks require DO and OK connections.", node.id)
+            }
+            val doTarget = flow.connections.firstOrNull { it.fromNodeId == node.id && it.fromPort == "DO" }?.toNodeId
+            if (doTarget != null) {
+                val visited = mutableSetOf<String>()
+                val pending = ArrayDeque<String>()
+                pending.add(doTarget)
+                while (pending.isNotEmpty()) {
+                    val current = pending.removeFirst()
+                    if (current == node.id) break
+                    if (visited.add(current)) adjacency[current].orEmpty().forEach(pending::addLast)
+                }
+                if (node.id !in visited && doTarget != node.id) {
+                    issues += FlowValidationIssue("FOR_EACH_DO_NOT_RETURN", "The For Each DO path must loop back to the same For Each block.", node.id)
+                }
             }
         }
         flow.nodes.filter { it.type == AutomationBlockType.SHELL_COMMAND }.forEach { node ->

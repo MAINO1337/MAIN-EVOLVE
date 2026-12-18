@@ -76,6 +76,7 @@ object ActionCapabilityRegistry {
             AutomationBlockType.CHECK_TIME_RANGE,
             AutomationBlockType.BRANCH,
             AutomationBlockType.LOOP,
+            AutomationBlockType.FOR_EACH,
             AutomationBlockType.DELAY_UNTIL,
             AutomationBlockType.LABEL,
             AutomationBlockType.END,

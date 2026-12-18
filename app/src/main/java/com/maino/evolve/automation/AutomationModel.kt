@@ -44,6 +44,7 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     SHELL_COMMAND("PRIVILEGED", "Shizuku shell command"),
     BRANCH("CONTROL", "If / else"),
     LOOP("CONTROL", "Loop (bounded)"),
+    FOR_EACH("CONTROL", "For each"),
     DELAY_UNTIL("CONTROL", "Wait until"),
     LABEL("CONTROL", "Label"),
     END("CONTROL", "End"),

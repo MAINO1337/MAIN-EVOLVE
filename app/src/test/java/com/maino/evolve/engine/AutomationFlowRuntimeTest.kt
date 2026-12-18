@@ -276,6 +276,81 @@ class AutomationFlowRuntimeTest {
         assertEquals("{\"link\" as Uri:\"https://example.com\"}", result.variables["extras"])
     }
 
+    @Test fun forEachIteratesArraysDictionariesTextAndNumericCounts() {
+        fun run(container: String): List<Map<String, String>> {
+            val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+            val each = AutomationNode(type = AutomationBlockType.FOR_EACH, config = mapOf(
+                "container" to container,
+                "valueVariable" to "entry",
+                "indexVariable" to "entryIndex",
+                "keyVariable" to "entryKey"
+            ))
+            val log = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+            val end = AutomationNode(type = AutomationBlockType.END)
+            val flow = AutomationFlow("for-each", "For Each", listOf(trigger, each, log, end), listOf(
+                AutomationConnection(trigger.id, toNodeId = each.id),
+                AutomationConnection(each.id, "DO", log.id),
+                AutomationConnection(each.id, "OK", end.id),
+                AutomationConnection(log.id, toNodeId = each.id)
+            ))
+            val seen = mutableListOf<Map<String, String>>()
+            val dispatcher = object : ContextualWorkflowActionDispatcher {
+                override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
+                    seen += variables.toMap()
+                    return WorkflowActionOutcome(true, "captured")
+                }
+            }
+            val result = AutomationFlowRuntime(dispatcher).execute(flow, "MANUAL")
+            assertTrue(result.blockedReason.orEmpty(), result.completed)
+            return seen
+        }
+
+        val array = run("[10,20]")
+        assertEquals(listOf("10.0", "20.0"), array.map { it["entry"] })
+        assertEquals(listOf("0.0", "1.0"), array.map { it["entryIndex"] })
+
+        val dictionary = run("{\"first\":1,\"second\":2}")
+        assertEquals(listOf("1.0", "2.0"), dictionary.map { it["entry"] })
+        assertEquals(listOf("first", "second"), dictionary.map { it["entryKey"] })
+
+        val text = run("\"A😀\"")
+        assertEquals(listOf("\"A\"", "\"😀\""), text.map { it["entry"] })
+
+        val count = run("3")
+        assertEquals(listOf("0.0", "1.0", "2.0"), count.map { it["entry"] })
+        assertEquals(listOf("0.0", "1.0", "2.0"), count.map { it["entryIndex"] })
+    }
+
+    @Test fun forEachUsesShallowSnapshotAndEvaluatesUntilAfterEachDoPath() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val each = AutomationNode(type = AutomationBlockType.FOR_EACH, config = mapOf(
+            "container" to "items", "valueVariable" to "entry", "indexVariable" to "idx", "until" to "idx = 1"
+        ))
+        val log = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val set = AutomationNode(type = AutomationBlockType.ARRAY_SET, config = mapOf(
+            "arrayName" to "items", "index" to "idx", "value" to "99"
+        ))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("for-each-snapshot", "For Each snapshot", listOf(trigger, each, log, set, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = each.id),
+            AutomationConnection(each.id, "DO", log.id),
+            AutomationConnection(each.id, "OK", end.id),
+            AutomationConnection(log.id, toNodeId = set.id),
+            AutomationConnection(set.id, toNodeId = each.id)
+        ))
+        val seen = mutableListOf<String?>()
+        val dispatcher = object : ContextualWorkflowActionDispatcher {
+            override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
+                seen += variables["entry"]
+                return WorkflowActionOutcome(true, "captured")
+            }
+        }
+        val result = AutomationFlowRuntime(dispatcher).execute(flow, "MANUAL", mapOf("items" to "[10,20,30]"))
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals(listOf("10.0", "20.0"), seen)
+        assertEquals("[99.0,99.0,30.0]", result.variables["items"])
+    }
+
     @Test fun invalidConditionExpressionBlocksInsteadOfSilentlyTakingNoBranch() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val condition = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf(

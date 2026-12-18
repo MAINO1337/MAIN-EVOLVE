@@ -130,6 +130,10 @@ class AutomationFlowSimulator(
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
                 }
+                AutomationBlockType.FOR_EACH -> {
+                    val reason = "For Each requires the full typed workflow runtime; simulator execution is not yet implemented."
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                }
                 AutomationBlockType.LOOP -> {
                     val limit = (node.config["maxIterations"]?.toIntOrNull() ?: 1).coerceIn(1, 100)
                     trace += "LOOP iteration " + visitCount + " / " + limit
