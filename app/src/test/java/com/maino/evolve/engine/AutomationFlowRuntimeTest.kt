@@ -186,6 +186,25 @@ class AutomationFlowRuntimeTest {
         assertTrue(result.blockedReason.orEmpty().contains("unsupported"))
     }
 
+    @Test fun invalidSetVariableExpressionBlocksInsteadOfBecomingLiteralText() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val assignment = AutomationNode(
+            type = AutomationBlockType.SET_VARIABLE,
+            config = mapOf("name" to "result", "value" to "missingVariable")
+        )
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("invalid-expression", "Invalid expression", listOf(trigger, assignment, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = assignment.id),
+            AutomationConnection(assignment.id, toNodeId = end.id)
+        ))
+        val result = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(flow, "MANUAL")
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("Unknown variable"))
+        assertFalse(result.variables.containsKey("result"))
+    }
+
     @Test fun executesArrayAddAndSetWithExpressionValues() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val add = AutomationNode(type = AutomationBlockType.ARRAY_ADD, config = mapOf(
