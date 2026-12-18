@@ -23,24 +23,27 @@ fun interface WorkflowConditionEvaluator {
     fun evaluate(node: AutomationNode, variables: Map<String, String>): Boolean
 }
 
+private fun runtimeVariable(variables: Map<String, String>, name: String): String? =
+    variables.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
 private fun evaluateRuntimeCondition(node: AutomationNode, variables: Map<String, String>): Boolean =
     when (node.type) {
         AutomationBlockType.CHECK_NETWORK ->
-            variables["networkAvailable"]?.toBooleanStrictOrNull() ?: false
+            runtimeVariable(variables, "networkAvailable")?.toBooleanStrictOrNull() ?: false
         AutomationBlockType.CHECK_BATTERY -> {
-            val battery = variables["batteryPercent"]?.toDoubleOrNull() ?: return false
+            val battery = runtimeVariable(variables, "batteryPercent")?.toDoubleOrNull() ?: return false
             val threshold = node.config["thresholdPercent"]?.toDoubleOrNull() ?: 20.0
             battery in 0.0..100.0 && threshold in 0.0..100.0 && battery <= threshold
         }
         AutomationBlockType.CHECK_CHARGING ->
-            variables["charging"]?.toBooleanStrictOrNull() ?: false
+            runtimeVariable(variables, "charging")?.toBooleanStrictOrNull() ?: false
         AutomationBlockType.CHECK_WIFI_SSID -> {
             val expected = node.config["ssid"].orEmpty()
-            val actual = variables["wifiSsid"].orEmpty()
+            val actual = runtimeVariable(variables, "wifiSsid").orEmpty()
             expected.isNotBlank() && actual.isNotBlank() && actual == expected
         }
         AutomationBlockType.CHECK_TIME_RANGE -> runCatching {
-            val now = LocalTime.parse(variables["localTime"].orEmpty())
+            val now = LocalTime.parse(runtimeVariable(variables, "localTime").orEmpty())
             val start = LocalTime.parse(node.config["startTime"].orEmpty())
             val end = LocalTime.parse(node.config["endTime"].orEmpty())
             if (start <= end) !now.isBefore(start) && !now.isAfter(end)
