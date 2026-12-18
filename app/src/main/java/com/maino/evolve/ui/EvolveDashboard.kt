@@ -97,6 +97,7 @@ fun EvolveDashboard(
     if (showAutomationStudio) {
         AutomationStudio(
             workflows = workflows,
+            observationEnabled = observationEnabled,
             onSave = onSaveAutomationFlow,
             onApprove = onApproveAutomationFlow,
             onRevoke = onRevokeWorkflowApproval,
