@@ -30,14 +30,14 @@ private fun evaluateRuntimeCondition(node: AutomationNode, variables: Map<String
         AutomationBlockType.CHECK_BATTERY -> {
             val battery = variables["batteryPercent"]?.toDoubleOrNull() ?: return false
             val threshold = node.config["thresholdPercent"]?.toDoubleOrNull() ?: 20.0
-            battery in 0.0..100.0 && battery <= threshold
+            battery in 0.0..100.0 && threshold in 0.0..100.0 && battery <= threshold
         }
         AutomationBlockType.CHECK_CHARGING ->
             variables["charging"]?.toBooleanStrictOrNull() ?: false
         AutomationBlockType.CHECK_WIFI_SSID -> {
             val expected = node.config["ssid"].orEmpty()
             val actual = variables["wifiSsid"].orEmpty()
-            actual.isNotBlank() && (expected.isBlank() || actual == expected)
+            expected.isNotBlank() && actual.isNotBlank() && actual == expected
         }
         AutomationBlockType.CHECK_TIME_RANGE -> runCatching {
             val now = LocalTime.parse(variables["localTime"].orEmpty())
