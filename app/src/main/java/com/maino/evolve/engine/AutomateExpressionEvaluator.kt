@@ -120,6 +120,7 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("=", "==", "!=")) {
                 val op = take().value
                 val right = comparison()
+                if (suppressEvaluation) { value = null; continue }
                 val equal = comparable(value, right)
                 value = number(equal != null && if (op == "!=") !equal else equal)
             }
@@ -131,6 +132,7 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("<", ">", "<=", ">=")) {
                 val op = take().value
                 val right = bitwise()
+                if (suppressEvaluation) { value = null; continue }
                 val cmp = compare(value, right)
                 value = number(cmp != null && when (op) {
                     "<" -> cmp < 0
@@ -147,6 +149,7 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("&", "|", "^")) {
                 val op = take().value
                 val right = shift()
+                if (suppressEvaluation) { value = null; continue }
                 value = if (value is BigInteger || right is BigInteger) {
                     require(value is BigInteger && right is BigInteger) {
                         "Cannot mix bigint and number operands in a bitwise expression."
@@ -170,6 +173,7 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("<<", ">>", ">>>")) {
                 val op = take().value
                 val rightValue = additive()
+                if (suppressEvaluation) { value = null; continue }
                 val right = asLong(rightValue).toInt() and 31
                 value = if (value is BigInteger || rightValue is BigInteger) {
                     require(value is BigInteger && rightValue is BigInteger) {
@@ -190,6 +194,7 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("+", "-", "++")) {
                 val op = take().value
                 val right = multiplicative()
+                if (suppressEvaluation) { value = null; continue }
                 value = when (op) {
                     "++" -> stringify(value) + stringify(right)
                     "+" -> {
@@ -265,6 +270,7 @@ object AutomateExpressionEvaluator {
             while (accept("[")) {
                 val key = conditional()
                 expect("]")
+                if (suppressEvaluation) { value = null; continue }
                 value = when (val target = value) {
                     is List<*> -> target.getOrNull(asLong(key).toInt().let { if (it < 0) target.size + it else it })
                     is Map<*, *> -> target[stringify(key)]
