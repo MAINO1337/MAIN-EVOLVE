@@ -14,6 +14,7 @@ import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
+import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.data.WorkflowRecord
 import java.util.UUID
 import java.time.Duration
@@ -99,12 +100,17 @@ class WorkflowExecutionWorker(
         val record = database.workflowDao().observeAll().first().firstOrNull { it.id == workflowId }
             ?: return@withContext Result.failure()
 
-        // This worker has no persisted approval lookup wired in yet. Keep live
-        // execution disabled rather than allowing a queued trigger to reach the
-        // Android action dispatcher without an explicit user approval record.
+        // Revalidate persisted approval against the current saved graph on every
+        // worker invocation. Live execution remains release-disabled until the
+        // runtime's full instrumentation and permission audit is complete.
+        val approvalRepository = WorkflowApprovalRepository(
+            database.workflowDao(),
+            database.workflowApprovalDao()
+        )
+        val explicitlyApproved = approvalRepository.isApprovedAndCurrent(record.id)
         val admissionBlock = WorkflowExecutionAdmission.denialReason(
             liveExecutionEnabled = false,
-            explicitlyApproved = false
+            explicitlyApproved = explicitlyApproved
         )
         if (admissionBlock != null) {
             val blockedAt = System.currentTimeMillis()
