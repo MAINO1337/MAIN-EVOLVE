@@ -13,9 +13,11 @@ class MacroDroidStyleAdapterTest {
         assertTrue(flow.nodes.any { it.type == AutomationBlockType.WAIT })
         assertTrue(flow.nodes.any { it.type == AutomationBlockType.CHECK_CHARGING })
         val charging = flow.nodes.single { it.type == AutomationBlockType.CHECK_CHARGING }
+        val wait = flow.nodes.single { it.type == AutomationBlockType.WAIT }
         val log = flow.nodes.single { it.type == AutomationBlockType.LOG_EVENT }
         val end = flow.nodes.single { it.type == AutomationBlockType.END }
-        assertTrue(flow.connections.any { it.fromNodeId == charging.id && it.fromPort == "YES" && it.toNodeId == log.id })
+        assertTrue(flow.connections.any { it.fromNodeId == charging.id && it.fromPort == "YES" && it.toNodeId == wait.id })
+        assertTrue(flow.connections.any { it.fromNodeId == wait.id && it.fromPort == "NEXT" && it.toNodeId == log.id })
         assertTrue(flow.connections.any { it.fromNodeId == charging.id && it.fromPort == "NO" && it.toNodeId == end.id })
         assertTrue(AutomationFlowValidator().validate(flow).valid)
         val simulator = AutomationFlowSimulator()
