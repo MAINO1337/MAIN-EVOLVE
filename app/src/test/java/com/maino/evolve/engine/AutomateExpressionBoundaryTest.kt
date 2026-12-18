@@ -51,6 +51,16 @@ class AutomateExpressionBoundaryTest {
         assertEquals("fallback", AutomateExpressionEvaluator.evaluate("0 ? missingVariable : \"fallback\""))
     }
 
+    @Test fun builtInConstantsAndBooleanLiteralRestrictionsMatchAutomate() {
+        assertEquals(Math.PI, AutomateExpressionEvaluator.evaluate("Pi"))
+        assertEquals(Double.POSITIVE_INFINITY, AutomateExpressionEvaluator.evaluate("Infinity"))
+        assertEquals(true, (AutomateExpressionEvaluator.evaluate("NaN") as Double).isNaN())
+        assertEquals(0.0, AutomateExpressionEvaluator.evaluate("Now - Now"))
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateExpressionEvaluator.evaluate("true")
+        }
+    }
+
     @Test fun parserRejectsExcessiveNestingAndInputSize() {
         val deeplyNested = "(".repeat(80) + "1" + ")".repeat(80)
         assertThrows(IllegalArgumentException::class.java) {
