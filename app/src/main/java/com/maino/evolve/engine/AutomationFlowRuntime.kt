@@ -5,6 +5,7 @@ import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationFlowValidator
 import com.maino.evolve.automation.AutomationNode
+import java.time.LocalTime
 
 data class WorkflowActionOutcome(val executed: Boolean, val message: String)
 
@@ -22,6 +23,36 @@ fun interface WorkflowConditionEvaluator {
     fun evaluate(node: AutomationNode, variables: Map<String, String>): Boolean
 }
 
+private fun evaluateRuntimeCondition(node: AutomationNode, variables: Map<String, String>): Boolean =
+    when (node.type) {
+        AutomationBlockType.CHECK_NETWORK ->
+            variables["networkAvailable"]?.toBooleanStrictOrNull() ?: false
+        AutomationBlockType.CHECK_BATTERY -> {
+            val battery = variables["batteryPercent"]?.toDoubleOrNull() ?: return false
+            val threshold = node.config["thresholdPercent"]?.toDoubleOrNull() ?: 20.0
+            battery in 0.0..100.0 && battery <= threshold
+        }
+        AutomationBlockType.CHECK_CHARGING ->
+            variables["charging"]?.toBooleanStrictOrNull() ?: false
+        AutomationBlockType.CHECK_WIFI_SSID -> {
+            val expected = node.config["ssid"].orEmpty()
+            val actual = variables["wifiSsid"].orEmpty()
+            actual.isNotBlank() && (expected.isBlank() || actual == expected)
+        }
+        AutomationBlockType.CHECK_TIME_RANGE -> runCatching {
+            val now = LocalTime.parse(variables["localTime"].orEmpty())
+            val start = LocalTime.parse(node.config["startTime"].orEmpty())
+            val end = LocalTime.parse(node.config["endTime"].orEmpty())
+            if (start <= end) !now.isBefore(start) && !now.isAfter(end)
+            else !now.isBefore(start) || !now.isAfter(end)
+        }.getOrDefault(false)
+        else -> {
+            val expression = node.config["expression"].orEmpty()
+            runCatching { AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(expression, variables)) }
+                .getOrDefault(false)
+        }
+    }
+
 data class WorkflowRuntimeResult(
     val completed: Boolean,
     val trace: List<String>,
@@ -35,11 +66,7 @@ data class WorkflowRuntimeResult(
  */
 class AutomationFlowRuntime(
     private val actionDispatcher: WorkflowActionDispatcher,
-    private val conditionEvaluator: WorkflowConditionEvaluator = WorkflowConditionEvaluator { node, vars ->
-        val expression = node.config["expression"].orEmpty()
-        runCatching { AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(expression, vars)) }
-            .getOrDefault(false)
-    },
+    private val conditionEvaluator: WorkflowConditionEvaluator = WorkflowConditionEvaluator(::evaluateRuntimeCondition),
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500
 ) {

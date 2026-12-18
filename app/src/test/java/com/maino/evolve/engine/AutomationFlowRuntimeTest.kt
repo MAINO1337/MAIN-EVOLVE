@@ -45,6 +45,29 @@ class AutomationFlowRuntimeTest {
         assertEquals("Accessibility capability unavailable.", result.blockedReason)
     }
 
+    @Test fun evaluatesTypedMacroDroidConstraintsFromRuntimeVariables() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val charging = AutomationNode(type = AutomationBlockType.CHECK_CHARGING)
+        val log = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val dispatched = mutableListOf<String>()
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { node ->
+            dispatched += node.type.name
+            WorkflowActionOutcome(true, "logged")
+        })
+        val flow = AutomationFlow("constraint", "Charging constraint", listOf(trigger, charging, log, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = charging.id),
+            AutomationConnection(charging.id, "YES", log.id),
+            AutomationConnection(charging.id, "NO", end.id),
+            AutomationConnection(log.id, toNodeId = end.id)
+        ))
+        assertTrue(runtime.execute(flow, "MANUAL", mapOf("charging" to "true")).completed)
+        assertEquals(listOf("LOG_EVENT"), dispatched)
+        dispatched.clear()
+        assertTrue(runtime.execute(flow, "MANUAL", mapOf("charging" to "false")).completed)
+        assertTrue(dispatched.isEmpty())
+    }
+
     @Test fun routesConditionToCorrectBranch() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "ready"))
