@@ -123,6 +123,7 @@ class AutomationFlowSimulatorTest {
 
     @Test fun blocksEveryRealWorldActionTypeInsideSandbox() {
         val blockedTypes = listOf(
+            AutomationBlockType.ACTION,
             AutomationBlockType.SHOW_NOTIFICATION,
             AutomationBlockType.OPEN_APP,
             AutomationBlockType.APP_KILL,
