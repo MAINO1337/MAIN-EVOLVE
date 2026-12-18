@@ -65,6 +65,7 @@ fun EvolveDashboard(
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
+    onApproveAutomationFlow: (AutomationFlow) -> Unit,
     onRunAutomationFlow: (AutomationFlow) -> Unit,
     onScheduleAutomationFlow: (AutomationFlow, Long) -> Unit,
     onScheduleDailyAutomationFlow: (AutomationFlow, String) -> Unit,
@@ -96,6 +97,7 @@ fun EvolveDashboard(
         AutomationStudio(
             workflows = workflows,
             onSave = onSaveAutomationFlow,
+            onApprove = onApproveAutomationFlow,
             onRun = onRunAutomationFlow,
             onSchedule = onScheduleAutomationFlow,
             onScheduleDaily = onScheduleDailyAutomationFlow,
