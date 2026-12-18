@@ -484,7 +484,15 @@ object AutomateExpressionEvaluator {
             a == null -> -1
             b == null -> 1
             a is String && b is String -> a.compareTo(b)
-            a is Number && b is Number -> BigDecimal(a.toString()).compareTo(BigDecimal(b.toString()))
+            a is Number && b is Number -> {
+                val left = a.toDouble()
+                val right = b.toDouble()
+                when {
+                    left.isNaN() || right.isNaN() -> null
+                    !left.isFinite() || !right.isFinite() -> left.compareTo(right)
+                    else -> BigDecimal(a.toString()).compareTo(BigDecimal(b.toString()))
+                }
+            }
             else -> null
         }
 
