@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.AutomationSimulationResult
 import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.ui.graph.KotlinFlowAutomationCanvas
 
 @Composable
 fun AutomationStudio(
@@ -138,26 +140,15 @@ fun AutomationStudio(
             color = if (pendingCanvasConnection == null) Color(0xFF91A3AE) else Color(0xFF8DE6C5),
             fontSize = 10.sp
         )
-        AutomationGraphCanvas(
-            nodes = nodes,
-            connections = edges,
-            pendingConnection = pendingCanvasConnection,
-            onOutputPortSelected = { nodeId, port -> pendingCanvasConnection = nodeId to port },
-            onNodeTargetSelected = { targetId ->
-                val pending = pendingCanvasConnection
-                if (pending != null && pending.first != targetId) {
-                    edges = edges.filterNot { it.fromNodeId == pending.first && it.fromPort == pending.second } +
-                        AutomationConnection(pending.first, pending.second, targetId)
-                    pendingCanvasConnection = null
-                    simulationResult = null
-                    status = "CONNECTED " + pending.second + " TO " + targetId.take(8)
-                }
+        KotlinFlowAutomationCanvas(
+            flow = currentFlow,
+            onFlowChanged = { updated ->
+                nodes = updated.nodes
+                edges = updated.connections
+                simulationResult = null
+                status = "GRAPH UPDATED"
             },
-            onNodePositionChanged = { nodeId, x, y ->
-                nodes = nodes.map { node ->
-                    if (node.id == nodeId) node.copy(config = node.config + mapOf("canvasX" to x.toString(), "canvasY" to y.toString())) else node
-                }
-            }
+            modifier = Modifier.fillMaxWidth().height(360.dp)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("BLOCK PALETTE", style = MaterialTheme.typography.titleMedium)
