@@ -96,4 +96,22 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals(record, database.genomeDao().observeRecent().first().single())
         assertEquals(record, database.genomeDao().getRecent().single())
     }
+    @Test fun workflowApprovalCanBePersistedAndRevoked() = runBlocking {
+        val record = WorkflowApprovalRecord(
+            workflowId = "approved-workflow",
+            scopeFingerprint = "fingerprint",
+            approvedAt = 200L,
+            approvedCapabilities = "",
+            status = WorkflowApprovalRecord.STATUS_ACTIVE
+        )
+        val dao = database.workflowApprovalDao()
+        dao.upsert(record)
+        assertEquals(record, dao.find("approved-workflow"))
+        assertEquals(1, dao.revoke("approved-workflow", 300L))
+        val revoked = dao.find("approved-workflow")
+        assertEquals(WorkflowApprovalRecord.STATUS_REVOKED, revoked?.status)
+        assertEquals(300L, revoked?.revokedAt)
+        assertTrue(dao.getActive().isEmpty())
+    }
+
 }
