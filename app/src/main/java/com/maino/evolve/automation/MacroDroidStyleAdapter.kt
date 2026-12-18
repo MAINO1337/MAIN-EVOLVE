@@ -12,6 +12,9 @@ import java.util.UUID
 object MacroDroidStyleAdapter {
     fun importMacroJson(raw: String): AutomationFlow {
         val root = JSONObject(raw)
+        // Our own v2 interchange embeds the canonical graph for lossless round-trip.
+        // Third-party MacroDroid-like JSON without this field uses the conservative mapper below.
+        root.optJSONObject("mainoFlow")?.let { return AutomationFlowCodec.decode(it.toString()) }
         val name = root.optString("name", "Imported macro")
         val nodes = mutableListOf<AutomationNode>()
         val trigger = root.optString("trigger", "MANUAL")
@@ -46,11 +49,12 @@ object MacroDroidStyleAdapter {
         }
         return JSONObject()
             .put("format", "MAINO_MACRO_INTERCHANGE")
-            .put("version", 1)
+            .put("version", 2)
             .put("name", flow.name)
             .put("trigger", trigger?.config?.get("sourceTrigger") ?: trigger?.type?.name ?: "MANUAL")
             .put("actions", actions)
             .put("constraints", constraints)
+            .put("mainoFlow", JSONObject(AutomationFlowCodec.encode(flow)))
             .toString(2)
     }
 
@@ -59,12 +63,18 @@ object MacroDroidStyleAdapter {
         for (index in 0 until items.length()) {
             val item = items.optJSONObject(index) ?: continue
             val typeName = item.optString("type", item.optString("name", "ACTION"))
-            val type = runCatching { AutomationBlockType.valueOf(typeName) }
-                .getOrElse { if (constraints) AutomationBlockType.CONDITION else AutomationBlockType.ACTION }
+            val parsedType = runCatching { AutomationBlockType.valueOf(typeName) }.getOrNull()
+            val type = parsedType ?: AutomationBlockType.OPAQUE_IMPORTED
             val config = item.keys().asSequence()
                 .filter { it !in setOf("type", "name") }
-                .associateWith { item.optString(it) }
-            nodes += AutomationNode(type = type, title = item.optString("name", type.displayName), config = config)
+                .associateWith { item.optString(it) } + if (parsedType == null) {
+                    mapOf("sourceMacroType" to typeName, "rawMacroItem" to item.toString())
+                } else emptyMap()
+            nodes += AutomationNode(
+                type = type,
+                title = item.optString("name", type.displayName),
+                config = config
+            )
         }
     }
 

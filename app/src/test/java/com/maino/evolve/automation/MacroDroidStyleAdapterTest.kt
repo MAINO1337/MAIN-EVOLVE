@@ -15,6 +15,41 @@ class MacroDroidStyleAdapterTest {
         assertEquals(flow.nodes.size - 1, flow.connections.size)
     }
 
+    @Test fun v2InterchangeRoundTripsTheCanonicalGraphLosslessly() {
+        val flow = AutomationFlow(
+            id = "round-trip",
+            name = "Branching macro",
+            nodes = listOf(
+                AutomationNode(id = "trigger", type = AutomationBlockType.TRIGGER, config = mapOf("event" to "MANUAL")),
+                AutomationNode(id = "condition", type = AutomationBlockType.CONDITION, config = mapOf("expression" to "batteryLevel > 20")),
+                AutomationNode(id = "yes", type = AutomationBlockType.LOG_EVENT, config = mapOf("message" to "yes")),
+                AutomationNode(id = "no", type = AutomationBlockType.OPAQUE_IMPORTED, config = mapOf("raw" to "keep"))
+            ),
+            connections = listOf(
+                AutomationConnection("trigger", "NEXT", "condition"),
+                AutomationConnection("condition", "YES", "yes"),
+                AutomationConnection("condition", "NO", "no")
+            ),
+            variables = mapOf("count" to "0"),
+            constraints = listOf("maxSteps=30"),
+            sourceFormat = "LLAMALAB_FLO_PARTIAL",
+            sourceVersion = "114",
+            sourcePayloadBase64 = "AAECAw=="
+        )
+        val exported = MacroDroidStyleAdapter.exportMacroJson(flow)
+        val restored = MacroDroidStyleAdapter.importMacroJson(exported)
+        assertEquals(flow, restored)
+    }
+
+    @Test fun unknownThirdPartyMacroActionsRemainOpaqueAndInert() {
+        val imported = MacroDroidStyleAdapter.importMacroJson(
+            """{"name":"Unknown action","trigger":"MANUAL","actions":[{"type":"SEND_SMS_SECRET","name":"Send SMS","recipient":"123"}]}"""
+        )
+        val opaque = imported.nodes.single { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+        assertEquals("SEND_SMS_SECRET", opaque.config["sourceMacroType"])
+        assertTrue(opaque.config["rawMacroItem"]!!.contains("recipient"))
+    }
+
     @Test fun exportsMacroInterchange() {
         val flow = AutomationFlow(
             name = "Battery alert",
@@ -27,5 +62,7 @@ class MacroDroidStyleAdapterTest {
         val json = MacroDroidStyleAdapter.exportMacroJson(flow)
         assertTrue(json.contains("MAINO_MACRO_INTERCHANGE"))
         assertTrue(json.contains("BATTERY"))
+        assertTrue(json.contains("\"mainoFlow\""))
+        assertTrue(json.contains("\"version\": 2"))
     }
 }
