@@ -121,7 +121,7 @@ object AutomateExpressionEvaluator {
                 val op = take().value
                 val right = comparison()
                 val equal = comparable(value, right)
-                value = if (op == "!=") number(!equal) else number(equal)
+                value = number(equal != null && if (op == "!=") !equal else equal)
             }
             return value
         }
@@ -488,11 +488,11 @@ object AutomateExpressionEvaluator {
             else -> null
         }
 
-        private fun comparable(a: Any?, b: Any?): Boolean = when {
+        private fun comparable(a: Any?, b: Any?): Boolean? = when {
             a == null || b == null -> a == null && b == null
             a is Number && b is Number -> compare(a, b) == 0
             a is String && b is String -> a == b
-            else -> false
+            else -> null
         }
         private fun asDouble(value: Any?): Double = when (value) {
             null -> 0.0
