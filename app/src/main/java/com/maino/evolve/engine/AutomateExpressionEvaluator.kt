@@ -147,9 +147,20 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("&", "|", "^")) {
                 val op = take().value
                 val right = shift()
-                val a = asLong(value).toInt()
-                val b = asLong(right).toInt()
-                value = when (op) { "&" -> a and b; "|" -> a or b; else -> a xor b }
+                value = if (value is BigInteger || right is BigInteger) {
+                    require(value is BigInteger && right is BigInteger) {
+                        "Cannot mix bigint and number operands in a bitwise expression."
+                    }
+                    when (op) {
+                        "&" -> value.and(right)
+                        "|" -> value.or(right)
+                        else -> value.xor(right)
+                    }
+                } else {
+                    val a = asLong(value).toInt()
+                    val b = asLong(right).toInt()
+                    when (op) { "&" -> a and b; "|" -> a or b; else -> a xor b }
+                }
             }
             return value
         }
@@ -158,9 +169,18 @@ object AutomateExpressionEvaluator {
             var value = additive()
             while (peek().value in setOf("<<", ">>", ">>>")) {
                 val op = take().value
-                val right = asLong(additive()).toInt() and 31
-                val a = asLong(value).toInt()
-                value = when (op) { "<<" -> a shl right; ">>" -> a shr right; else -> a ushr right }
+                val rightValue = additive()
+                val right = asLong(rightValue).toInt() and 31
+                value = if (value is BigInteger || rightValue is BigInteger) {
+                    require(value is BigInteger && rightValue is BigInteger) {
+                        "Cannot mix bigint and number operands in a shift expression."
+                    }
+                    require(op != ">>>") { "Zero-fill right shift is not supported for bigint." }
+                    if (op == "<<") value.shiftLeft(right) else value.shiftRight(right)
+                } else {
+                    val a = asLong(value).toInt()
+                    when (op) { "<<" -> a shl right; ">>" -> a shr right; else -> a ushr right }
+                }
             }
             return value
         }
@@ -223,7 +243,10 @@ object AutomateExpressionEvaluator {
 
         private fun unary(): Any? {
             if (accept("!")) return number(!truthy(unary()))
-            if (accept("~")) return asLong(unary()).toInt().inv()
+            if (accept("~")) {
+                val value = unary()
+                return if (value is BigInteger) value.not() else asLong(value).toInt().inv()
+            }
             if (accept("-")) {
                 val value = unary()
                 return if (value is BigInteger) value.negate() else -asDouble(value)
