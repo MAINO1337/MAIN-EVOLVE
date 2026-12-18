@@ -136,7 +136,7 @@ class AutomationFlowRuntime(
                     val source = node.config["value"].orEmpty()
                     val evaluated = try {
                         AutomateExpressionEvaluator.evaluate(source, variables)
-                    } catch (error: IllegalArgumentException) {
+                    } catch (error: Exception) {
                         return blocked(
                             trace,
                             variables,
