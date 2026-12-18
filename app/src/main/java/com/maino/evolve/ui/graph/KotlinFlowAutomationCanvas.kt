@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,11 +109,19 @@ fun KotlinFlowAutomationCanvas(
                 Text(node.data?.type?.family ?: "BLOCK", color = Color(0xFF39D5C8), fontSize = 9.sp)
                 Text(node.data?.title ?: node.id, color = Color(0xFFE4EDF2), fontSize = 11.sp)
             }
-            if (node.data?.type?.name == "CONDITION" || node.data?.type?.name == "BRANCH") {
-                Handle(type = HandleType.SOURCE, position = Position.RIGHT, nodeId = node.id, id = "YES")
-                Handle(type = HandleType.SOURCE, position = Position.BOTTOM, nodeId = node.id, id = "NO")
-            } else {
-                Handle(type = HandleType.SOURCE, position = Position.RIGHT, nodeId = node.id, id = "NEXT")
+            Column(
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 0.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                KotlinFlowGraphAdapter.sourcePortIds(flow, node.id).forEach { portId ->
+                    Handle(
+                        type = HandleType.SOURCE,
+                        position = Position.RIGHT,
+                        nodeId = node.id,
+                        id = portId,
+                        modifier = Modifier.offset(y = 0.dp)
+                    )
+                }
             }
         }
     }

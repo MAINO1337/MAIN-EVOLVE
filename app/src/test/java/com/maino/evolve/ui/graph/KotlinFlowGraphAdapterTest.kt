@@ -48,6 +48,22 @@ class KotlinFlowGraphAdapterTest {
     }
 
     @Test
+    fun sourcePortsMirrorImportedAndNativeBranchConnections() {
+        val flow = sampleFlow()
+        assertEquals(listOf("TRUE"), KotlinFlowGraphAdapter.sourcePortIds(flow, "trigger"))
+
+        val branch = AutomationNode(id = "branch", type = AutomationBlockType.CONDITION)
+        val branchFlow = flow.copy(
+            nodes = listOf(branch),
+            connections = listOf(AutomationConnection("branch", "YES", "yes"), AutomationConnection("branch", "NO", "no"))
+        )
+        assertEquals(listOf("YES", "NO"), KotlinFlowGraphAdapter.sourcePortIds(branchFlow, "branch"))
+
+        val unconnected = flow.copy(nodes = listOf(AutomationNode(id = "new", type = AutomationBlockType.OPEN_APP)), connections = emptyList())
+        assertEquals(listOf("NEXT"), KotlinFlowGraphAdapter.sourcePortIds(unconnected, "new"))
+    }
+
+    @Test
     fun supportsEmptyGraphsAndPreservesUnknownNodePayload() {
         val empty = sampleFlow().copy(nodes = emptyList(), connections = emptyList())
         assertTrue(KotlinFlowGraphAdapter.toEditorGraph(empty).nodes.isEmpty())

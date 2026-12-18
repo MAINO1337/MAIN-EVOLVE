@@ -47,6 +47,16 @@ object KotlinFlowGraphAdapter {
         return EditorGraph(nodes, edges)
     }
 
+    /** Returns exactly the output handles needed to represent this node's MAINO ports. */
+    fun sourcePortIds(flow: AutomationFlow, nodeId: String): List<String> {
+        val node = flow.nodes.firstOrNull { it.id == nodeId } ?: return emptyList()
+        val connected = flow.connections.filter { it.fromNodeId == nodeId }.map { it.fromPort }.distinct()
+        return when (node.type.name) {
+            "CONDITION", "BRANCH" -> (listOf("YES", "NO") + connected).distinct()
+            else -> connected.ifEmpty { listOf("NEXT") }
+        }
+    }
+
     /**
      * Applies the editor's current graph back to the canonical MAINO model.
      * Flow metadata, variables, constraints, import provenance and original
