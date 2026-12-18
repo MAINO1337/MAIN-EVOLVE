@@ -71,6 +71,15 @@ class KotlinFlowGraphAdapterTest {
     }
 
     @Test
+    fun typedDecisionAndForEachNodesExposeTheirRequiredOutputHandles() {
+        val battery = AutomationNode(id = "battery", type = AutomationBlockType.CHECK_BATTERY)
+        val each = AutomationNode(id = "each", type = AutomationBlockType.FOR_EACH)
+        val flow = sampleFlow().copy(nodes = listOf(battery, each), connections = emptyList())
+        assertEquals(listOf("YES", "NO"), KotlinFlowGraphAdapter.sourcePortIds(flow, "battery"))
+        assertEquals(listOf("DO", "OK"), KotlinFlowGraphAdapter.sourcePortIds(flow, "each"))
+    }
+
+    @Test
     fun supportsEmptyGraphsAndPreservesUnknownNodePayload() {
         val empty = sampleFlow().copy(nodes = emptyList(), connections = emptyList())
         assertTrue(KotlinFlowGraphAdapter.toEditorGraph(empty).nodes.isEmpty())

@@ -52,7 +52,8 @@ object KotlinFlowGraphAdapter {
         val node = flow.nodes.firstOrNull { it.id == nodeId } ?: return emptyList()
         val connected = flow.connections.filter { it.fromNodeId == nodeId }.map { it.fromPort }.distinct()
         return when (node.type.name) {
-            "CONDITION", "BRANCH" -> (listOf("YES", "NO") + connected).distinct()
+            "CONDITION", "BRANCH", "CHECK_NETWORK", "CHECK_BATTERY", "CHECK_CHARGING",
+            "CHECK_WIFI_SSID", "CHECK_TIME_RANGE" -> (listOf("YES", "NO") + connected).distinct()
             "FOR_EACH" -> (listOf("DO", "OK") + connected).distinct()
             "LOOP" -> (listOf("NEXT", "ERROR") + connected).distinct()
             else -> connected.ifEmpty { listOf("NEXT") }

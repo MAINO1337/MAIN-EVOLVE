@@ -211,12 +211,27 @@ fun AutomationStudio(
                         DropdownMenuItem(
                             text = { Text(type.family + ": " + type.displayName) },
                             onClick = {
-                                val config = if (type == AutomationBlockType.LOOP) mapOf("maxIterations" to "3") else emptyMap()
+                                val config = when (type) {
+                                    AutomationBlockType.LOOP -> mapOf("maxIterations" to "3")
+                                    AutomationBlockType.FOR_EACH -> mapOf("container" to "[]")
+                                    else -> emptyMap()
+                                }
                                 val added = AutomationNode(type = type, config = config)
                                 val previous = nodes.lastOrNull()
                                 nodes = nodes + added
-                                if (previous != null && edges.none { it.fromNodeId == previous.id && it.fromPort == "NEXT" }) {
-                                    edges = edges + AutomationConnection(previous.id, "NEXT", added.id)
+                                val defaultPort = when (previous?.type) {
+                                    AutomationBlockType.END -> null
+                                    AutomationBlockType.FOR_EACH -> "DO"
+                                    AutomationBlockType.CONDITION, AutomationBlockType.BRANCH,
+                                    AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
+                                    AutomationBlockType.CHECK_CHARGING, AutomationBlockType.CHECK_WIFI_SSID,
+                                    AutomationBlockType.CHECK_TIME_RANGE -> "YES"
+                                    else -> "NEXT"
+                                }
+                                if (previous != null && defaultPort != null &&
+                                    edges.none { it.fromNodeId == previous.id && it.fromPort == defaultPort }
+                                ) {
+                                    edges = edges + AutomationConnection(previous.id, defaultPort, added.id)
                                 }
                                 menuExpanded = false
                                 simulationResult = null

@@ -40,6 +40,41 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).issues.any { it.code == "NO_TRIGGER" })
     }
 
+    @Test fun acceptsForEachWithDoLoopAndNoOkTarget() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val each = AutomationNode(type = AutomationBlockType.FOR_EACH, config = mapOf("container" to "items"))
+        val body = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val flow = AutomationFlow(
+            name = "For Each",
+            nodes = listOf(trigger, each, body),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", each.id),
+                AutomationConnection(each.id, "DO", body.id),
+                AutomationConnection(body.id, "NEXT", each.id)
+            )
+        )
+        assertTrue(validator.validate(flow).issues.toString(), validator.validate(flow).valid)
+    }
+
+    @Test fun rejectsForEachWithoutContainerOrReturningDoPath() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val each = AutomationNode(type = AutomationBlockType.FOR_EACH)
+        val body = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Broken For Each",
+            nodes = listOf(trigger, each, body, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", each.id),
+                AutomationConnection(each.id, "DO", body.id),
+                AutomationConnection(body.id, "NEXT", end.id)
+            )
+        )
+        val codes = validator.validate(flow).issues.map { it.code }
+        assertTrue("EMPTY_FOR_EACH_CONTAINER" in codes)
+        assertTrue("FOR_EACH_DO_NOT_RETURN" in codes)
+    }
+
     @Test fun rejectsUnboundedLoops() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val loop = AutomationNode(type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "0"))
