@@ -83,6 +83,10 @@ class AutomateExpressionBoundaryTest {
         }
     }
 
+    @Test fun textEscapesSupportUnicodeAndLiteralInterpolationBraces() {
+        assertEquals("Literal {name} and A", AutomateExpressionEvaluator.evaluate("\"Literal \\{name} and \\u0041\""))
+    }
+
     @Test fun parserRejectsExcessiveNestingAndInputSize() {
         val deeplyNested = "(".repeat(80) + "1" + ")".repeat(80)
         assertThrows(IllegalArgumentException::class.java) {
