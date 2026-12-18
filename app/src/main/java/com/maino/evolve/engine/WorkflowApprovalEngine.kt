@@ -100,7 +100,7 @@ class WorkflowApprovalEngine(
             fun field(value: String) { append(value.length).append(':').append(value) }
             fun endRecord() { append(';') }
             field("flow"); field(flow.id); field(flow.name)
-            field(flow.sourceFormat); field(flow.sourceVersion); endRecord()
+            field(flow.sourceFormat); field(flow.sourceVersion); field(flow.sourcePayloadBase64.orEmpty()); endRecord()
             flow.nodes.sortedBy { it.id }.forEach { node ->
                 field("node"); field(node.id); field(node.type.name); field(node.title)
                 node.config.toSortedMap().forEach { (key, value) ->
