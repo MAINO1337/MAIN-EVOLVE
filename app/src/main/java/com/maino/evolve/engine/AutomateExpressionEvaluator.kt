@@ -69,6 +69,7 @@ object AutomateExpressionEvaluator {
         private val tokens = tokenize(source)
         private var position = 0
         private var depth = 0
+        private var suppressEvaluation = false
 
         fun parse(): Any? {
             val result = conditional()
@@ -79,29 +80,38 @@ object AutomateExpressionEvaluator {
         private fun conditional(): Any? = nested {
             val condition = logicalOr()
             if (accept("?")) {
-                val yes = conditional()
+                val takeYes = truthy(condition)
+                val yes = if (takeYes && !suppressEvaluation) conditional()
+                    else withoutEvaluation { conditional() }
                 expect(":")
-                val no = conditional()
-                if (truthy(condition)) yes else no
+                val no = if (!takeYes && !suppressEvaluation) conditional()
+                    else withoutEvaluation { conditional() }
+                if (suppressEvaluation) null else if (takeYes) yes else no
             } else condition
         }
 
         private fun logicalOr(): Any? {
             var value = logicalAnd()
             while (accept("||")) {
-                val right = logicalAnd()
-                if (!truthy(value)) value = right
+                if (suppressEvaluation || truthy(value)) {
+                    withoutEvaluation { logicalAnd() }
+                } else {
+                    value = logicalAnd()
+                }
             }
-            return value
+            return if (suppressEvaluation) null else value
         }
 
         private fun logicalAnd(): Any? {
             var value = equality()
             while (accept("&&")) {
-                val right = equality()
-                if (truthy(value)) value = right
+                if (suppressEvaluation || !truthy(value)) {
+                    withoutEvaluation { equality() }
+                } else {
+                    value = equality()
+                }
             }
-            return value
+            return if (suppressEvaluation) null else value
         }
 
         private fun equality(): Any? {
@@ -173,6 +183,10 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("*", "/", "//", "%")) {
                 val op = take().value
                 val rightValue = unary()
+                if (suppressEvaluation) {
+                    value = null
+                    continue
+                }
                 val right = asDouble(rightValue)
                 val left = asDouble(value)
                 value = if (value is BigInteger && rightValue is BigInteger) {
@@ -280,7 +294,8 @@ object AutomateExpressionEvaluator {
                     // Automate variable identifiers are case-insensitive. Preserve the
                     // original stored key/value, but resolve by case-insensitive name.
                     val raw = variables.entries.firstOrNull { it.key.equals(token.value, ignoreCase = true) }?.value
-                        ?: throw IllegalArgumentException("Unknown variable '${token.value}'.")
+                        ?: if (suppressEvaluation) null
+                        else throw IllegalArgumentException("Unknown variable '${token.value}'.")
                     when {
                         raw.startsWith("[") || raw.startsWith("{") -> Parser(raw, variables).parse()
                         raw.equals("true", true) -> 1
@@ -301,6 +316,12 @@ object AutomateExpressionEvaluator {
             return try { block() } finally { depth-- }
         }
 
+        private fun <T> withoutEvaluation(block: () -> T): T {
+            val previous = suppressEvaluation
+            suppressEvaluation = true
+            return try { block() } finally { suppressEvaluation = previous }
+        }
+
         private fun peek() = tokens[position]
         private fun take() = tokens[position++]
         private fun accept(value: String): Boolean =
@@ -308,6 +329,7 @@ object AutomateExpressionEvaluator {
         private fun expect(value: String) { require(accept(value)) { "Expected '$value', found '${peek().value}'." } }
 
         private fun callFunction(name: String, args: List<Any?>): Any? {
+            if (suppressEvaluation) return null
             fun arg(index: Int): Any? = args.getOrNull(index)
             fun text(index: Int): String = stringify(arg(index))
             fun number(index: Int): Double = asDouble(arg(index))
@@ -395,6 +417,7 @@ object AutomateExpressionEvaluator {
         }
 
         private fun interpolate(value: String, variables: Map<String, String>): String {
+            if (suppressEvaluation) return value
             val pattern = Regex("\\{([^{}]+)}")
             return pattern.replace(value) { match ->
                 val expression = match.groupValues[1].substringBefore(';').trim()
