@@ -68,6 +68,14 @@ jobs:
           echo "::error::Unable to install $image after three attempts."
           exit 1
 
+      - name: Diagnose Linux hardware acceleration
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner: $(uname -a)"
+          if [ -e /dev/kvm ]; then ls -l /dev/kvm; else echo "::error::/dev/kvm is unavailable on this runner."; fi
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+
       - name: Run all configured Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -76,7 +84,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 2048 -cores 2 -no-metrics
-          emulator-boot-timeout: 1800
+          emulator-boot-timeout: 900
+          disable-linux-hw-accel: false
           channel: stable
           script: 'gradle --build-cache --parallel connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
 
