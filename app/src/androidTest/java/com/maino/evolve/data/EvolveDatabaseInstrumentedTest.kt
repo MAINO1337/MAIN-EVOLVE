@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -195,4 +196,57 @@ class EvolveDatabaseInstrumentedTest {
         ))
         assertEquals("DRAFT", dao.findById(original.id)?.status)
     }
+
+    @Test fun approvalRepositoryPersistsApprovalRevalidatesEditsAndRevokes() = runBlocking {
+        val workflowRepository = WorkflowRepository(database.workflowDao())
+        val approvalRepository = WorkflowApprovalRepository(
+            database.workflowDao(),
+            database.workflowApprovalDao()
+        )
+        val flow = AutomationFlow(
+            id = "approval-repository-integration",
+            name = "Approval repository integration",
+            nodes = listOf(
+                AutomationNode(id = "trigger", type = AutomationBlockType.TRIGGER),
+                AutomationNode(
+                    id = "log",
+                    type = AutomationBlockType.LOG_EVENT,
+                    config = mapOf("message" to "approval integration test")
+                ),
+                AutomationNode(id = "end", type = AutomationBlockType.END)
+            ),
+            connections = listOf(
+                AutomationConnection("trigger", "NEXT", "log"),
+                AutomationConnection("log", "NEXT", "end")
+            )
+        )
+
+        workflowRepository.saveFlow(flow)
+        assertTrue(approvalRepository.approve(flow.id, userConfirmed = false).isFailure)
+        assertEquals("DRAFT", database.workflowDao().findById(flow.id)?.status)
+        assertFalse(approvalRepository.isApprovedAndCurrent(flow.id))
+
+        val approval = approvalRepository.approve(flow.id, userConfirmed = true).getOrThrow()
+        assertEquals(flow.id, approval.workflowId)
+        assertEquals(WorkflowApprovalRecord.STATUS_ACTIVE, approval.status)
+        assertEquals("APPROVED", database.workflowDao().findById(flow.id)?.status)
+        assertTrue(approvalRepository.isApprovedAndCurrent(flow.id))
+
+        // Re-saving the identical definition must not invalidate its approval.
+        workflowRepository.saveFlow(flow)
+        assertTrue(approvalRepository.isApprovedAndCurrent(flow.id))
+
+        // A changed definition resets the workflow to DRAFT and invalidates the old receipt.
+        workflowRepository.saveFlow(flow.copy(name = "Edited after approval"))
+        assertEquals("DRAFT", database.workflowDao().findById(flow.id)?.status)
+        assertFalse(approvalRepository.isApprovedAndCurrent(flow.id))
+
+        // Revocation is persisted and the workflow status is also withdrawn.
+        assertTrue(approvalRepository.revoke(flow.id))
+        assertEquals(WorkflowApprovalRecord.STATUS_REVOKED,
+            database.workflowApprovalDao().find(flow.id)?.status)
+        assertEquals("REVOKED", database.workflowDao().findById(flow.id)?.status)
+        assertFalse(approvalRepository.isApprovedAndCurrent(flow.id))
+    }
+
 }
