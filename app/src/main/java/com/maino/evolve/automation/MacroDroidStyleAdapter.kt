@@ -24,8 +24,8 @@ object MacroDroidStyleAdapter {
         )
         val constraints = mutableListOf<AutomationNode>()
         val actions = mutableListOf<AutomationNode>()
-        appendItems(root.optJSONArray("constraints"), constraints, true)
-        appendItems(root.optJSONArray("actions"), actions, false)
+        appendItems(root.optJSONArray("constraints"), constraints)
+        appendItems(root.optJSONArray("actions"), actions)
         val end = AutomationNode(type = AutomationBlockType.END)
         val nodes = listOf(trigger) + constraints + actions + end
         val connections = mutableListOf<AutomationConnection>()
@@ -71,7 +71,7 @@ object MacroDroidStyleAdapter {
             .toString(2)
     }
 
-    private fun appendItems(items: JSONArray?, nodes: MutableList<AutomationNode>, constraints: Boolean) {
+    private fun appendItems(items: JSONArray?, nodes: MutableList<AutomationNode>) {
         if (items == null) return
         for (index in 0 until items.length()) {
             val item = items.optJSONObject(index) ?: continue
