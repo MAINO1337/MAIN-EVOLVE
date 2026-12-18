@@ -70,6 +70,7 @@ object AutomateExpressionEvaluator {
         private var position = 0
         private var depth = 0
         private var suppressEvaluation = false
+        private val nowTimestamp = System.currentTimeMillis() / 1000.0
 
         fun parse(): Any? {
             val result = conditional()
@@ -243,8 +244,6 @@ object AutomateExpressionEvaluator {
                 token.kind == Kind.NUMBER -> parseNumber(token.value)
                 token.kind == Kind.STRING -> interpolate(token.value, variables)
                 token.value == "null" -> null
-                token.value == "true" -> 1
-                token.value == "false" -> 0
                 token.value == "(" -> conditional().also { expect(")") }
                 token.value == "[" -> {
                     val result = mutableListOf<Any?>()
@@ -289,7 +288,10 @@ object AutomateExpressionEvaluator {
                             }
                         }
                         callFunction(token.value, arguments)
-                    } else if (token.value == "Now") System.currentTimeMillis() / 1000.0
+                    } else if (token.value.equals("Now", ignoreCase = true)) nowTimestamp
+                    else if (token.value.equals("Infinity", ignoreCase = true)) Double.POSITIVE_INFINITY
+                    else if (token.value.equals("NaN", ignoreCase = true)) Double.NaN
+                    else if (token.value.equals("Pi", ignoreCase = true)) Math.PI
                     else {
                     // Automate variable identifiers are case-insensitive. Preserve the
                     // original stored key/value, but resolve by case-insensitive name.
@@ -299,8 +301,6 @@ object AutomateExpressionEvaluator {
                     when {
                         raw == null -> null
                         raw.startsWith("[") || raw.startsWith("{") -> Parser(raw, variables).parse()
-                        raw.equals("true", true) -> 1
-                        raw.equals("false", true) -> 0
                         raw.toDoubleOrNull() != null -> raw.toDouble()
                         else -> raw
                     }
