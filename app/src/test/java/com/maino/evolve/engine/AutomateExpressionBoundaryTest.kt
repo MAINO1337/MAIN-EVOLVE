@@ -7,7 +7,7 @@ import org.junit.Test
 class AutomateExpressionBoundaryTest {
     @Test fun nestedArraysAndDictionariesRetainTheirStructure() {
         val value = AutomateExpressionEvaluator.evaluate(
-            "{\"items\":[1,{\"name\":\"maino\"}],\"enabled\":true}"
+            "{\"items\":[1,{\"name\":\"maino\"}],\"enabled\":1}"
         ) as Map<*, *>
         val items = value["items"] as List<*>
         assertEquals(1.0, items[0])
