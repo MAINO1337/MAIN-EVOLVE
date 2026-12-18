@@ -351,6 +351,28 @@ class AutomationFlowRuntimeTest {
         assertEquals("[99.0,99.0,30.0]", result.variables["items"])
     }
 
+    @Test fun virtualSimulatorExecutesForEachAgainstAnInMemoryArray() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val each = AutomationNode(type = AutomationBlockType.FOR_EACH, config = mapOf(
+            "container" to "items", "valueVariable" to "entry", "indexVariable" to "idx"
+        ))
+        val log = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("simulated-for-each", "Simulated For Each", listOf(trigger, each, log, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = each.id),
+            AutomationConnection(each.id, "DO", log.id),
+            AutomationConnection(each.id, "OK", end.id),
+            AutomationConnection(log.id, toNodeId = each.id)
+        ))
+        val result = AutomationFlowSimulator().run(
+            flow, "MANUAL", VirtualDeviceState(arrays = mapOf("items" to listOf("alpha", "beta")))
+        )
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals(2, result.finalState.simulatedLogEntries)
+        assertEquals("1.0", result.finalState.variables["idx"])
+        assertTrue(result.trace.any { it == "SIMULATED FOR EACH COMPLETE" })
+    }
+
     @Test fun invalidConditionExpressionBlocksInsteadOfSilentlyTakingNoBranch() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val condition = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf(

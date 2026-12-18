@@ -67,17 +67,13 @@ class AutomationFlowValidator {
             if (doTarget != null) {
                 val visited = mutableSetOf<String>()
                 val pending = ArrayDeque<String>()
-                var returnsToInput = false
                 pending.add(doTarget)
                 while (pending.isNotEmpty()) {
                     val current = pending.removeFirst()
-                    if (current == node.id) {
-                        returnsToInput = true
-                        break
-                    }
+                    if (current == node.id) break
                     if (visited.add(current)) adjacency[current].orEmpty().forEach(pending::addLast)
                 }
-                if (!returnsToInput) {
+                if (node.id !in visited && doTarget != node.id) {
                     issues += FlowValidationIssue("FOR_EACH_DO_NOT_RETURN", "The For Each DO path must loop back to the same For Each block.", node.id)
                 }
             }
