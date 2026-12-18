@@ -42,6 +42,7 @@ fun AutomationStudio(
     workflows: List<WorkflowRecord>,
     onSave: (AutomationFlow) -> Unit,
     onApprove: (AutomationFlow) -> Unit,
+    onRevoke: (String) -> Unit,
     onRun: (AutomationFlow) -> Unit,
     onSchedule: (AutomationFlow, Long) -> Unit,
     onScheduleDaily: (AutomationFlow, String) -> Unit,
@@ -367,6 +368,16 @@ fun AutomationStudio(
             enabled = validation.valid && selectedRecord != null && selectedRecord.status != "APPROVED",
             modifier = Modifier.fillMaxWidth()
         ) { Text("APPROVE SAVED WORKFLOW") }
+
+        if (selectedRecord?.status == "APPROVED") {
+            OutlinedButton(
+                onClick = {
+                    onRevoke(selectedRecord.id)
+                    status = "APPROVAL REVOCATION REQUESTED"
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("REVOKE WORKFLOW APPROVAL") }
+        }
 
         Button(
             onClick = { onRun(currentFlow); status = "EXECUTION REQUEST QUEUED — RELEASE GATE ENFORCED" },
