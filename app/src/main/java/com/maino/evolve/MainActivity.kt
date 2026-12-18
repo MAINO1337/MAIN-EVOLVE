@@ -34,9 +34,6 @@ import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
-import com.maino.evolve.engine.AndroidDeviceConditionEvaluator
-import com.maino.evolve.engine.AndroidWorkflowActionDispatcher
-import com.maino.evolve.engine.AutomationFlowRuntime
 import com.maino.evolve.engine.WorkflowScheduler
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
@@ -72,12 +69,6 @@ class MainActivity : ComponentActivity() {
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val workflowExecutionDao = database.workflowExecutionDao()
-        val workflowRuntime = AutomationFlowRuntime(
-            actionDispatcher = AndroidWorkflowActionDispatcher(this) { message ->
-                lifecycleScope.launch { eventRepository.record("WORKFLOW_ACTION", "WorkflowRuntime", message) }
-            },
-            conditionEvaluator = AndroidDeviceConditionEvaluator(this)
-        )
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         lifecycleScope.launch(Dispatchers.IO) {
@@ -224,45 +215,12 @@ class MainActivity : ComponentActivity() {
                     onRunAutomationFlow = { flow ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
-                            val startedAt = System.currentTimeMillis()
-                            val executionId = java.util.UUID.randomUUID().toString()
-                            workflowExecutionDao.insert(WorkflowExecutionRecord(
-                                id = executionId,
-                                workflowId = flow.id,
-                                workflowName = flow.name.take(80),
-                                trigger = "MANUAL",
-                                startedAt = startedAt,
-                                finishedAt = startedAt,
-                                completed = false,
-                                trace = "RUNNING",
-                                blockedReason = "RUNNING"
-                            ))
-                            val result = withContext(Dispatchers.IO) {
-                                workflowRuntime.execute(flow, "MANUAL", flow.variables)
-                            }
-                            val finishedAt = System.currentTimeMillis()
-                            workflowExecutionDao.insert(WorkflowExecutionRecord(
-                                id = executionId,
-                                workflowId = flow.id,
-                                workflowName = flow.name.take(80),
-                                trigger = "MANUAL",
-                                startedAt = startedAt,
-                                finishedAt = finishedAt,
-                                completed = result.completed,
-                                trace = result.trace.joinToString("\n").take(30_000),
-                                blockedReason = result.blockedReason.orEmpty().take(2_000)
-                            ))
-                            eventRepository.record(
-                                if (result.completed) "WORKFLOW_COMPLETED" else "WORKFLOW_BLOCKED",
-                                "WorkflowRuntime",
-                                flow.name + ": " + (result.blockedReason ?: "Completed"),
-                                "workflowId=" + flow.id
-                            )
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(this@MainActivity,
-                                    if (result.completed) "Workflow completed." else "Workflow blocked: " + result.blockedReason,
-                                    Toast.LENGTH_LONG).show()
-                            }
+                            WorkflowScheduler.enqueue(this@MainActivity, flow.id, "MANUAL")
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Execution request queued. The worker will enforce approval and release gates; live dispatch is currently disabled.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     },
                     onScheduleAutomationFlow = { flow, intervalMinutes ->
