@@ -61,6 +61,15 @@ class AutomateExpressionBoundaryTest {
         }
     }
 
+    @Test fun comparisonOperatorsFollowAutomateTypeRules() {
+        assertEquals(1, AutomateExpressionEvaluator.evaluate("null < -5"))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("5 < \"text\""))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("5 > \"text\""))
+        assertEquals(1, AutomateExpressionEvaluator.evaluate("\"A\" < \"a\""))
+        assertEquals(1, AutomateExpressionEvaluator.evaluate("null = null"))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("[1] = [1]"))
+    }
+
     @Test fun parserRejectsExcessiveNestingAndInputSize() {
         val deeplyNested = "(".repeat(80) + "1" + ")".repeat(80)
         assertThrows(IllegalArgumentException::class.java) {
