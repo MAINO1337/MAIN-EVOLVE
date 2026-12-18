@@ -1,0 +1,75 @@
+package com.maino.evolve.engine
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class WorkflowFiberCoordinatorTest {
+    @Test fun subroutineClonesVariablesAndReturnsOnlyRequestedNames() {
+        val coordinator = WorkflowFiberCoordinator("root", mapOf("Mode" to "safe", "count" to "1"))
+        val child = coordinator.startSubroutine("root", "sub", setOf("COUNT"))
+        assertEquals(WorkflowFiberStatus.WAITING_FOR_CHILD, coordinator.snapshot("root").status)
+        coordinator.updateVariable("sub", "count", "2")
+        coordinator.updateVariable("sub", "privateValue", "child-only")
+        assertEquals("1", coordinator.snapshot("root").variables["count"])
+        coordinator.complete("sub")
+        val parent = coordinator.snapshot("root")
+        assertEquals(WorkflowFiberStatus.READY, parent.status)
+        assertEquals("2", parent.variables["count"])
+        assertFalse(parent.variables.containsKey("privateValue"))
+        assertEquals(WorkflowFiberKind.SUBROUTINE, child.kind)
+    }
+
+    @Test fun forkRunsIndependentlyAndDoesNotMergeVariables() {
+        val coordinator = WorkflowFiberCoordinator("root", mapOf("state" to "parent"))
+        val child = coordinator.startFork("root", "fork")
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot("root").status)
+        coordinator.updateVariable(child.id, "state", "child")
+        coordinator.complete(child.id)
+        assertEquals("parent", coordinator.snapshot("root").variables["state"])
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot("root").status)
+    }
+
+    @Test fun subroutineFailurePropagatesToWaitingCallerButForkFailureIsIsolated() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val subroutine = coordinator.startSubroutine("root", "sub")
+        coordinator.fail(subroutine.id, "subroutine error")
+        assertEquals(WorkflowFiberStatus.FAILED, coordinator.snapshot("root").status)
+
+        val forkCoordinator = WorkflowFiberCoordinator("root2")
+        val fork = forkCoordinator.startFork("root2", "fork")
+        forkCoordinator.fail(fork.id, "fork error")
+        assertEquals(WorkflowFiberStatus.RUNNING, forkCoordinator.snapshot("root2").status)
+        assertEquals(WorkflowFiberStatus.FAILED, forkCoordinator.snapshot("fork").status)
+    }
+
+    @Test fun stoppingParentCancelsOnlyChildrenConfiguredToStopWithParent() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val stoppedChild = coordinator.startFork("root", "stopped", stopWithParent = true)
+        val independentChild = coordinator.startFork("root", "independent", stopWithParent = false)
+        coordinator.stop("stopped", "root")
+        assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot("root").status)
+        assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot(stoppedChild.id).status)
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot(independentChild.id).status)
+    }
+
+    @Test fun fiberStopCannotTargetTheRequestingFiber() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        try {
+            coordinator.stop("root", "root")
+            fail("Stopping the current fiber must be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("different"))
+        }
+    }
+
+    @Test fun duplicateFiberIdsAreRejected() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        coordinator.startFork("root", "child")
+        try {
+            coordinator.startFork("root", "child")
+            fail("Duplicate fiber IDs must be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("unique"))
+        }
+    }
+}
