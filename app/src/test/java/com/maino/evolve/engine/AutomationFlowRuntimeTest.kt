@@ -252,6 +252,32 @@ class AutomationFlowRuntimeTest {
         assertEquals("[42.0,\"new\",2.0]", result.variables["items"])
     }
 
+    @Test fun arrayBlocksUseAutomateDefaultIndicesAndPadWithNull() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val add = AutomationNode(type = AutomationBlockType.ARRAY_ADD, config = mapOf(
+            "arrayName" to "items", "index" to "3", "value" to "7"
+        ))
+        val set = AutomationNode(type = AutomationBlockType.ARRAY_SET, config = mapOf(
+            "arrayName" to "items", "index" to "null", "value" to "9"
+        ))
+        val remove = AutomationNode(type = AutomationBlockType.ARRAY_REMOVE, config = mapOf(
+            "arrayName" to "items", "oldValueVariable" to "removed"
+        ))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("array-defaults", "Array defaults", listOf(trigger, add, set, remove, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = add.id),
+            AutomationConnection(add.id, toNodeId = set.id),
+            AutomationConnection(set.id, toNodeId = remove.id),
+            AutomationConnection(remove.id, toNodeId = end.id)
+        ))
+        val result = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(flow, "MANUAL", mapOf("items" to "[1]"))
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("[null,null,7.0,9.0]", result.variables["items"])
+        assertEquals("1.0", result.variables["removed"])
+    }
+
     @Test fun executesDictionaryPutAndRemoveAndCapturesOldValue() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val put = AutomationNode(type = AutomationBlockType.DICTIONARY_PUT, config = mapOf(
