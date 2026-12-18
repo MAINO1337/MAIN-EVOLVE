@@ -40,6 +40,7 @@ import com.maino.evolve.data.WorkflowRecord
 @Composable
 fun AutomationStudio(
     workflows: List<WorkflowRecord>,
+    observationEnabled: Boolean,
     onSave: (AutomationFlow) -> Unit,
     onApprove: (AutomationFlow) -> Unit,
     onRevoke: (String) -> Unit,
@@ -104,6 +105,7 @@ fun AutomationStudio(
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
+        ActionCapabilityPanel(observationEnabled = observationEnabled)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onImport, modifier = Modifier.weight(1f)) { Text("IMPORT FILE") }
             OutlinedButton(onClick = { onExport(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT EVOLVE JSON") }
