@@ -60,7 +60,7 @@ abstract class EvolveDatabase : RoomDatabase() {
 
         // Version 4 already contains this branch's execution-history schema.
         // Add approvals independently; do not replace or recreate workflow_executions.
-        private val MIGRATION_4_5 = object : Migration(4, 5) {
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(
                     "CREATE TABLE IF NOT EXISTS workflow_approvals (" +
