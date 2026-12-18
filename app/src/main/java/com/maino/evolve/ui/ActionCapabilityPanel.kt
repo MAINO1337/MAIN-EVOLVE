@@ -39,14 +39,18 @@ fun ActionCapabilityPanel(observationEnabled: Boolean) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var shizukuState by remember { mutableStateOf(ShizukuTerminal().state()) }
+    var permissionRefreshKey by remember { mutableStateOf(0) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) shizukuState = ShizukuTerminal().state()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                shizukuState = ShizukuTerminal().state()
+                permissionRefreshKey++
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val environment = remember(context, observationEnabled, shizukuState) {
+    val environment = remember(context, observationEnabled, shizukuState, permissionRefreshKey) {
         CapabilityEnvironment(
             apiLevel = android.os.Build.VERSION.SDK_INT,
             observationEnabled = observationEnabled,
