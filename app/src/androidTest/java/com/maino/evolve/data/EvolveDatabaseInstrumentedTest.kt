@@ -1,7 +1,6 @@
 package com.maino.evolve.data
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import org.junit.Assert.assertNotNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
