@@ -88,9 +88,11 @@ fun KotlinFlowAutomationCanvas(
         nodesDraggable = true,
         nodesConnectable = true,
         elementsSelectable = true,
-        background = { Background(variant = BackgroundVariant.DOTS) },
-        controls = { Controls() },
-        miniMap = { MiniMap() }
+        overlay = {
+            Background(variant = BackgroundVariant.DOTS)
+            Controls()
+            MiniMap()
+        }
     ) { node ->
         Box(
             modifier = Modifier
