@@ -71,6 +71,30 @@ class RecurringTaskPatternAnalyzerTest {
         }.isFailure)
     }
 
+    @Test fun doesNotMergeDifferentEventOrdersIntoOneRecurringPattern() {
+        val day = 86_400_000L
+        fun orderedSession(start: Long, suffix: String, types: List<String>): TaskSession {
+            val events = types.mapIndexed { index, type ->
+                DeviceEvent("$suffix-$index", type, "test", start + index, "")
+            }
+            return TaskSession(start, start + types.size, events, types, "")
+        }
+        val firstOrder = listOf("SCREEN_ON", "NETWORK_AVAILABLE", "SCREEN_OFF")
+        val secondOrder = listOf("SCREEN_ON", "SCREEN_OFF", "NETWORK_AVAILABLE")
+        val sessions = listOf(
+            orderedSession(1_000_000L, "a", firstOrder),
+            orderedSession(1_000_000L + day, "b", firstOrder),
+            orderedSession(1_000_000L + 2 * day, "c", firstOrder),
+            orderedSession(5_000_000L, "d", secondOrder),
+            orderedSession(5_000_000L + day, "e", secondOrder),
+            orderedSession(5_000_000L + 2 * day, "f", secondOrder)
+        )
+        val result = analyzer.analyse(sessions)
+        assertEquals(2, result.size)
+        assertTrue(result.any { it.eventSignature == "SCREEN_ON|NETWORK_AVAILABLE|SCREEN_OFF" })
+        assertTrue(result.any { it.eventSignature == "SCREEN_ON|SCREEN_OFF|NETWORK_AVAILABLE" })
+    }
+
     @Test fun doesNotOverflowNextPrediction() {
         val interval = 86_400_000L
         val base = Long.MAX_VALUE - interval + 1L

@@ -105,6 +105,15 @@ class TaskSessionAnalyzerTest {
         assertTrue(analyzer.analyse(listOf(event("1", "SCREEN_ON", 1_000L))).isEmpty())
     }
 
+    @Test fun preservesRepeatedEventCyclesInTaskSequence() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "SCREEN_ON", 1_000L),
+            event("2", "SCREEN_OFF", 2_000L),
+            event("3", "SCREEN_ON", 3_000L)
+        ))
+        assertEquals(listOf("SCREEN_ON", "SCREEN_OFF", "SCREEN_ON"), sessions.single().eventTypes)
+    }
+
     @Test fun enforcesInputBounds() {
         assertTrue(runCatching { analyzer.analyse(emptyList(), maximumIdleGapMillis = 0L) }.isFailure)
         assertTrue(runCatching { analyzer.analyse(emptyList(), minimumEvents = 0) }.isFailure)

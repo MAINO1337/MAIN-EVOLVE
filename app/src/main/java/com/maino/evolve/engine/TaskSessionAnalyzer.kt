@@ -51,7 +51,10 @@ class TaskSessionAnalyzer {
                 startTimestamp = group.first().timestamp,
                 endTimestamp = group.last().timestamp,
                 events = group.toList(),
-                eventTypes = group.map { it.type }.distinct(),
+                eventTypes = group.map { it.type }.fold(mutableListOf<String>()) { sequence, type ->
+                    if (sequence.lastOrNull() != type) sequence += type
+                    sequence
+                },
                 contextFingerprint = fingerprint(group)
             )
         }

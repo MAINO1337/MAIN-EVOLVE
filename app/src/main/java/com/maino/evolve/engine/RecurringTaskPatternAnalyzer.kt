@@ -29,7 +29,7 @@ class RecurringTaskPatternAnalyzer {
 
         return sessions
             .filter { it.startTimestamp > 0L && it.eventTypes.isNotEmpty() }
-            .groupBy { it.eventTypes.distinct().sorted().joinToString("|") }
+            .groupBy { it.eventTypes.joinToString("|") }
             .mapNotNull { (signature, group) ->
                 val ordered = group.distinctBy { it.startTimestamp }.sortedBy { it.startTimestamp }
                 if (ordered.size < minimumSessions) return@mapNotNull null
