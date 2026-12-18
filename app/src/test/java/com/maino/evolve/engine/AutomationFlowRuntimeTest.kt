@@ -203,6 +203,14 @@ class AutomationFlowRuntimeTest {
         assertFalse(result.completed)
         assertTrue(result.blockedReason.orEmpty().contains("Unknown variable"))
         assertFalse(result.variables.containsKey("result"))
+
+        val divideByZero = assignment.copy(config = mapOf("name" to "result", "value" to "1n / 0n"))
+        val arithmeticFlow = flow.copy(id = "arithmetic-error", nodes = listOf(trigger, divideByZero, end))
+        val arithmeticResult = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(arithmeticFlow, "MANUAL")
+        assertFalse(arithmeticResult.completed)
+        assertTrue(arithmeticResult.blockedReason.orEmpty().contains("expression"))
     }
 
     @Test fun executesArrayAddAndSetWithExpressionValues() {
