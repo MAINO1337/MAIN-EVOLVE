@@ -1,0 +1,70 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.automation.AutomationBlockType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ActionCapabilityRegistryTest {
+    @Test fun registryCoversEveryBlockTypeExactlyOnce() {
+        val results = ActionCapabilityRegistry.resolveAll(CapabilityEnvironment(apiLevel = 35))
+        assertEquals(AutomationBlockType.entries.toSet(), results.map { it.blockType }.toSet())
+        assertEquals(AutomationBlockType.entries.size, results.size)
+    }
+
+    @Test fun privilegedShellRequiresConnectedAndAuthorizedShizuku() {
+        val disconnected = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SHELL_COMMAND,
+            CapabilityEnvironment(apiLevel = 35)
+        )
+        assertEquals(CapabilityStatus.USER_PERMISSION_REQUIRED, disconnected.status)
+
+        val connectedButNotAuthorized = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SHELL_COMMAND,
+            CapabilityEnvironment(apiLevel = 35, shizukuBinderAvailable = true)
+        )
+        assertEquals(CapabilityStatus.USER_PERMISSION_REQUIRED, connectedButNotAuthorized.status)
+
+        val authorized = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SHELL_COMMAND,
+            CapabilityEnvironment(apiLevel = 35, shizukuBinderAvailable = true, shizukuPermissionGranted = true)
+        )
+        assertEquals(CapabilityStatus.READY, authorized.status)
+    }
+
+    @Test fun restrictedAndroidOperationsAreNeverAdvertisedAsReady() {
+        val environment = CapabilityEnvironment(apiLevel = 35)
+        listOf(
+            AutomationBlockType.SET_BLUETOOTH_STATE,
+            AutomationBlockType.SET_AIRPLANE_MODE_STATE,
+            AutomationBlockType.APP_KILL
+        ).forEach { type ->
+            assertEquals(CapabilityStatus.UNSUPPORTED_BY_ANDROID, ActionCapabilityRegistry.resolve(type, environment).status)
+        }
+    }
+
+    @Test fun specialSettingsPermissionIsExplicit() {
+        val denied = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SET_SCREEN_BRIGHTNESS,
+            CapabilityEnvironment(apiLevel = 35)
+        )
+        assertEquals(CapabilityStatus.USER_PERMISSION_REQUIRED, denied.status)
+        assertTrue(denied.requiredUserAction!!.contains("Modify system settings"))
+
+        val granted = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SET_SCREEN_BRIGHTNESS,
+            CapabilityEnvironment(apiLevel = 35, writeSettingsGranted = true)
+        )
+        assertEquals(CapabilityStatus.READY, granted.status)
+    }
+
+    @Test fun unknownImportedBlocksRemainInert() {
+        val result = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.OPAQUE_IMPORTED,
+            CapabilityEnvironment(apiLevel = 35)
+        )
+        assertEquals(CapabilityStatus.IMPORT_ONLY, result.status)
+        assertFalse(result.reason.isBlank())
+    }
+}
