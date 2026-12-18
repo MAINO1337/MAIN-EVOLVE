@@ -53,6 +53,8 @@ object KotlinFlowGraphAdapter {
         val connected = flow.connections.filter { it.fromNodeId == nodeId }.map { it.fromPort }.distinct()
         return when (node.type.name) {
             "CONDITION", "BRANCH" -> (listOf("YES", "NO") + connected).distinct()
+            "FOR_EACH" -> (listOf("DO", "OK") + connected).distinct()
+            "LOOP" -> (listOf("NEXT", "ERROR") + connected).distinct()
             else -> connected.ifEmpty { listOf("NEXT") }
         }
     }

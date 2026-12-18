@@ -162,6 +162,10 @@ class AutomationFlowSimulator(
                         forEachStates.remove(node.id)
                         trace += if (stop) "SIMULATED FOR EACH STOPPED BY UNTIL" else "SIMULATED FOR EACH COMPLETE"
                         currentId = edge(flow, node.id, "OK")
+                        if (currentId == null) {
+                            trace += "FLOW END"
+                            return AutomationSimulationResult(true, trace, state)
+                        }
                     } else {
                         val entry = iteration.entries[iteration.nextIndex++]
                         iteration.currentAssigned = true

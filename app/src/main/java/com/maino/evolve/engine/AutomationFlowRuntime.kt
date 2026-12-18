@@ -196,6 +196,10 @@ class AutomationFlowRuntime(
                         forEachStates.remove(node.id)
                         trace += if (stop) "FOR EACH STOPPED BY UNTIL" else "FOR EACH COMPLETE"
                         current = edge(flow, node.id, "OK")
+                        if (current == null) {
+                            trace += "FLOW END"
+                            return WorkflowRuntimeResult(true, trace, variables.toMap())
+                        }
                     } else {
                         val entry = state.entries[state.nextIndex++]
                         state.currentAssigned = true

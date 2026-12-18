@@ -60,8 +60,8 @@ class AutomationFlowValidator {
         val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
         flow.nodes.filter { it.type == AutomationBlockType.FOR_EACH }.forEach { node ->
             val ports = flow.connections.filter { it.fromNodeId == node.id }.map { it.fromPort }.toSet()
-            if (!ports.containsAll(setOf("DO", "OK"))) {
-                issues += FlowValidationIssue("FOR_EACH_OUTPUT_MISSING", "For Each blocks require DO and OK connections.", node.id)
+            if ("DO" !in ports) {
+                issues += FlowValidationIssue("FOR_EACH_OUTPUT_MISSING", "For Each blocks require a DO connection.", node.id)
             }
             val doTarget = flow.connections.firstOrNull { it.fromNodeId == node.id && it.fromPort == "DO" }?.toNodeId
             if (doTarget != null) {

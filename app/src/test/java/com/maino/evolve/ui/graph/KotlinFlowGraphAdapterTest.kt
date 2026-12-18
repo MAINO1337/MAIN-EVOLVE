@@ -64,6 +64,13 @@ class KotlinFlowGraphAdapterTest {
     }
 
     @Test
+    fun ForEachExposesDoAndOkOutputHandlesEvenBeforeConnectionsExist() {
+        val each = AutomationNode(id = "each", type = AutomationBlockType.FOR_EACH)
+        val flow = sampleFlow().copy(nodes = listOf(each), connections = emptyList())
+        assertEquals(listOf("DO", "OK"), KotlinFlowGraphAdapter.sourcePortIds(flow, "each"))
+    }
+
+    @Test
     fun supportsEmptyGraphsAndPreservesUnknownNodePayload() {
         val empty = sampleFlow().copy(nodes = emptyList(), connections = emptyList())
         assertTrue(KotlinFlowGraphAdapter.toEditorGraph(empty).nodes.isEmpty())

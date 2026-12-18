@@ -353,6 +353,27 @@ class AutomationFlowRuntimeTest {
         assertEquals("[99.0,99.0,30.0]", result.variables["items"])
     }
 
+    @Test fun forEachMayTerminateOnItsUnconnectedOkOutput() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val each = AutomationNode(type = AutomationBlockType.FOR_EACH, config = mapOf(
+            "container" to "[1]", "indexVariable" to "idx"
+        ))
+        val log = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val flow = AutomationFlow("for-each-no-ok", "For Each without OK target", listOf(trigger, each, log), listOf(
+            AutomationConnection(trigger.id, toNodeId = each.id),
+            AutomationConnection(each.id, "DO", log.id),
+            AutomationConnection(log.id, toNodeId = each.id)
+        ))
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { WorkflowActionOutcome(true, "logged") })
+        val result = runtime.execute(flow, "MANUAL")
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("0.0", result.variables["idx"])
+
+        val simulated = AutomationFlowSimulator().run(flow, "MANUAL")
+        assertTrue(simulated.blockedReason.orEmpty(), simulated.completed)
+        assertEquals(1, simulated.finalState.simulatedLogEntries)
+    }
+
     @Test fun virtualSimulatorExecutesForEachAgainstAnInMemoryArray() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val each = AutomationNode(type = AutomationBlockType.FOR_EACH, config = mapOf(
