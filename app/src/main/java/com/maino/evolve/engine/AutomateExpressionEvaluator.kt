@@ -297,6 +297,7 @@ object AutomateExpressionEvaluator {
                         ?: if (suppressEvaluation) null
                         else throw IllegalArgumentException("Unknown variable '${token.value}'.")
                     when {
+                        raw == null -> null
                         raw.startsWith("[") || raw.startsWith("{") -> Parser(raw, variables).parse()
                         raw.equals("true", true) -> 1
                         raw.equals("false", true) -> 0
