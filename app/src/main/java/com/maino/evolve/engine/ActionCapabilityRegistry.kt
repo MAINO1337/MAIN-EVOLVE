@@ -23,6 +23,7 @@ data class CapabilityEnvironment(
     val observationEnabled: Boolean = false,
     val usageAccessGranted: Boolean = false,
     val notificationListenerGranted: Boolean = false,
+    val notificationsPermissionGranted: Boolean = false,
     val accessibilityServiceEnabled: Boolean = false,
     val writeSettingsGranted: Boolean = false,
     val shizukuBinderAvailable: Boolean = false,
@@ -94,8 +95,13 @@ object ActionCapabilityRegistry {
             AutomationBlockType.SHARE_TEXT,
             AutomationBlockType.SET_VOLUME,
             AutomationBlockType.VIBRATE,
+
             AutomationBlockType.SHOW_NOTIFICATION ->
-                result(CapabilityStatus.READY, "A corresponding Android API or user-mediated system activity is available.")
+                if (environment.apiLevel >= 33 && !environment.notificationsPermissionGranted) {
+                    result(CapabilityStatus.USER_PERMISSION_REQUIRED, "Android 13+ requires notification permission before app notifications can be shown.", "Grant MAINO EVOLVE notification permission.")
+                } else {
+                    result(CapabilityStatus.READY, "Notification permission is available.")
+                }
 
             AutomationBlockType.SET_SCREEN_BRIGHTNESS ->
                 if (environment.writeSettingsGranted) result(CapabilityStatus.READY, "Modify-system-settings access is available.")

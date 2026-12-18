@@ -1,6 +1,8 @@
 package com.maino.evolve.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.engine.ActionCapabilityRegistry
 import com.maino.evolve.engine.CapabilityEnvironment
@@ -56,6 +59,8 @@ fun ActionCapabilityPanel(observationEnabled: Boolean) {
             observationEnabled = observationEnabled,
             usageAccessGranted = UsageStatsObserver.hasUsageAccess(context),
             notificationListenerGranted = isNotificationListenerEnabled(context),
+            notificationsPermissionGranted = android.os.Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
             writeSettingsGranted = Settings.System.canWrite(context),
             shizukuBinderAvailable = shizukuState == ShizukuState.READY ||
                 shizukuState == ShizukuState.PERMISSION_REQUIRED,

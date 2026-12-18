@@ -44,6 +44,26 @@ class ActionCapabilityRegistryTest {
         }
     }
 
+    @Test fun notificationPermissionIsRequiredOnlyOnAndroid13AndLater() {
+        val denied = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SHOW_NOTIFICATION,
+            CapabilityEnvironment(apiLevel = 34)
+        )
+        assertEquals(CapabilityStatus.USER_PERMISSION_REQUIRED, denied.status)
+
+        val granted = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SHOW_NOTIFICATION,
+            CapabilityEnvironment(apiLevel = 34, notificationsPermissionGranted = true)
+        )
+        assertEquals(CapabilityStatus.READY, granted.status)
+
+        val legacy = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SHOW_NOTIFICATION,
+            CapabilityEnvironment(apiLevel = 32)
+        )
+        assertEquals(CapabilityStatus.READY, legacy.status)
+    }
+
     @Test fun specialSettingsPermissionIsExplicit() {
         val denied = ActionCapabilityRegistry.resolve(
             AutomationBlockType.SET_SCREEN_BRIGHTNESS,
