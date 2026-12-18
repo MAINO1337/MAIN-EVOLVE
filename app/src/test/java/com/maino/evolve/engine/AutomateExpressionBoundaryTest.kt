@@ -63,6 +63,7 @@ class AutomateExpressionBoundaryTest {
 
     @Test fun comparisonOperatorsFollowAutomateTypeRules() {
         assertEquals(1, AutomateExpressionEvaluator.evaluate("null < -5"))
+        assertEquals(1, AutomateExpressionEvaluator.evaluate("Infinity > 999999"))
         assertEquals(0, AutomateExpressionEvaluator.evaluate("5 < \"text\""))
         assertEquals(0, AutomateExpressionEvaluator.evaluate("5 > \"text\""))
         assertEquals(0, AutomateExpressionEvaluator.evaluate("5 <= \"text\""))
