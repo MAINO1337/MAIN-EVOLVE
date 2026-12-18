@@ -68,6 +68,40 @@ class AutomationFlowRuntimeTest {
         assertTrue(dispatched.isEmpty())
     }
 
+    @Test fun evaluatesBatteryAndOvernightTimeRangeConditions() {
+        fun evaluate(type: AutomationBlockType, config: Map<String, String>, variables: Map<String, String>): WorkflowRuntimeResult {
+            val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+            val condition = AutomationNode(type = type, config = config)
+            val yes = AutomationNode(type = AutomationBlockType.END)
+            val no = AutomationNode(type = AutomationBlockType.END)
+            val flow = AutomationFlow("typed-condition", "Typed condition", listOf(trigger, condition, yes, no), listOf(
+                AutomationConnection(trigger.id, toNodeId = condition.id),
+                AutomationConnection(condition.id, "YES", yes.id),
+                AutomationConnection(condition.id, "NO", no.id)
+            ))
+            return AutomationFlowRuntime(WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") })
+                .execute(flow, "MANUAL", variables)
+        }
+        val battery = evaluate(
+            AutomationBlockType.CHECK_BATTERY,
+            mapOf("thresholdPercent" to "20"),
+            mapOf("batteryPercent" to "15")
+        )
+        assertTrue(battery.trace.contains("CONDITION CHECK_BATTERY=true"))
+        val overnight = evaluate(
+            AutomationBlockType.CHECK_TIME_RANGE,
+            mapOf("startTime" to "22:00", "endTime" to "06:00"),
+            mapOf("localTime" to "23:30")
+        )
+        assertTrue(overnight.trace.contains("CONDITION CHECK_TIME_RANGE=true"))
+        val outside = evaluate(
+            AutomationBlockType.CHECK_TIME_RANGE,
+            mapOf("startTime" to "22:00", "endTime" to "06:00"),
+            mapOf("localTime" to "12:00")
+        )
+        assertTrue(outside.trace.contains("CONDITION CHECK_TIME_RANGE=false"))
+    }
+
     @Test fun routesConditionToCorrectBranch() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "ready"))
