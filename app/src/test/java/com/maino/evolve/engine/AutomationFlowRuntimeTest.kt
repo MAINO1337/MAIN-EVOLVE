@@ -247,6 +247,39 @@ class AutomationFlowRuntimeTest {
         assertEquals("{\"link\" as Uri:\"https://example.com\"}", result.variables["extras"])
     }
 
+    @Test fun malformedExistingArrayAndDictionaryValuesBlockWithoutOverwritingThem() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val arrayAdd = AutomationNode(type = AutomationBlockType.ARRAY_ADD, config = mapOf(
+            "arrayName" to "items", "value" to "1"
+        ))
+        val arrayEnd = AutomationNode(type = AutomationBlockType.END)
+        val arrayFlow = AutomationFlow("bad-array", "Malformed array", listOf(trigger, arrayAdd, arrayEnd), listOf(
+            AutomationConnection(trigger.id, toNodeId = arrayAdd.id),
+            AutomationConnection(arrayAdd.id, toNodeId = arrayEnd.id)
+        ))
+        val arrayResult = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(arrayFlow, "MANUAL", mapOf("items" to "missingArrayValue"))
+        assertFalse(arrayResult.completed)
+        assertTrue(arrayResult.blockedReason.orEmpty().contains("Unknown variable"))
+        assertEquals("missingArrayValue", arrayResult.variables["items"])
+
+        val dictionaryPut = AutomationNode(type = AutomationBlockType.DICTIONARY_PUT, config = mapOf(
+            "dictionaryName" to "settings", "key" to "\"mode\"", "value" to "\"safe\""
+        ))
+        val dictionaryEnd = AutomationNode(type = AutomationBlockType.END)
+        val dictionaryFlow = AutomationFlow("bad-dictionary", "Malformed dictionary", listOf(trigger, dictionaryPut, dictionaryEnd), listOf(
+            AutomationConnection(trigger.id, toNodeId = dictionaryPut.id),
+            AutomationConnection(dictionaryPut.id, toNodeId = dictionaryEnd.id)
+        ))
+        val dictionaryResult = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(dictionaryFlow, "MANUAL", mapOf("settings" to "missingDictionaryValue"))
+        assertFalse(dictionaryResult.completed)
+        assertTrue(dictionaryResult.blockedReason.orEmpty().contains("Unknown variable"))
+        assertEquals("missingDictionaryValue", dictionaryResult.variables["settings"])
+    }
+
     @Test fun invalidSetVariableExpressionBlocksInsteadOfBecomingLiteralText() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val assignment = AutomationNode(
