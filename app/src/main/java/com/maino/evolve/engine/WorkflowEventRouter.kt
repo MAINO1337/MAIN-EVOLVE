@@ -4,6 +4,7 @@ import android.content.Context
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
+import com.maino.evolve.data.WorkflowApprovalRepository
 import kotlinx.coroutines.flow.first
 
 /**
@@ -52,8 +53,15 @@ object WorkflowEventRouter {
         if (eventType !in supported) return
         runCatching {
             val database = EvolveDatabase.getInstance(context.applicationContext)
+            val approvalRepository = WorkflowApprovalRepository(
+                database.workflowDao(),
+                database.workflowApprovalDao()
+            )
             val workflows = database.workflowDao().observeAll().first()
             workflows.forEach { record ->
+                if (record.status != "APPROVED" || !approvalRepository.isApprovedAndCurrent(record.id)) {
+                    return@forEach
+                }
                 val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull() ?: return@forEach
                 val trigger = flow.nodes.singleOrNull { it.type.family == "TRIGGER" } ?: return@forEach
                 if (matches(trigger.type, trigger.config, eventType, attributes)) {

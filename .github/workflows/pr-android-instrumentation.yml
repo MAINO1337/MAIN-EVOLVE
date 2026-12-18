@@ -1,0 +1,91 @@
+name: MAINO EVOLVE — PR Android Instrumentation
+run-name: PR instrumentation — ${{ github.event.pull_request.head.ref || github.ref_name }} @ ${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - repair/persisted-approval-integration
+  pull_request:
+    branches:
+      - repair/explicit-execution-admission
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+env:
+  ACTIONS_STEP_DEBUG: "true"
+  ACTIONS_RUNNER_DEBUG: "true"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maino-evolve-pr-instrumentation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-instrumentation:
+    name: Android API 34 instrumentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out exact pull-request commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Preinstall Android API 34 Google APIs image with retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="system-images;android-34;google_apis;x86_64"
+          yes | sdkmanager --licenses >/dev/null || true
+          for attempt in 1 2 3; do
+            if sdkmanager --install "$image" --channel=0; then
+              echo "Installed $image"
+              exit 0
+            fi
+            echo "System image download failed on attempt $attempt; clearing partial package and retrying."
+            rm -rf "$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
+            sleep $((attempt * 15))
+          done
+          echo "::error::Unable to install $image after three attempts."
+          exit 1
+
+      - name: Run all configured Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
+          emulator-boot-timeout: 1200
+          channel: stable
+          script: 'gradle --build-cache --parallel connectedDebugAndroidTest --stacktrace --info; result=$?; if [ "$result" -ne 0 ]; then mkdir -p app/build/reports/androidTests/connected/debug; adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true; fi; exit "$result"'
+
+      - name: Upload instrumentation reports and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-android-instrumentation-${{ github.run_id }}
+          path: |
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+          if-no-files-found: ignore
+          retention-days: 14

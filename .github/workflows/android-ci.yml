@@ -406,6 +406,11 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
       - name: Preinstall Android API 34 Google APIs image with retries
         if: steps.pass-check.outputs.reused != 'true'
         shell: bash

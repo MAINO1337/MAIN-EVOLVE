@@ -14,6 +14,7 @@ import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
+import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.data.WorkflowRecord
 import java.util.UUID
 import java.time.Duration
@@ -99,12 +100,26 @@ class WorkflowExecutionWorker(
         val record = database.workflowDao().observeAll().first().firstOrNull { it.id == workflowId }
             ?: return@withContext Result.failure()
 
-        // This worker has no persisted approval lookup wired in yet. Keep live
-        // execution disabled rather than allowing a queued trigger to reach the
-        // Android action dispatcher without an explicit user approval record.
+        // Keep the next local-time occurrence queued even while execution is
+        // blocked by approval or release policy. Scheduling itself performs no
+        // Android action and must not silently stop after a denied occurrence.
+        if (trigger == "TIME_OF_DAY") {
+            inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
+                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
+            }
+        }
+
+        // Revalidate persisted approval against the current saved graph on every
+        // worker invocation. Live execution remains release-disabled until the
+        // runtime's full instrumentation and permission audit is complete.
+        val approvalRepository = WorkflowApprovalRepository(
+            database.workflowDao(),
+            database.workflowApprovalDao()
+        )
+        val explicitlyApproved = approvalRepository.isApprovedAndCurrent(record.id)
         val admissionBlock = WorkflowExecutionAdmission.denialReason(
             liveExecutionEnabled = false,
-            explicitlyApproved = false
+            explicitlyApproved = explicitlyApproved
         )
         if (admissionBlock != null) {
             val blockedAt = System.currentTimeMillis()
@@ -125,18 +140,14 @@ class WorkflowExecutionWorker(
             return@withContext Result.failure()
         }
 
-        if (trigger == "TIME_OF_DAY") {
-            inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
-                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
-            }
-        }
-        executePersisted(record, trigger, database)
+        executePersisted(record, trigger, database, approvalRepository)
     }
 
     private suspend fun executePersisted(
         record: WorkflowRecord,
         trigger: String,
-        database: EvolveDatabase
+        database: EvolveDatabase,
+        approvalRepository: WorkflowApprovalRepository
     ): Result {
         val startedAt = System.currentTimeMillis()
         val dao = database.workflowExecutionDao()
@@ -167,12 +178,21 @@ class WorkflowExecutionWorker(
                 "Saved workflow could not be decoded: ${error.message}", database)
             return Result.failure()
         }
-        val runtime = AutomationFlowRuntime(
-            actionDispatcher = AndroidWorkflowActionDispatcher(applicationContext) { message ->
+        val androidDispatcher = AndroidWorkflowActionDispatcher(applicationContext) { message ->
+            runBlocking(Dispatchers.IO) {
+                EventRepository(database.eventDao()).record("WORKFLOW_ACTION", "WorkflowRuntime", message)
+            }
+        }
+        val guardedDispatcher = ApprovalRevalidatingActionDispatcher(
+            isApprovalCurrent = {
                 runBlocking(Dispatchers.IO) {
-                    EventRepository(database.eventDao()).record("WORKFLOW_ACTION", "WorkflowRuntime", message)
+                    approvalRepository.isApprovedAndCurrent(record.id)
                 }
             },
+            delegate = androidDispatcher
+        )
+        val runtime = AutomationFlowRuntime(
+            actionDispatcher = guardedDispatcher,
             conditionEvaluator = AndroidDeviceConditionEvaluator(applicationContext)
         )
         val result = runCatching { runtime.execute(flow, trigger, flow.variables) }.getOrElse { error ->

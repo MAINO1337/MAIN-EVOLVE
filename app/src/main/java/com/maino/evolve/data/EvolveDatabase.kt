@@ -8,8 +8,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class, WorkflowExecutionRecord::class],
-    version = 4,
+    entities = [
+        DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class,
+        WorkflowExecutionRecord::class, WorkflowApprovalRecord::class
+    ],
+    version = 5,
     exportSchema = true
 )
 abstract class EvolveDatabase : RoomDatabase() {
@@ -17,6 +20,7 @@ abstract class EvolveDatabase : RoomDatabase() {
     abstract fun workflowDao(): WorkflowDao
     abstract fun genomeDao(): GenomeDao
     abstract fun workflowExecutionDao(): WorkflowExecutionDao
+    abstract fun workflowApprovalDao(): WorkflowApprovalDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -54,13 +58,31 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+        // Version 4 already contains this branch's execution-history schema.
+        // Add approvals independently; do not replace or recreate workflow_executions.
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS workflow_approvals (" +
+                        "workflowId TEXT NOT NULL, scopeFingerprint TEXT NOT NULL, " +
+                        "approvedAt INTEGER NOT NULL, approvedCapabilities TEXT NOT NULL, " +
+                        "status TEXT NOT NULL, revokedAt INTEGER, PRIMARY KEY(workflowId))"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_workflow_approvals_status_approvedAt " +
+                        "ON workflow_approvals(status, approvedAt)"
+                )
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .build().also { instance = it }
         }
     }
 }
