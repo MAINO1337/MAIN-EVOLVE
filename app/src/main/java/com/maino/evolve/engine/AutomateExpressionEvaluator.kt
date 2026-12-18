@@ -443,13 +443,20 @@ object AutomateExpressionEvaluator {
         }
 
         private fun compare(a: Any?, b: Any?): Int = when {
+            a == null && b == null -> 0
+            a == null -> -1
+            b == null -> 1
             a is String && b is String -> a.compareTo(b)
-            a is BigInteger && b is BigInteger -> a.compareTo(b)
             a is Number && b is Number -> BigDecimal(a.toString()).compareTo(BigDecimal(b.toString()))
-            else -> asDouble(a).compareTo(asDouble(b))
+            else -> 0
         }
-        private fun comparable(a: Any?, b: Any?): Boolean = if (a is Number && b is Number)
-            a.toDouble() == b.toDouble() else a == b
+
+        private fun comparable(a: Any?, b: Any?): Boolean = when {
+            a == null || b == null -> a == null && b == null
+            a is Number && b is Number -> compare(a, b) == 0
+            a is String && b is String -> a == b
+            else -> false
+        }
         private fun asDouble(value: Any?): Double = when (value) {
             null -> 0.0
             is Number -> value.toDouble()
