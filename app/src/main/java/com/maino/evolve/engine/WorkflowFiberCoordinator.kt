@@ -83,6 +83,17 @@ class WorkflowFiberCoordinator(
         return createChild(parent, childId, WorkflowFiberKind.FORK, stopWithParent, emptySet()).snapshot()
     }
 
+    /** Resumes a caller after its subroutine has joined, or a fiber paused by the coordinator. */
+    @Synchronized
+    fun resume(fiberId: String): WorkflowFiberSnapshot {
+        val fiber = requireFiber(fiberId)
+        require(fiber.status == WorkflowFiberStatus.READY) {
+            "Only a ready fiber can resume."
+        }
+        fiber.status = WorkflowFiberStatus.RUNNING
+        return fiber.snapshot()
+    }
+
     @Synchronized
     fun updateVariable(fiberId: String, name: String, value: String) {
         require(name.isNotBlank()) { "Variable name cannot be blank." }
