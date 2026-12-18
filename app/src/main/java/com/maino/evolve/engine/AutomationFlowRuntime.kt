@@ -134,9 +134,15 @@ class AutomationFlowRuntime(
                     val name = node.config["name"].orEmpty()
                     if (name.isBlank()) return blocked(trace, variables, "SET_VARIABLE has no variable name.")
                     val source = node.config["value"].orEmpty()
-                    val evaluated = runCatching {
+                    val evaluated = try {
                         AutomateExpressionEvaluator.evaluate(source, variables)
-                    }.getOrElse { source }
+                    } catch (error: IllegalArgumentException) {
+                        return blocked(
+                            trace,
+                            variables,
+                            "SET_VARIABLE expression for '$name' is invalid: ${error.message ?: "unsupported expression"}"
+                        )
+                    }
                     variables[name] = AutomateExpressionEvaluator.stringify(evaluated)
                     trace += "VARIABLE UPDATED: $name"
                     current = next(flow, node.id)
@@ -188,7 +194,7 @@ class AutomationFlowRuntime(
 
     private fun evaluateField(source: String, variables: Map<String, String>): Any? {
         if (source.isBlank()) return null
-        return runCatching { AutomateExpressionEvaluator.evaluate(source, variables) }.getOrElse { source }
+        return AutomateExpressionEvaluator.evaluate(source, variables)
     }
 
     private fun mutableArray(name: String, variables: Map<String, String>): MutableList<Any?> {
