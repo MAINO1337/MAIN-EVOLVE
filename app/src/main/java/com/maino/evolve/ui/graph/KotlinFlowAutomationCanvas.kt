@@ -111,7 +111,12 @@ fun KotlinFlowAutomationCanvas(
                 Text(node.data?.type?.family ?: "BLOCK", color = Color(0xFF39D5C8), fontSize = 9.sp)
                 Text(node.data?.title ?: node.id, color = Color(0xFFE4EDF2), fontSize = 11.sp)
             }
-            Handle(type = HandleType.SOURCE, position = Position.RIGHT, nodeId = node.id, id = "NEXT")
+            if (node.data?.type?.name == "CONDITION" || node.data?.type?.name == "BRANCH") {
+                Handle(type = HandleType.SOURCE, position = Position.RIGHT, nodeId = node.id, id = "YES")
+                Handle(type = HandleType.SOURCE, position = Position.BOTTOM, nodeId = node.id, id = "NO")
+            } else {
+                Handle(type = HandleType.SOURCE, position = Position.RIGHT, nodeId = node.id, id = "NEXT")
+            }
         }
     }
 }
