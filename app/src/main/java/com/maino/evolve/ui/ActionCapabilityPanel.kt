@@ -12,7 +12,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -24,21 +31,31 @@ import com.maino.evolve.engine.ActionCapabilityRegistry
 import com.maino.evolve.engine.CapabilityEnvironment
 import com.maino.evolve.engine.CapabilityStatus
 import com.maino.evolve.observer.UsageStatsObserver
+import com.maino.evolve.terminal.ShizukuState
+import com.maino.evolve.terminal.ShizukuTerminal
 
 @Composable
 fun ActionCapabilityPanel(observationEnabled: Boolean) {
     val context = LocalContext.current
-    val environment = remember(context, observationEnabled) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var shizukuState by remember { mutableStateOf(ShizukuTerminal().state()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) shizukuState = ShizukuTerminal().state()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val environment = remember(context, observationEnabled, shizukuState) {
         CapabilityEnvironment(
             apiLevel = android.os.Build.VERSION.SDK_INT,
             observationEnabled = observationEnabled,
             usageAccessGranted = UsageStatsObserver.hasUsageAccess(context),
             notificationListenerGranted = isNotificationListenerEnabled(context),
             writeSettingsGranted = Settings.System.canWrite(context),
-            // Shizuku is intentionally reported unavailable until the dedicated
-            // Shizuku provider exposes a verified binder + permission snapshot.
-            shizukuBinderAvailable = false,
-            shizukuPermissionGranted = false
+            shizukuBinderAvailable = shizukuState == ShizukuState.READY ||
+                shizukuState == ShizukuState.PERMISSION_REQUIRED,
+            shizukuPermissionGranted = shizukuState == ShizukuState.READY
         )
     }
     val capabilities = remember(environment) { ActionCapabilityRegistry.resolveAll(environment) }
