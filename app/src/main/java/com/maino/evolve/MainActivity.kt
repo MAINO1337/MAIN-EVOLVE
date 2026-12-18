@@ -33,6 +33,7 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
+import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
 import com.maino.evolve.engine.WorkflowScheduler
 import com.maino.evolve.observer.DeviceObservationService
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
+        val workflowApprovalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
         val workflowExecutionDao = database.workflowExecutionDao()
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
@@ -211,6 +213,24 @@ class MainActivity : ComponentActivity() {
                     },
                     onSaveAutomationFlow = { flow ->
                         lifecycleScope.launch { workflowRepository.saveFlow(flow) }
+                    },
+                    onApproveAutomationFlow = { flow ->
+                        lifecycleScope.launch {
+                            workflowRepository.saveFlow(flow)
+                            val result = withContext(Dispatchers.IO) {
+                                workflowApprovalRepository.approve(flow.id, userConfirmed = true)
+                            }
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    result.fold(
+                                        { "Workflow approved for its validated safe subset. Live execution remains release-gated." },
+                                        { "Approval rejected: ${it.message}" }
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
                     },
                     onRunAutomationFlow = { flow ->
                         lifecycleScope.launch {
