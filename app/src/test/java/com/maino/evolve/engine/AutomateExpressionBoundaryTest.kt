@@ -65,6 +65,8 @@ class AutomateExpressionBoundaryTest {
         assertEquals(1, AutomateExpressionEvaluator.evaluate("null < -5"))
         assertEquals(0, AutomateExpressionEvaluator.evaluate("5 < \"text\""))
         assertEquals(0, AutomateExpressionEvaluator.evaluate("5 > \"text\""))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("5 <= \"text\""))
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("5 >= \"text\""))
         assertEquals(1, AutomateExpressionEvaluator.evaluate("\"A\" < \"a\""))
         assertEquals(1, AutomateExpressionEvaluator.evaluate("null = null"))
         assertEquals(0, AutomateExpressionEvaluator.evaluate("[1] = [1]"))
