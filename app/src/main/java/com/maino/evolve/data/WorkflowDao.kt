@@ -20,6 +20,13 @@ interface WorkflowDao {
     @Query("UPDATE workflow_records SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: String): Int
 
+    /**
+     * Commit approval only if the exact workflow snapshot assessed by the
+     * approval engine is still the one stored. This closes the edit/approve race.
+     */
+    @Query("UPDATE workflow_records SET status = 'APPROVED' WHERE id = :id AND name = :expectedName AND steps = :expectedSteps")
+    suspend fun approveIfUnchanged(id: String, expectedName: String, expectedSteps: String): Int
+
     @Query("DELETE FROM workflow_records WHERE id = :id")
     suspend fun deleteById(id: String)
 

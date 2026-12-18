@@ -27,10 +27,15 @@ class WorkflowApprovalRepository(
             approvedCapabilities = receipt.approvedCapabilities.sorted().joinToString(","),
             status = WorkflowApprovalRecord.STATUS_ACTIVE
         )
+
+        // Persist the receipt, then compare-and-set the workflow status against the
+        // exact snapshot that was validated. A concurrent edit/deletion must fail closed.
         approvalDao.upsert(stored)
-        if (workflowDao.updateStatus(workflowId, "APPROVED") != 1) {
+        if (workflowDao.approveIfUnchanged(workflowId, record.name, record.steps) != 1) {
             approvalDao.delete(workflowId)
-            return Result.failure(IllegalStateException("Workflow changed or disappeared while approval was being saved."))
+            return Result.failure(IllegalStateException(
+                "Workflow changed or disappeared while approval was being saved. Review it and approve again."
+            ))
         }
         return Result.success(stored)
     }

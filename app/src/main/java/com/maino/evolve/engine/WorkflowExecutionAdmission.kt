@@ -4,9 +4,9 @@ package com.maino.evolve.engine
  * Central fail-closed admission policy for real Android workflow execution.
  *
  * A workflow may execute only when live execution is enabled by the application
- * release configuration AND an explicit, persisted user approval is supplied.
- * The current worker has not yet been connected to the approval repository, so
- * it must pass false for both inputs until that integration is completed.
+ * release configuration AND a current, explicitly persisted user approval is
+ * supplied. Persisted approval lookup is now wired into the worker, but the
+ * release flag remains false until runtime instrumentation and permission audits pass.
  */
 internal object WorkflowExecutionAdmission {
     fun denialReason(

@@ -102,6 +102,7 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals(record, database.genomeDao().observeRecent().first().single())
         assertEquals(record, database.genomeDao().getRecent().single())
     }
+
     @Test fun workflowApprovalCanBePersistedAndRevoked() = runBlocking {
         val record = WorkflowApprovalRecord(
             workflowId = "approved-workflow",
@@ -175,4 +176,23 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals("DRAFT", database.workflowDao().findById(flow.id)?.status)
     }
 
+    @Test fun approvalCompareAndSetRejectsAWorkflowEditedAfterAssessment() = runBlocking {
+        val dao = database.workflowDao()
+        val original = WorkflowRecord(
+            id = "approval-race",
+            name = "Original",
+            steps = "validated-snapshot",
+            createdAt = 1L
+        )
+        dao.upsert(original)
+
+        // Simulate a concurrent save after approval assessment but before status commit.
+        dao.upsert(original.copy(name = "Edited", steps = "different-snapshot"))
+        assertEquals(0, dao.approveIfUnchanged(
+            original.id,
+            expectedName = original.name,
+            expectedSteps = original.steps
+        ))
+        assertEquals("DRAFT", dao.findById(original.id)?.status)
+    }
 }
