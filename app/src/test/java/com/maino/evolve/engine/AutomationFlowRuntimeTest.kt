@@ -88,6 +88,24 @@ class AutomationFlowRuntimeTest {
             mapOf("batteryPercent" to "15")
         )
         assertTrue(battery.trace.contains("CONDITION CHECK_BATTERY=true"))
+        val invalidBatteryThreshold = evaluate(
+            AutomationBlockType.CHECK_BATTERY,
+            mapOf("thresholdPercent" to "150"),
+            mapOf("batteryPercent" to "99")
+        )
+        assertTrue(invalidBatteryThreshold.trace.contains("CONDITION CHECK_BATTERY=false"))
+        val missingSsid = evaluate(
+            AutomationBlockType.CHECK_WIFI_SSID,
+            emptyMap(),
+            mapOf("wifiSsid" to "Home")
+        )
+        assertTrue(missingSsid.trace.contains("CONDITION CHECK_WIFI_SSID=false"))
+        val matchingSsid = evaluate(
+            AutomationBlockType.CHECK_WIFI_SSID,
+            mapOf("ssid" to "Home"),
+            mapOf("wifiSsid" to "Home")
+        )
+        assertTrue(matchingSsid.trace.contains("CONDITION CHECK_WIFI_SSID=true"))
         val overnight = evaluate(
             AutomationBlockType.CHECK_TIME_RANGE,
             mapOf("startTime" to "22:00", "endTime" to "06:00"),
