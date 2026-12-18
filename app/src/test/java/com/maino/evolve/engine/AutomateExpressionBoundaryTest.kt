@@ -45,8 +45,8 @@ class AutomateExpressionBoundaryTest {
     }
 
     @Test fun logicalAndConditionalOperatorsDoNotEvaluateUnselectedBranches() {
-        assertEquals(0, AutomateExpressionEvaluator.evaluate("0 && missingVariable"))
-        assertEquals(1, AutomateExpressionEvaluator.evaluate("1 || unknownFunction(1)"))
+        assertEquals(0.0, AutomateExpressionEvaluator.evaluate("0 && missingVariable"))
+        assertEquals(1.0, AutomateExpressionEvaluator.evaluate("1 || unknownFunction(1)"))
         assertEquals("selected", AutomateExpressionEvaluator.evaluate("1 ? \"selected\" : missingVariable"))
         assertEquals("fallback", AutomateExpressionEvaluator.evaluate("0 ? missingVariable : \"fallback\""))
     }
