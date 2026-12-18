@@ -265,7 +265,7 @@ class AutomationFlowRuntime(
             AutomationBlockType.DICTIONARY_REMOVE -> {
                 val old = dictionary.remove(key)
                 node.config["oldValueVariable"]?.takeIf { it.isNotBlank() }?.let {
-                    if (old != null) variables[it] = AutomateExpressionEvaluator.toExpressionSource(old)
+                    if (old != null) putVariable(variables, it, AutomateExpressionEvaluator.toExpressionSource(old))
                 }
             }
             else -> Unit
