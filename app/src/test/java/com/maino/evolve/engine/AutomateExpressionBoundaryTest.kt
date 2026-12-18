@@ -49,6 +49,9 @@ class AutomateExpressionBoundaryTest {
         assertEquals(1.0, AutomateExpressionEvaluator.evaluate("1 || unknownFunction(1)"))
         assertEquals("selected", AutomateExpressionEvaluator.evaluate("1 ? \"selected\" : missingVariable"))
         assertEquals("fallback", AutomateExpressionEvaluator.evaluate("0 ? missingVariable : \"fallback\""))
+        assertEquals(0.0, AutomateExpressionEvaluator.evaluate("0 && (1n + 2)"))
+        assertEquals(1.0, AutomateExpressionEvaluator.evaluate("1 || [1][\"bad\"]"))
+        assertEquals("selected", AutomateExpressionEvaluator.evaluate("1 ? \"selected\" : (1n + 2)"))
     }
 
     @Test fun builtInConstantsAndBooleanLiteralRestrictionsMatchAutomate() {
