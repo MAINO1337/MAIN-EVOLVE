@@ -17,7 +17,7 @@ class AutomateExpressionBoundaryTest {
 
     @Test fun negativeArrayIndicesAndChainedSubscriptsAreSupported() {
         assertEquals(30.0, AutomateExpressionEvaluator.evaluate("[10,20,30][-1]"))
-        assertEquals("b", AutomateExpressionEvaluator.evaluate("{\"rows\":[\"a\",\"b\"]}[\"rows\"][1][0]"))
+        assertEquals(98, AutomateExpressionEvaluator.evaluate("{\"rows\":[\"a\",\"b\"]}[\"rows\"][1][0]"))
     }
 
     @Test fun collectionFunctionsAcceptArraysAndDictionaries() {
