@@ -72,6 +72,9 @@ class AutomationFlowRuntime(
         var steps = 0
 
         while (current != null && steps++ < maxSteps) {
+            if (Thread.currentThread().isInterrupted) {
+                return blocked(trace, variables, "Workflow execution was cancelled or interrupted.")
+            }
             val node = nodes[current]
                 ?: return blocked(trace, variables, "Connection references a missing block.")
             val count = (visits[node.id] ?: 0) + 1

@@ -73,6 +73,30 @@ class AutomationFlowRuntimeTest {
         assertFalse(runtime.execute(flow, "WIFI_DISCONNECTED").completed)
     }
 
+    @Test fun interruptedExecutionStopsBeforeTheNextDeviceAction() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val action = AutomationNode(type = AutomationBlockType.OPEN_APP)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        var dispatchCount = 0
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher {
+            dispatchCount++
+            WorkflowActionOutcome(true, "must not run")
+        })
+        val flow = AutomationFlow("cancel", "Cancellation", listOf(trigger, action, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = action.id),
+            AutomationConnection(action.id, toNodeId = end.id)
+        ))
+        Thread.currentThread().interrupt()
+        val result = try {
+            runtime.execute(flow, "MANUAL")
+        } finally {
+            Thread.interrupted()
+        }
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("cancelled"))
+        assertEquals(0, dispatchCount)
+    }
+
     @Test fun opaqueImportedBlocksFailExplicitly() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val opaque = AutomationNode(type = AutomationBlockType.OPAQUE_IMPORTED, title = "Unknown imported action")
