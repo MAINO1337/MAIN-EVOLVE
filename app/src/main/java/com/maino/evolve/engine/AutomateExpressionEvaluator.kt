@@ -260,7 +260,12 @@ object AutomateExpressionEvaluator {
             if (accept("++")) return stringify(unary())
             if (accept("#")) {
                 val value = unary()
-                return when (value) { is String -> value.length; is List<*> -> value.size; is Map<*, *> -> value.size; else -> 0 }
+                return when (value) {
+                    is String -> value.codePointCount(0, value.length)
+                    is List<*> -> value.size
+                    is Map<*, *> -> value.size
+                    else -> 0
+                }
             }
             return postfix(primary())
         }
@@ -274,7 +279,12 @@ object AutomateExpressionEvaluator {
                 value = when (val target = value) {
                     is List<*> -> target.getOrNull(asLong(key).toInt().let { if (it < 0) target.size + it else it })
                     is Map<*, *> -> target[stringify(key)]
-                    is String -> target.getOrNull(asLong(key).toInt())?.code
+                    is String -> {
+                        val index = asLong(key).toInt()
+                        val length = target.codePointCount(0, target.length)
+                        if (index < 0 || index >= length) null
+                        else target.codePointAt(target.offsetByCodePoints(0, index))
+                    }
                     else -> null
                 }
             }
