@@ -277,9 +277,11 @@ object AutomateExpressionEvaluator {
                         callFunction(token.value, arguments)
                     } else if (token.value == "Now") System.currentTimeMillis() / 1000.0
                     else {
-                    val raw = variables[token.value]
+                    // Automate variable identifiers are case-insensitive. Preserve the
+                    // original stored key/value, but resolve by case-insensitive name.
+                    val raw = variables.entries.firstOrNull { it.key.equals(token.value, ignoreCase = true) }?.value
+                        ?: throw IllegalArgumentException("Unknown variable '${token.value}'.")
                     when {
-                        raw == null -> throw IllegalArgumentException("Unknown variable '${token.value}'.")
                         raw.startsWith("[") || raw.startsWith("{") -> Parser(raw, variables).parse()
                         raw.equals("true", true) -> 1
                         raw.equals("false", true) -> 0
