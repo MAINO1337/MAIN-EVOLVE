@@ -73,6 +73,20 @@ class ActionCapabilityRegistryTest {
         assertEquals(CapabilityStatus.READY, legacy.status)
     }
 
+    @Test fun genericAccessibilityActionsRequireTheAccessibilityProvider() {
+        val denied = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.ACTION,
+            CapabilityEnvironment(apiLevel = 35)
+        )
+        assertEquals(CapabilityStatus.USER_PERMISSION_REQUIRED, denied.status)
+
+        val granted = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.ACTION,
+            CapabilityEnvironment(apiLevel = 35, accessibilityServiceEnabled = true)
+        )
+        assertEquals(CapabilityStatus.READY, granted.status)
+    }
+
     @Test fun specialSettingsPermissionIsExplicit() {
         val denied = ActionCapabilityRegistry.resolve(
             AutomationBlockType.SET_SCREEN_BRIGHTNESS,

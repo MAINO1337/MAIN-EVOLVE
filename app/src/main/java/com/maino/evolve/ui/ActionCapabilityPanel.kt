@@ -2,6 +2,8 @@ package com.maino.evolve.ui
 
 import android.Manifest
 import android.content.Context
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
 import android.content.Intent
 import android.net.Uri
 import android.content.pm.PackageManager
@@ -66,6 +68,7 @@ fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermissio
             apiLevel = android.os.Build.VERSION.SDK_INT,
             observationEnabled = observationEnabled,
             usageAccessGranted = UsageStatsObserver.hasUsageAccess(context),
+            accessibilityServiceEnabled = isAccessibilityServiceEnabled(context),
             notificationListenerGranted = isNotificationListenerEnabled(context),
             notificationsPermissionGranted = android.os.Build.VERSION.SDK_INT < 33 ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
@@ -124,6 +127,12 @@ fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermissio
             if (shizukuState == ShizukuState.UNSUPPORTED) {
                 Text("Installed Shizuku version is unsupported. Update Shizuku/Sui before using privileged commands.", color = Color(0xFFE6A0A0), fontSize = 9.sp)
             }
+            if (!environment.accessibilityServiceEnabled) {
+                OutlinedButton(
+                    onClick = { openSystemSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("OPEN ACCESSIBILITY SETTINGS") }
+            }
             if (!environment.usageAccessGranted) {
                 OutlinedButton(
                     onClick = { openSystemSettings(context, Settings.ACTION_USAGE_ACCESS_SETTINGS) },
@@ -162,6 +171,16 @@ fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermissio
         }
     }
 }
+
+private fun isAccessibilityServiceEnabled(context: Context): Boolean =
+    runCatching {
+        val manager = context.getSystemService(AccessibilityManager::class.java) ?: return false
+        manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { service ->
+            val info = service.resolveInfo?.serviceInfo
+            info?.packageName == context.packageName &&
+                info.name.endsWith(".accessibility.EvolveAccessibilityService")
+        }
+    }.getOrDefault(false)
 
 private fun isNotificationListenerEnabled(context: Context): Boolean =
     runCatching {

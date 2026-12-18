@@ -128,7 +128,11 @@ object ActionCapabilityRegistry {
                 result(CapabilityStatus.SIMULATION_ONLY, "Network action execution is not yet admitted by the live dispatcher.")
 
             AutomationBlockType.ACTION ->
-                result(CapabilityStatus.SIMULATION_ONLY, "Generic action blocks require a concrete action type.")
+                if (environment.accessibilityServiceEnabled) {
+                    result(CapabilityStatus.READY, "The user-enabled Accessibility provider is available; the action name and arguments are still validated at dispatch.")
+                } else {
+                    result(CapabilityStatus.USER_PERMISSION_REQUIRED, "Generic tap/back/home actions require the user-enabled Accessibility service.", "Enable MAINO EVOLVE in Android Accessibility settings.")
+                }
 
             AutomationBlockType.OPAQUE_IMPORTED ->
                 result(CapabilityStatus.IMPORT_ONLY, "Unknown imported block data is preserved but cannot be executed.")
