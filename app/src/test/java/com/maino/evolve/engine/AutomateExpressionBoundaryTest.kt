@@ -89,6 +89,15 @@ class AutomateExpressionBoundaryTest {
         }
     }
 
+    @Test fun bigintSerializationAndRadixNumberTypesStayDistinct() {
+        assertEquals("bigint", AutomateExpressionEvaluator.evaluate("type(5n)"))
+        assertEquals("number", AutomateExpressionEvaluator.evaluate("type(0xFFFFFFFFFFFFFFFF)"))
+        assertEquals("5n", AutomateExpressionEvaluator.toExpressionSource(java.math.BigInteger("5")))
+        assertEquals(java.math.BigInteger("5"), AutomateExpressionEvaluator.evaluate(
+            AutomateExpressionEvaluator.toExpressionSource(java.math.BigInteger("5"))
+        ))
+    }
+
     @Test fun textEscapesSupportUnicodeAndLiteralInterpolationBraces() {
         assertEquals("Literal {name} and A", AutomateExpressionEvaluator.evaluate("\"Literal \\{name} and \\u0041\""))
     }
