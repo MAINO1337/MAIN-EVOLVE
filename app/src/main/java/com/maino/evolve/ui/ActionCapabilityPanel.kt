@@ -70,6 +70,7 @@ fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermissio
             notificationsPermissionGranted = android.os.Build.VERSION.SDK_INT < 33 ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
             writeSettingsGranted = Settings.System.canWrite(context),
+            shizukuSupported = shizukuState != ShizukuState.UNSUPPORTED,
             shizukuBinderAvailable = shizukuState == ShizukuState.READY ||
                 shizukuState == ShizukuState.PERMISSION_REQUIRED,
             shizukuPermissionGranted = shizukuState == ShizukuState.READY
@@ -119,6 +120,9 @@ fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermissio
             }
             if (shizukuState == ShizukuState.NOT_RUNNING) {
                 Text("Start Shizuku or Sui first; the app cannot start or authorize the service itself.", color = Color(0xFFE6C27A), fontSize = 9.sp)
+            }
+            if (shizukuState == ShizukuState.UNSUPPORTED) {
+                Text("Installed Shizuku version is unsupported. Update Shizuku/Sui before using privileged commands.", color = Color(0xFFE6A0A0), fontSize = 9.sp)
             }
             if (!environment.usageAccessGranted) {
                 OutlinedButton(

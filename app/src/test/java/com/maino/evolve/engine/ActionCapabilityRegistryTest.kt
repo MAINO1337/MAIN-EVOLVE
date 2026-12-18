@@ -33,6 +33,15 @@ class ActionCapabilityRegistryTest {
         assertEquals(CapabilityStatus.READY, authorized.status)
     }
 
+    @Test fun unsupportedShizukuVersionIsDistinguishedFromDisconnectedService() {
+        val result = ActionCapabilityRegistry.resolve(
+            AutomationBlockType.SHELL_COMMAND,
+            CapabilityEnvironment(apiLevel = 35, shizukuSupported = false)
+        )
+        assertEquals(CapabilityStatus.UNSUPPORTED_BY_ANDROID, result.status)
+        assertTrue(result.reason.contains("too old"))
+    }
+
     @Test fun restrictedAndroidOperationsAreNeverAdvertisedAsReady() {
         val environment = CapabilityEnvironment(apiLevel = 35)
         listOf(

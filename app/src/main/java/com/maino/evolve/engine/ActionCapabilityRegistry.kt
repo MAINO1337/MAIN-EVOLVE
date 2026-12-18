@@ -26,6 +26,7 @@ data class CapabilityEnvironment(
     val notificationsPermissionGranted: Boolean = false,
     val accessibilityServiceEnabled: Boolean = false,
     val writeSettingsGranted: Boolean = false,
+    val shizukuSupported: Boolean = true,
     val shizukuBinderAvailable: Boolean = false,
     val shizukuPermissionGranted: Boolean = false
 )
@@ -117,6 +118,7 @@ object ActionCapabilityRegistry {
 
             AutomationBlockType.SHELL_COMMAND ->
                 when {
+                    !environment.shizukuSupported -> result(CapabilityStatus.UNSUPPORTED_BY_ANDROID, "The installed Shizuku service version is too old for this integration.", "Update Shizuku or use a supported Sui/Shizuku version.")
                     !environment.shizukuBinderAvailable -> result(CapabilityStatus.USER_PERMISSION_REQUIRED, "Shizuku service is not connected.", "Start Shizuku or Sui.")
                     !environment.shizukuPermissionGranted -> result(CapabilityStatus.USER_PERMISSION_REQUIRED, "Shizuku has not authorized MAINO EVOLVE.", "Grant Shizuku permission.")
                     else -> result(CapabilityStatus.READY, "Shizuku is connected and has authorized this app; command policy still applies.")
