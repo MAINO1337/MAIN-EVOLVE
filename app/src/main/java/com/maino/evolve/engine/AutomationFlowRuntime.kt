@@ -51,8 +51,7 @@ private fun evaluateRuntimeCondition(node: AutomationNode, variables: Map<String
         }.getOrDefault(false)
         else -> {
             val expression = node.config["expression"].orEmpty()
-            runCatching { AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(expression, variables)) }
-                .getOrDefault(false)
+            AutomateExpressionEvaluator.truthy(AutomateExpressionEvaluator.evaluate(expression, variables))
         }
     }
 
@@ -157,7 +156,15 @@ class AutomationFlowRuntime(
                 AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
                 AutomationBlockType.CHECK_CHARGING, AutomationBlockType.CHECK_WIFI_SSID,
                 AutomationBlockType.CHECK_TIME_RANGE -> {
-                    val passed = conditionEvaluator.evaluate(node, variables)
+                    val passed = try {
+                        conditionEvaluator.evaluate(node, variables)
+                    } catch (error: Exception) {
+                        return blocked(
+                            trace,
+                            variables,
+                            "Condition ${node.type.name} could not be evaluated: ${error.message ?: "invalid expression"}"
+                        )
+                    }
                     trace += "CONDITION ${node.type.name}=$passed"
                     val hasBranches = flow.connections.any { it.fromNodeId == node.id && it.fromPort == "YES" } ||
                         flow.connections.any { it.fromNodeId == node.id && it.fromPort == "NO" }
