@@ -229,6 +229,24 @@ class AutomationFlowRuntimeTest {
         assertEquals("null", result.variables["removed"])
     }
 
+    @Test fun dictionaryPutRetainsAutomateConversionType() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val put = AutomationNode(type = AutomationBlockType.DICTIONARY_PUT, config = mapOf(
+            "dictionaryName" to "extras", "key" to "\"link\"",
+            "value" to "\"https://example.com\"", "valueType" to "Uri"
+        ))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow("dictionary-type", "Dictionary type", listOf(trigger, put, end), listOf(
+            AutomationConnection(trigger.id, toNodeId = put.id),
+            AutomationConnection(put.id, toNodeId = end.id)
+        ))
+        val result = AutomationFlowRuntime(
+            WorkflowActionDispatcher { WorkflowActionOutcome(true, "unused") }
+        ).execute(flow, "MANUAL")
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("{\"link\" as Uri:\"https://example.com\"}", result.variables["extras"])
+    }
+
     @Test fun invalidSetVariableExpressionBlocksInsteadOfBecomingLiteralText() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val assignment = AutomationNode(
