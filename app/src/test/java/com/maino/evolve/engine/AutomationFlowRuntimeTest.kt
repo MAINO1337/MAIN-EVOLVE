@@ -3,7 +3,9 @@ package com.maino.evolve.engine
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationConnection
 import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationFlowSimulator
 import com.maino.evolve.automation.AutomationNode
+import com.maino.evolve.automation.VirtualDeviceState
 import org.junit.Assert.*
 import org.junit.Test
 
