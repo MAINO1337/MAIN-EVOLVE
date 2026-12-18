@@ -17,6 +17,14 @@ class MacroDroidStyleAdapterTest {
         val end = flow.nodes.single { it.type == AutomationBlockType.END }
         assertTrue(flow.connections.any { it.fromNodeId == charging.id && it.fromPort == "YES" && it.toNodeId == log.id })
         assertTrue(flow.connections.any { it.fromNodeId == charging.id && it.fromPort == "NO" && it.toNodeId == end.id })
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+        val simulator = AutomationFlowSimulator()
+        val allowed = simulator.run(flow, "WIFI_DISCONNECTED", VirtualDeviceState(charging = true))
+        val blocked = simulator.run(flow, "WIFI_DISCONNECTED", VirtualDeviceState(charging = false))
+        assertTrue(allowed.completed)
+        assertEquals(1, allowed.finalState.simulatedLogEntries)
+        assertTrue(blocked.completed)
+        assertEquals(0, blocked.finalState.simulatedLogEntries)
     }
 
     @Test fun v2InterchangeRoundTripsTheCanonicalGraphLosslessly() {
