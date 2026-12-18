@@ -39,6 +39,7 @@ object AutomateExpressionEvaluator {
     fun toExpressionSource(value: Any?): String = when (value) {
         null -> "null"
         is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
+        is BigInteger -> value.toString() + "n"
         is Number -> value.toString()
         is Boolean -> if (value) "1" else "0"
         is AutomateTypedValue -> toExpressionSource(value.value) + " as " + value.conversionType
@@ -464,7 +465,13 @@ object AutomateExpressionEvaluator {
                 }
                 "coalesce" -> args.firstOrNull { it != null }
                 "type" -> when (arg(0)) {
-                    null -> "null"; is Number -> "number"; is String -> "text"; is List<*> -> "array"; is Map<*, *> -> "dictionary"; else -> "unknown"
+                    null -> "null"
+                    is BigInteger -> "bigint"
+                    is Number -> "number"
+                    is String -> "text"
+                    is List<*> -> "array"
+                    is Map<*, *> -> "dictionary"
+                    else -> "unknown"
                 }
                 else -> throw IllegalArgumentException("Automate function '$name' is not implemented.")
             }
@@ -488,10 +495,8 @@ object AutomateExpressionEvaluator {
                     else -> BigInteger(value)
                 }
             }
-            if (raw.startsWith("0x", true)) return raw.drop(2).toLongOrNull(16)?.toDouble()
-                ?: BigInteger(raw.drop(2), 16)
-            if (raw.startsWith("0b", true)) return raw.drop(2).toLongOrNull(2)?.toDouble()
-                ?: BigInteger(raw.drop(2), 2)
+            if (raw.startsWith("0x", true)) return BigInteger(raw.drop(2), 16).toDouble()
+            if (raw.startsWith("0b", true)) return BigInteger(raw.drop(2), 2).toDouble()
             return raw.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid number '$raw'.")
         }
 
