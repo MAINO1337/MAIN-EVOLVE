@@ -210,7 +210,7 @@ class AutomationFlowRuntime(
     private fun mutableArray(name: String, variables: Map<String, String>): MutableList<Any?> {
         require(name.isNotBlank()) { "Array action has no array variable name." }
         val raw = variableValue(variables, name) ?: return mutableListOf()
-        val value = AutomateExpressionEvaluator.evaluate(raw, variables)
+        val value = runCatching { AutomateExpressionEvaluator.evaluate(raw, variables) }.getOrNull()
         return (value as? List<*>)?.toMutableList() ?: mutableListOf()
     }
 
