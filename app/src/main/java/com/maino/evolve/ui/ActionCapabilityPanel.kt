@@ -2,8 +2,12 @@ package com.maino.evolve.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +46,9 @@ import com.maino.evolve.terminal.ShizukuTerminal
 fun ActionCapabilityPanel(observationEnabled: Boolean) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { permissionRefreshKey++ }
     var shizukuState by remember { mutableStateOf(ShizukuTerminal().state()) }
     var permissionRefreshKey by remember { mutableStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -103,6 +111,36 @@ fun ActionCapabilityPanel(observationEnabled: Boolean) {
                 }
                 Text(capability.requiredUserAction ?: capability.reason, color = Color(0xFF91A3AE), fontSize = 9.sp)
             }
+            if (!environment.usageAccessGranted) {
+                OutlinedButton(
+                    onClick = { openSystemSettings(context, Settings.ACTION_USAGE_ACCESS_SETTINGS) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("OPEN USAGE ACCESS SETTINGS") }
+            }
+            if (!environment.notificationListenerGranted) {
+                OutlinedButton(
+                    onClick = { openSystemSettings(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("OPEN NOTIFICATION ACCESS SETTINGS") }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !environment.notificationsPermissionGranted) {
+                OutlinedButton(
+                    onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("GRANT NOTIFICATION PERMISSION") }
+            }
+            if (!environment.writeSettingsGranted) {
+                OutlinedButton(
+                    onClick = {
+                        openSystemSettings(
+                            context,
+                            Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                            Uri.parse("package:" + context.packageName)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("OPEN MODIFY SYSTEM SETTINGS") }
+            }
             Text(
                 "Readiness is informational. Android permissions are never granted automatically, and a READY status does not bypass workflow approval.",
                 color = Color(0xFF91A3AE),
@@ -116,3 +154,12 @@ private fun isNotificationListenerEnabled(context: Context): Boolean =
     runCatching {
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     }.getOrDefault(false)
+
+
+private fun openSystemSettings(context: Context, action: String, data: Uri? = null) {
+    val intent = Intent(action).apply {
+        if (data != null) this.data = data
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
