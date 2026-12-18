@@ -44,6 +44,13 @@ class AutomateExpressionBoundaryTest {
         assertEquals(true, AutomateExpressionEvaluator.truthy(mapOf("x" to 0)))
     }
 
+    @Test fun logicalAndConditionalOperatorsDoNotEvaluateUnselectedBranches() {
+        assertEquals(0, AutomateExpressionEvaluator.evaluate("0 && missingVariable"))
+        assertEquals(1, AutomateExpressionEvaluator.evaluate("1 || unknownFunction(1)"))
+        assertEquals("selected", AutomateExpressionEvaluator.evaluate("1 ? \"selected\" : missingVariable"))
+        assertEquals("fallback", AutomateExpressionEvaluator.evaluate("0 ? missingVariable : \"fallback\""))
+    }
+
     @Test fun parserRejectsExcessiveNestingAndInputSize() {
         val deeplyNested = "(".repeat(80) + "1" + ")".repeat(80)
         assertThrows(IllegalArgumentException::class.java) {
