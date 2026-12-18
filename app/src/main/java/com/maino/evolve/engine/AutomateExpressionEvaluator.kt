@@ -132,7 +132,7 @@ object AutomateExpressionEvaluator {
                 val op = take().value
                 val right = bitwise()
                 val cmp = compare(value, right)
-                value = number(when (op) {
+                value = number(cmp != null && when (op) {
                     "<" -> cmp < 0
                     ">" -> cmp > 0
                     "<=" -> cmp <= 0
@@ -479,13 +479,13 @@ object AutomateExpressionEvaluator {
             return raw.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid number '$raw'.")
         }
 
-        private fun compare(a: Any?, b: Any?): Int = when {
+        private fun compare(a: Any?, b: Any?): Int? = when {
             a == null && b == null -> 0
             a == null -> -1
             b == null -> 1
             a is String && b is String -> a.compareTo(b)
             a is Number && b is Number -> BigDecimal(a.toString()).compareTo(BigDecimal(b.toString()))
-            else -> 0
+            else -> null
         }
 
         private fun comparable(a: Any?, b: Any?): Boolean = when {
