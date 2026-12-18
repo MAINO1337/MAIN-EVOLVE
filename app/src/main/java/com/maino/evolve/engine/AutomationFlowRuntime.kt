@@ -97,7 +97,10 @@ class AutomationFlowRuntime(
         val nodes = flow.nodes.associateBy { it.id }
         val trace = mutableListOf("TRIGGER MATCH: $trigger")
         val visits = mutableMapOf<String, Int>()
-        val variables = initialVariables.toMutableMap()
+        // Flow-declared defaults are loaded first; event/session values override them
+        // using Automate's case-insensitive variable identity rules.
+        val variables = flow.variables.toMutableMap()
+        initialVariables.forEach { (name, value) -> putVariable(variables, name, value) }
         var current = flow.connections.firstOrNull { it.fromNodeId == entry.id && it.fromPort == "NEXT" }?.toNodeId
         var steps = 0
 
