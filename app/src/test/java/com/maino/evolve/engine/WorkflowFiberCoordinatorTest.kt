@@ -19,6 +19,34 @@ class WorkflowFiberCoordinatorTest {
         assertEquals(WorkflowFiberKind.SUBROUTINE, child.kind)
     }
 
+    @Test fun callerCanResumeAndInvokeAnotherSubroutineAfterJoin() {
+        val coordinator = WorkflowFiberCoordinator("root", mapOf("value" to "0"))
+        val first = coordinator.startSubroutine("root", "first", setOf("value"))
+        coordinator.updateVariable(first.id, "value", "1")
+        coordinator.complete(first.id)
+        assertEquals(WorkflowFiberStatus.READY, coordinator.snapshot("root").status)
+
+        coordinator.resume("root")
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot("root").status)
+        val second = coordinator.startSubroutine("root", "second", setOf("value"))
+        coordinator.updateVariable(second.id, "value", "2")
+        coordinator.complete(second.id)
+        coordinator.resume("root")
+        assertEquals("2", coordinator.snapshot("root").variables["value"])
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot("root").status)
+    }
+
+    @Test fun waitingCallerCannotResumeBeforeSubroutineJoins() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        coordinator.startSubroutine("root", "sub")
+        try {
+            coordinator.resume("root")
+            fail("A caller must not resume while its child is still running.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("ready"))
+        }
+    }
+
     @Test fun forkRunsIndependentlyAndDoesNotMergeVariables() {
         val coordinator = WorkflowFiberCoordinator("root", mapOf("state" to "parent"))
         val child = coordinator.startFork("root", "fork")
