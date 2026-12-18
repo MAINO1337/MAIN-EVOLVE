@@ -48,8 +48,8 @@ class TriggerTimingPredictor {
                 val localDay = calendar.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.SHORT, Locale.getDefault())
                     ?: return@mapNotNull null
                 val time = String.format(Locale.getDefault(), "%02d:00", hourMode.key)
-                val describeBoth = stableJoint && stableHour && stableDay &&
-                    jointMode?.first == dayMode.key && jointMode.second == hourMode.key
+                val describeBoth = stableJoint && stableHour && stableDay && jointMode != null &&
+                    jointMode.key.first == dayMode.key && jointMode.key.second == hourMode.key
                 val useHourOnly = stableHour && (!stableDay || hourRatio >= dayRatio)
                 val description = when {
                     describeBoth -> "Usually $localDay around $time"
