@@ -90,6 +90,41 @@ class WorkflowFiberCoordinatorTest {
         }
     }
 
+    @Test fun completingParentCancelsAttachedForksButPreservesDetachedForks() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val attached = coordinator.startFork("root", "attached", stopWithParent = true)
+        val detached = coordinator.startFork("root", "detached", stopWithParent = false)
+
+        coordinator.complete("root")
+
+        assertEquals(WorkflowFiberStatus.COMPLETED, coordinator.snapshot("root").status)
+        assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot(attached.id).status)
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot(detached.id).status)
+    }
+
+    @Test fun failingParentCancelsAttachedForks() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val attached = coordinator.startFork("root", "attached", stopWithParent = true)
+        val detached = coordinator.startFork("root", "detached", stopWithParent = false)
+
+        coordinator.fail("root", "root failure")
+
+        assertEquals(WorkflowFiberStatus.FAILED, coordinator.snapshot("root").status)
+        assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot(attached.id).status)
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot(detached.id).status)
+    }
+
+    @Test fun subroutineFailureAlsoCancelsParentAttachedForks() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val attached = coordinator.startFork("root", "attached", stopWithParent = true)
+        coordinator.startSubroutine("root", "sub")
+
+        coordinator.fail("sub", "subroutine failure")
+
+        assertEquals(WorkflowFiberStatus.FAILED, coordinator.snapshot("root").status)
+        assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot(attached.id).status)
+    }
+
     @Test fun duplicateFiberIdsAreRejected() {
         val coordinator = WorkflowFiberCoordinator("root")
         coordinator.startFork("root", "child")
