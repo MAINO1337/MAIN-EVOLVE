@@ -1,6 +1,8 @@
 package com.maino.evolve.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import org.junit.Assert.assertNotNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -112,6 +114,41 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals(WorkflowApprovalRecord.STATUS_REVOKED, revoked?.status)
         assertEquals(300L, revoked?.revokedAt)
         assertTrue(dao.getActive().isEmpty())
+    }
+
+    @Test fun versionFourMigrationPreservesExecutionHistoryAndAddsApprovals() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "maino-evolve-v4-migration-test.db"
+        context.deleteDatabase(databaseName)
+        val oldDatabase = context.openOrCreateDatabase(databaseName, Context.MODE_PRIVATE, null)
+        oldDatabase.execSQL("CREATE TABLE device_events (id TEXT NOT NULL, type TEXT NOT NULL, source TEXT NOT NULL, timestamp INTEGER NOT NULL, summary TEXT NOT NULL, attributes TEXT NOT NULL, PRIMARY KEY(id))")
+        oldDatabase.execSQL("CREATE TABLE workflow_records (id TEXT NOT NULL, name TEXT NOT NULL, steps TEXT NOT NULL, createdAt INTEGER NOT NULL, status TEXT NOT NULL, generation INTEGER NOT NULL, parentIds TEXT NOT NULL, PRIMARY KEY(id))")
+        oldDatabase.execSQL("CREATE TABLE genome_records (id TEXT NOT NULL, genes TEXT NOT NULL, parentIds TEXT NOT NULL, generation INTEGER NOT NULL, fitness REAL NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(id))")
+        oldDatabase.execSQL("CREATE TABLE workflow_executions (id TEXT NOT NULL, workflowId TEXT NOT NULL, workflowName TEXT NOT NULL, trigger TEXT NOT NULL, startedAt INTEGER NOT NULL, finishedAt INTEGER NOT NULL, completed INTEGER NOT NULL, trace TEXT NOT NULL, blockedReason TEXT NOT NULL, PRIMARY KEY(id))")
+        oldDatabase.execSQL("CREATE INDEX index_workflow_executions_startedAt ON workflow_executions(startedAt)")
+        oldDatabase.execSQL("CREATE INDEX index_workflow_executions_workflowId ON workflow_executions(workflowId)")
+        oldDatabase.execSQL("INSERT INTO workflow_executions VALUES ('legacy-execution', 'workflow-1', 'Legacy', 'MANUAL', 10, 11, 0, 'BLOCKED', 'legacy reason')")
+        oldDatabase.version = 4
+        oldDatabase.close()
+
+        val migrated = Room.databaseBuilder(context, EvolveDatabase::class.java, databaseName)
+            .addMigrations(EvolveDatabase.MIGRATION_4_5)
+            .build()
+        try {
+            val execution = migrated.workflowExecutionDao().findById("legacy-execution")
+            assertNotNull("Version-4 execution history must survive migration.", execution)
+            val approval = WorkflowApprovalRecord(
+                workflowId = "workflow-1",
+                scopeFingerprint = "migration-test",
+                approvedAt = 20L,
+                approvedCapabilities = ""
+            )
+            migrated.workflowApprovalDao().upsert(approval)
+            assertEquals(approval, migrated.workflowApprovalDao().find("workflow-1"))
+        } finally {
+            migrated.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 
 }
