@@ -33,6 +33,8 @@ dependencies {
  implementation("androidx.compose.ui:ui")
  implementation("androidx.compose.ui:ui-tooling-preview")
  implementation("androidx.compose.material3:material3")
+ // Open-source Compose node canvas; adapter keeps MAINO AutomationFlow as the source of truth.
+ implementation("io.github.joaonart:kotlinflow:1.0.1")
  implementation("androidx.room:room-runtime:2.7.2")
  implementation("androidx.room:room-ktx:2.7.2")
  implementation("dev.rikka.shizuku:api:13.1.5")

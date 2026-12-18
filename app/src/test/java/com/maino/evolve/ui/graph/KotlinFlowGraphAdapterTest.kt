@@ -1,0 +1,90 @@
+package com.maino.evolve.ui.graph
+
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationConnection
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationNode
+import io.github.kotlinflow.models.EmptyEdgeData
+import io.github.kotlinflow.models.Node
+import io.github.kotlinflow.models.XYPosition
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KotlinFlowGraphAdapterTest {
+    @Test
+    fun mapsCanonicalNodesAndConnectionsIntoEditorModels() {
+        val flow = sampleFlow()
+        val graph = KotlinFlowGraphAdapter.toEditorGraph(flow)
+
+        assertEquals(listOf("trigger", "action"), graph.nodes.map { it.id })
+        assertEquals(XYPosition(42f, 64f), graph.nodes.first().position)
+        assertEquals("WIFI_CONNECTED", graph.nodes.first().type)
+        assertEquals("TRUE", graph.edges.single().sourceHandle)
+        assertEquals("trigger", graph.edges.single().source)
+        assertEquals("action", graph.edges.single().target)
+    }
+
+    @Test
+    fun appliesEditorChangesWithoutDroppingFlowMetadataOrNodeConfiguration() {
+        val flow = sampleFlow()
+        val graph = KotlinFlowGraphAdapter.toEditorGraph(flow)
+        val moved = graph.nodes.map { node ->
+            if (node.id == "action") node.copy(position = XYPosition(180f, 240f)) else node
+        }
+        val updated = KotlinFlowGraphAdapter.applyEditorGraph(flow, moved, graph.edges)
+
+        assertEquals(flow.name, updated.name)
+        assertEquals(flow.variables, updated.variables)
+        assertEquals(flow.constraints, updated.constraints)
+        assertEquals(flow.sourceFormat, updated.sourceFormat)
+        assertEquals(flow.sourceVersion, updated.sourceVersion)
+        assertEquals(flow.sourcePayloadBase64, updated.sourcePayloadBase64)
+        assertEquals("Open app", updated.nodes.last().title)
+        assertEquals("com.example.app", updated.nodes.last().config["packageName"])
+        assertEquals("180.0", updated.nodes.last().config["canvasX"])
+        assertEquals("240.0", updated.nodes.last().config["canvasY"])
+        assertEquals(flow.connections, updated.connections)
+    }
+
+    @Test
+    fun supportsEmptyGraphsAndPreservesUnknownNodePayload() {
+        val empty = sampleFlow().copy(nodes = emptyList(), connections = emptyList())
+        assertTrue(KotlinFlowGraphAdapter.toEditorGraph(empty).nodes.isEmpty())
+
+        val opaque = AutomationNode(
+            id = "opaque",
+            type = AutomationBlockType.OPAQUE_IMPORTED,
+            title = "Unknown imported block",
+            config = mapOf("raw" to "preserve-me")
+        )
+        val flow = sampleFlow().copy(nodes = listOf(opaque), connections = emptyList())
+        val graph = KotlinFlowGraphAdapter.toEditorGraph(flow)
+        val restored = KotlinFlowGraphAdapter.applyEditorGraph(flow, graph.nodes, graph.edges)
+        assertEquals("preserve-me", restored.nodes.single().config["raw"])
+    }
+
+    private fun sampleFlow() = AutomationFlow(
+        id = "adapter-fixture",
+        name = "Adapter fixture",
+        nodes = listOf(
+            AutomationNode(
+                id = "trigger",
+                type = AutomationBlockType.WIFI_CONNECTED,
+                config = mapOf("canvasX" to "42", "canvasY" to "64", "ssid" to "MainoWiFi")
+            ),
+            AutomationNode(
+                id = "action",
+                type = AutomationBlockType.OPEN_APP,
+                title = "Open app",
+                config = mapOf("packageName" to "com.example.app")
+            )
+        ),
+        connections = listOf(AutomationConnection("trigger", "TRUE", "action")),
+        variables = mapOf("counter" to "0"),
+        constraints = listOf("maxSteps=20"),
+        sourceFormat = "LLAMALAB_FLO_PARTIAL",
+        sourceVersion = "114",
+        sourcePayloadBase64 = "AAECAw=="
+    )
+}
