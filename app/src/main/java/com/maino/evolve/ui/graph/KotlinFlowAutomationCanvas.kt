@@ -106,12 +106,12 @@ fun KotlinFlowAutomationCanvas(
                 .padding(10.dp),
             contentAlignment = Alignment.Center
         ) {
-            Handle(type = HandleType.TARGET, position = Position.LEFT, nodeId = node.id)
+            Handle(type = HandleType.TARGET, position = Position.LEFT, nodeId = node.id, id = "input")
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(node.data?.type?.family ?: "BLOCK", color = Color(0xFF39D5C8), fontSize = 9.sp)
                 Text(node.data?.title ?: node.id, color = Color(0xFFE4EDF2), fontSize = 11.sp)
             }
-            Handle(type = HandleType.SOURCE, position = Position.RIGHT, nodeId = node.id)
+            Handle(type = HandleType.SOURCE, position = Position.RIGHT, nodeId = node.id, id = "NEXT")
         }
     }
 }
