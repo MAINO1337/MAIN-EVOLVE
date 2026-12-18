@@ -41,6 +41,7 @@ import com.maino.evolve.data.WorkflowRecord
 fun AutomationStudio(
     workflows: List<WorkflowRecord>,
     onSave: (AutomationFlow) -> Unit,
+    onApprove: (AutomationFlow) -> Unit,
     onRun: (AutomationFlow) -> Unit,
     onSchedule: (AutomationFlow, Long) -> Unit,
     onScheduleDaily: (AutomationFlow, String) -> Unit,
@@ -358,11 +359,20 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth()
         ) { Text("SAVE AUTOMATION") }
 
+        OutlinedButton(
+            onClick = {
+                onApprove(currentFlow)
+                status = "EXPLICIT APPROVAL REQUESTED — SEE STATUS"
+            },
+            enabled = validation.valid && selectedRecord != null && selectedRecord.status != "APPROVED",
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("APPROVE SAVED WORKFLOW") }
+
         Button(
-            onClick = { onRun(currentFlow); status = "LIVE EXECUTION REQUESTED — SEE EXECUTION HISTORY" },
+            onClick = { onRun(currentFlow); status = "EXECUTION REQUEST QUEUED — RELEASE GATE ENFORCED" },
             enabled = validation.valid && selectedRecord != null,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("EXECUTE SAVED WORKFLOW ON DEVICE") }
+        ) { Text("QUEUE DEVICE EXECUTION (RELEASE GATED)") }
 
         OutlinedTextField(
             value = repeatMinutes,
