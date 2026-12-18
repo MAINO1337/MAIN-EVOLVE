@@ -25,13 +25,20 @@ class WorkflowRepository(private val dao: WorkflowDao) {
     }
 
     suspend fun saveFlow(flow: AutomationFlow) {
+        val encoded = AutomationFlowCodec.encode(flow)
+        val existing = dao.findById(flow.id)
+        // Preserve approval only for a byte-identical saved definition. Any edit
+        // resets the status to DRAFT, so the old approval cannot authorize it.
+        val unchanged = existing?.steps == encoded && existing.name == flow.name.take(80)
         dao.upsert(
             WorkflowRecord(
                 id = flow.id,
                 name = flow.name.take(80),
-                steps = AutomationFlowCodec.encode(flow),
-                createdAt = System.currentTimeMillis(),
-                status = "DRAFT"
+                steps = encoded,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                status = if (unchanged) existing.status else "DRAFT",
+                generation = existing?.generation ?: 0,
+                parentIds = existing?.parentIds ?: ""
             )
         )
     }
