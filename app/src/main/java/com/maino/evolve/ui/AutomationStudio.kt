@@ -37,6 +37,7 @@ import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.AutomationSimulationResult
 import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
+import kotlinx.coroutines.delay
 import com.maino.evolve.ui.graph.KotlinFlowAutomationCanvas
 
 @Composable
@@ -66,6 +67,48 @@ fun AutomationStudio(
     }
     var edges by remember(selectedRecord?.id, selectedRecord?.steps) {
         mutableStateOf(loadedFlow?.connections ?: emptyList())
+    }
+    var undoHistory by remember(selectedRecord?.id, selectedRecord?.steps) {
+        mutableStateOf(emptyList<Pair<List<AutomationNode>, List<AutomationConnection>>>())
+    }
+    var redoHistory by remember(selectedRecord?.id, selectedRecord?.steps) {
+        mutableStateOf(emptyList<Pair<List<AutomationNode>, List<AutomationConnection>>>())
+    }
+    var lastHistorySnapshot by remember(selectedRecord?.id, selectedRecord?.steps) {
+        mutableStateOf(nodes to edges)
+    }
+    var applyingHistory by remember(selectedRecord?.id, selectedRecord?.steps) { mutableStateOf(false) }
+    LaunchedEffect(nodes, edges) {
+        if (applyingHistory) {
+            applyingHistory = false
+            lastHistorySnapshot = nodes to edges
+            return@LaunchedEffect
+        }
+        delay(350)
+        val snapshot = nodes to edges
+        if (snapshot != lastHistorySnapshot) {
+            undoHistory = (undoHistory + lastHistorySnapshot).takeLast(50)
+            redoHistory = emptyList()
+            lastHistorySnapshot = snapshot
+        }
+    }
+    fun undoGraphChange() {
+        val previous = undoHistory.lastOrNull() ?: return
+        redoHistory = (redoHistory + (nodes to edges)).takeLast(50)
+        undoHistory = undoHistory.dropLast(1)
+        applyingHistory = true
+        lastHistorySnapshot = previous
+        nodes = previous.first
+        edges = previous.second
+    }
+    fun redoGraphChange() {
+        val next = redoHistory.lastOrNull() ?: return
+        undoHistory = (undoHistory + (nodes to edges)).takeLast(50)
+        redoHistory = redoHistory.dropLast(1)
+        applyingHistory = true
+        lastHistorySnapshot = next
+        nodes = next.first
+        edges = next.second
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -134,7 +177,13 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
-        Text("VISUAL FLOW GRAPH", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("VISUAL FLOW GRAPH", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { undoGraphChange() }, enabled = undoHistory.isNotEmpty()) { Text("UNDO") }
+                OutlinedButton(onClick = { redoGraphChange() }, enabled = redoHistory.isNotEmpty()) { Text("REDO") }
+            }
+        }
         Text(
             if (pendingCanvasConnection == null) "Drag blocks to arrange. Pinch to zoom or drag blank canvas to pan. Tap an output port, then tap a target block to connect it."
             else "CONNECTING " + pendingCanvasConnection!!.second + " · tap the destination block.",
