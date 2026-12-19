@@ -198,4 +198,27 @@ class WorkflowFiberCoordinatorTest {
         }
     }
 
+
+    @Test fun childFibersStartAtTheirOwnGraphEntryNodes() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val subroutine = coordinator.startSubroutine("root", "sub", entryNodeId = "sub-entry")
+        assertEquals("sub-entry", subroutine.currentNodeId)
+        coordinator.complete("sub")
+        coordinator.resume("root")
+
+        val fork = coordinator.startFork("root", "fork", entryNodeId = "fork-entry")
+        assertEquals("fork-entry", fork.currentNodeId)
+        assertEquals(null, coordinator.snapshot("root").currentNodeId)
+    }
+
+    @Test fun childFiberRejectsBlankEntryNodeId() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        try {
+            coordinator.startFork("root", "fork", entryNodeId = " ")
+            fail("Blank entry node IDs must be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("Entry node ID"))
+        }
+    }
+
 }
