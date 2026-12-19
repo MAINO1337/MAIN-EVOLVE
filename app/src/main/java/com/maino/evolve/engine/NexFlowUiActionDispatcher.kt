@@ -25,28 +25,43 @@ import kotlinx.coroutines.runBlocking
  * rechecks the persisted approval immediately before the platform dispatch.
  */
 internal class NexFlowUiActionDispatcher {
-    fun dispatch(node: AutomationNode, isApprovalCurrent: () -> Boolean): WorkflowActionOutcome =
+    fun dispatch(
+        node: AutomationNode,
+        variables: Map<String, String>,
+        isApprovalCurrent: () -> Boolean
+    ): WorkflowActionOutcome =
         try {
             runBlocking(Dispatchers.IO) {
                 if (!isApprovalCurrent()) return@runBlocking denied()
+                val resolvedConfig = linkedMapOf<String, String>()
+                for ((key, raw) in node.config) {
+                    val resolved = NexFlowUiConfigResolver.resolve(raw, variables).getOrElse {
+                        return@runBlocking WorkflowActionOutcome(false, "UI configuration expression could not be resolved.")
+                    }
+                    resolvedConfig[key] = resolved
+                }
+                val resolvedNode = node.copy(config = resolvedConfig)
                 val service = EvolveAccessibilityService.current()
                     ?: return@runBlocking WorkflowActionOutcome(false, "Accessibility service is not enabled or connected.")
                 val driver = service.uiDriver()
                     ?: return@runBlocking WorkflowActionOutcome(false, "Accessibility node driver is unavailable.")
-                val packageName = if (node.type == AutomationBlockType.UI_GLOBAL_ACTION) {
+                val packageName = if (resolvedNode.type == AutomationBlockType.UI_GLOBAL_ACTION) {
                     driver.foregroundPackage() ?: return@runBlocking WorkflowActionOutcome(false, "No readable foreground app is available.")
                 } else {
-                    node.config["packageName"].orEmpty()
+                    resolvedNode.config["packageName"].orEmpty()
                 }
+                if (resolvedNode.type != AutomationBlockType.UI_GLOBAL_ACTION &&
+                    !isValidPackageName(packageName)
+                ) return@runBlocking WorkflowActionOutcome(false, "Resolved target package name is invalid.")
                 val observed = driver.observe(packageName)
                 val snapshot = (observed as? UiResult.Available)?.value
                     ?: return@runBlocking failed(observed, "Could not read the configured foreground app.")
                 if (!isApprovalCurrent()) return@runBlocking denied()
 
-                val target = if (node.type == AutomationBlockType.UI_GLOBAL_ACTION) null else buildTarget(node)
+                val target = if (resolvedNode.type == AutomationBlockType.UI_GLOBAL_ACTION) null else buildTarget(resolvedNode)
                     ?: return@runBlocking WorkflowActionOutcome(false, "UI selector configuration is invalid or incomplete.")
                 val acceptsFreshSnapshot: (ScreenSnapshot) -> Boolean = { isApprovalCurrent() }
-                val result = when (node.type) {
+                val result = when (resolvedNode.type) {
                     AutomationBlockType.UI_TAP_NODE -> driver.tap(
                         snapshot,
                         requireNotNull(target),
@@ -56,24 +71,24 @@ internal class NexFlowUiActionDispatcher {
                     )
                     AutomationBlockType.UI_SET_TEXT -> setText(
                         driver, snapshot, requireNotNull(target), packageName,
-                        node.config["value"].orEmpty(), acceptsFreshSnapshot
+                        resolvedNode.config["value"].orEmpty(), acceptsFreshSnapshot
                     )
                     AutomationBlockType.UI_SET_CHECKED -> setChecked(
                         driver, snapshot, requireNotNull(target),
-                        node.config["checked"]?.toBooleanStrictOrNull() ?: return@runBlocking WorkflowActionOutcome(false, "Checked state must be true or false."),
+                        resolvedNode.config["checked"]?.toBooleanStrictOrNull() ?: return@runBlocking WorkflowActionOutcome(false, "Checked state must be true or false."),
                         acceptsFreshSnapshot
                     )
                     AutomationBlockType.UI_SCROLL -> {
-                        val direction = runCatching { ScrollDirection.valueOf(node.config["direction"].orEmpty().uppercase()) }.getOrNull()
+                        val direction = runCatching { ScrollDirection.valueOf(resolvedNode.config["direction"].orEmpty().uppercase()) }.getOrNull()
                             ?: return@runBlocking WorkflowActionOutcome(false, "Scroll direction is invalid.")
                         driver.perform(snapshot, requireNotNull(target), NodeCommand.Scroll(direction), acceptsFreshSnapshot, {})
                     }
                     AutomationBlockType.UI_GLOBAL_ACTION -> {
-                        val action = runCatching { GlobalAction.valueOf(node.config["action"].orEmpty().uppercase()) }.getOrNull()
+                        val action = runCatching { GlobalAction.valueOf(resolvedNode.config["action"].orEmpty().uppercase()) }.getOrNull()
                             ?: return@runBlocking WorkflowActionOutcome(false, "Global action is invalid.")
                         driver.global(snapshot, action, acceptsFreshSnapshot, {})
                     }
-                    else -> return@runBlocking WorkflowActionOutcome(false, "Unsupported NexFlow UI action: ${node.type.name}.")
+                    else -> return@runBlocking WorkflowActionOutcome(false, "Unsupported NexFlow UI action: ${resolvedNode.type.name}.")
                 }
                 when (result) {
                     is UiResult.Available<*> -> WorkflowActionOutcome(true, "UI action dispatched through the NexFlow node driver.")
@@ -133,8 +148,8 @@ internal class NexFlowUiActionDispatcher {
         val descriptionValue = node.config["contentDescription"]?.takeIf { it.isNotBlank() }
         val className = node.config["className"]?.takeIf { it.isNotBlank() }
         if (resourceId == null && textValue == null && descriptionValue == null && className == null) return null
-        val textMode = runCatching { TextMatchMode.valueOf((node.config["textMode"] ?: "EXACT").uppercase()) }.getOrNull() ?: return null
-        val descriptionMode = runCatching { TextMatchMode.valueOf((node.config["contentDescriptionMode"] ?: "EXACT").uppercase()) }.getOrNull() ?: return null
+        val textMode = runCatching { TextMatchMode.valueOf((node.config["textMode"]?.takeIf { it.isNotBlank() } ?: "EXACT").uppercase()) }.getOrNull() ?: return null
+        val descriptionMode = runCatching { TextMatchMode.valueOf((node.config["contentDescriptionMode"]?.takeIf { it.isNotBlank() } ?: "EXACT").uppercase()) }.getOrNull() ?: return null
         val occurrenceRaw = node.config["occurrence"].orEmpty()
         val occurrence = if (occurrenceRaw.isBlank()) null else occurrenceRaw.toIntOrNull()?.takeIf { it >= 0 } ?: return null
         return TargetSpec(
@@ -151,6 +166,9 @@ internal class NexFlowUiActionDispatcher {
             occurrence = occurrence
         )
     }
+
+    private fun isValidPackageName(value: String): Boolean =
+        value.isNotBlank() && value.length <= 255 && value.contains('.') && value.none { it.isWhitespace() }
 
     private fun denied() = WorkflowActionOutcome(false, "Workflow approval was revoked before UI dispatch.")
 

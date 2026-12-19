@@ -100,7 +100,7 @@ class AndroidWorkflowActionDispatcher(
             AutomationBlockType.UI_SET_TEXT,
             AutomationBlockType.UI_SET_CHECKED,
             AutomationBlockType.UI_SCROLL,
-            AutomationBlockType.UI_GLOBAL_ACTION -> uiActions.dispatch(node, isApprovalCurrent)
+            AutomationBlockType.UI_GLOBAL_ACTION -> uiActions.dispatch(node, variables, isApprovalCurrent)
             else -> accessibility.dispatch(node)
         }
     }

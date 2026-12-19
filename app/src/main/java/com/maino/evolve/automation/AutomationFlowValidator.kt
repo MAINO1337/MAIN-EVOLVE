@@ -70,8 +70,9 @@ class AutomationFlowValidator {
         val allowedGlobalActions = setOf("BACK", "HOME", "RECENTS", "DISMISS_NOTIFICATION_SHADE", "IME_ENTER")
         flow.nodes.filter { it.type in uiActionTypes }.forEach { node ->
             val packageName = node.config["packageName"].orEmpty()
-            if (node.type != AutomationBlockType.UI_GLOBAL_ACTION &&
-                (packageName.isBlank() || !packageName.contains('.') || packageName.any { it.isWhitespace() })
+            val packageExpression = packageName.startsWith("=") && packageName.length > 1
+            if (node.type != AutomationBlockType.UI_GLOBAL_ACTION && !packageExpression &&
+                (packageName.isBlank() || packageName.length > 255 || !packageName.contains('.') || packageName.any { it.isWhitespace() })
             ) {
                 issues += FlowValidationIssue("UI_ACTION_PACKAGE_INVALID", "UI action requires a valid target package name.", node.id)
             }
@@ -79,6 +80,9 @@ class AutomationFlowValidator {
                 val selectors = listOf("resourceId", "text", "contentDescription", "className")
                 if (selectors.none { !node.config[it].isNullOrBlank() }) {
                     issues += FlowValidationIssue("UI_ACTION_SELECTOR_MISSING", "UI action needs a resource ID, text, content description or class name selector.", node.id)
+                }
+                if (selectors.any { node.config[it].orEmpty().length > 1_024 }) {
+                    issues += FlowValidationIssue("UI_ACTION_SELECTOR_TOO_LONG", "UI selector fields must not exceed 1024 characters.", node.id)
                 }
                 val occurrence = node.config["occurrence"]
                 if (!occurrence.isNullOrBlank() && (occurrence.toIntOrNull() ?: -1) < 0) {
@@ -98,8 +102,12 @@ class AutomationFlowValidator {
                 }
             }
             when (node.type) {
-                AutomationBlockType.UI_SET_TEXT -> if (!node.config.containsKey("value")) {
-                    issues += FlowValidationIssue("UI_ACTION_TEXT_VALUE_MISSING", "Set UI text requires a value field; an empty value is allowed.", node.id)
+                AutomationBlockType.UI_SET_TEXT -> {
+                    if (!node.config.containsKey("value")) {
+                        issues += FlowValidationIssue("UI_ACTION_TEXT_VALUE_MISSING", "Set UI text requires a value field; an empty value is allowed.", node.id)
+                    } else if (node.config["value"].orEmpty().length > 4_096) {
+                        issues += FlowValidationIssue("UI_ACTION_TEXT_VALUE_TOO_LONG", "Set UI text values must not exceed 4096 characters.", node.id)
+                    }
                 }
                 AutomationBlockType.UI_SET_CHECKED -> if (node.config["checked"]?.toBooleanStrictOrNull() == null) {
                     issues += FlowValidationIssue("UI_ACTION_CHECKED_INVALID", "Set checked state requires checked=true or checked=false.", node.id)

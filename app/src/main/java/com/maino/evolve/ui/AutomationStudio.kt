@@ -474,7 +474,7 @@ fun AutomationStudio(
                             else -> Unit
                         }
                         Text(
-                            "Selectors are evaluated only against the configured foreground package. Ambiguous matches fail closed; choose an occurrence only when the target is intentionally repeated.",
+                            "Selectors are evaluated against the current foreground app. Ambiguous matches fail closed. Prefix a value with = to evaluate it using workflow variables; use == for a literal leading equals sign.",
                             color = Color(0xFF91A3AE),
                             fontSize = 10.sp
                         )
