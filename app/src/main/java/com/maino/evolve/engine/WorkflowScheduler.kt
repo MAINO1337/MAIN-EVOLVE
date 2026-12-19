@@ -140,7 +140,10 @@ object WorkflowScheduler {
         val record = database.workflowDao().findById(workflowId)
         val workManager = WorkManager.getInstance(context)
         workManager.cancelAllWorkByTag(workflowTimeTag(workflowId)).result.get()
-        if (record == null || !approvalRepository.isApprovedAndCurrent(workflowId)) return@withContext
+        if (record == null || !approvalRepository.isApprovedAndCurrent(workflowId)) {
+            cancel(context, workflowId)
+            return@withContext
+        }
         val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull() ?: return@withContext
         flow.nodes.filter { it.type == AutomationBlockType.TIME_OF_DAY }.forEach { node ->
             scheduleTimeTrigger(context, workflowId, node.id, node.config)
@@ -222,13 +225,15 @@ class WorkflowExecutionWorker(
                     // Queue the next occurrence before this attempt is admitted/executed.
                     WorkflowScheduler.scheduleTimeTrigger(applicationContext, record.id, timeNode.id, timeNode.config, append = true)
                 } else {
-                    WorkflowScheduler.cancelTimeTriggers(applicationContext, record.id)
+                    WorkflowScheduler.cancel(applicationContext, record.id)
                 }
-            } else {
+            } else if (explicitlyApproved) {
                 // Backward compatibility for older daily schedules created before per-trigger scheduling.
                 inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
                     runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
                 }
+            } else {
+                WorkflowScheduler.cancel(applicationContext, record.id)
             }
         }
         val admissionBlock = WorkflowExecutionAdmission.denialReason(
