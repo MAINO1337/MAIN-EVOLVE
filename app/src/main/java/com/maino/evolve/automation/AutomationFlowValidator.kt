@@ -57,15 +57,6 @@ class AutomationFlowValidator {
                 issues += FlowValidationIssue("UNREACHABLE_BLOCKS", "$unreachableCount block(s) cannot be reached from the entry trigger.")
             }
         }
-        flow.nodes.filter { it.type == AutomationBlockType.FIBER_STOP }.forEach { node ->
-            if (node.config["fiberUri"].isNullOrBlank()) {
-                issues += FlowValidationIssue(
-                    "FIBER_STOP_TARGET_EMPTY",
-                    "Fiber Stop requires a target fiber URI expression.",
-                    node.id
-                )
-            }
-        }
         flow.nodes.filter { it.type == AutomationBlockType.FORK }.forEach { node ->
             val configured = node.config["stopWithParent"]
             if (configured != null && configured.toBooleanStrictOrNull() == null) {
