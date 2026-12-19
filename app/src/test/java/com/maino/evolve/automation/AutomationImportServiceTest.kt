@@ -23,6 +23,13 @@ class AutomationImportServiceTest {
         assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), imported.originalBase64)
     }
 
+    @Test fun routesAutomateJsonBlockGraphThroughCompatibilityAdapter() {
+        val json = """{"formatVersion":3,"title":"JSON import","blocks":[{"id":"start","type":"flowBegin"}],"connections":[]}"""
+        val result = AutomationImportService.import("flow.json", json.toByteArray())
+        assertTrue(result is AutomationImportResult.AutomateJsonFlow)
+        assertEquals("JSON import", (result as AutomationImportResult.AutomateJsonFlow).imported.flow.name)
+    }
+
     @Test fun rejectsNativeFlowWithoutValidTriggerGraph() {
         val json = """{"format":"MAINO_FLOW","version":1,"id":"bad","name":"no trigger","nodes":[{"id":"n1","type":"LOG_EVENT","title":"Log"}],"connections":[]}"""
         val result = AutomationImportService.import("bad.maino.json", json.toByteArray())
