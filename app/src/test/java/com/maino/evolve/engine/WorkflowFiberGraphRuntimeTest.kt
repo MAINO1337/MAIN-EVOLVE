@@ -1,0 +1,119 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationConnection
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationNode
+import org.junit.Assert.*
+import org.junit.Test
+
+class WorkflowFiberGraphRuntimeTest {
+    private val successDispatcher = WorkflowActionDispatcher { WorkflowActionOutcome(true, "ok") }
+
+    @Test fun subroutineSuspendsCallerAndReturnsOnlyNamedVariables() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val call = AutomationNode(type = AutomationBlockType.SUBROUTINE, config = mapOf("returnVariables" to "result"))
+        val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "result", "value" to "\"after\""))
+        val childEnd = AutomationNode(type = AutomationBlockType.END)
+        val callerSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "callerContinued", "value" to "true"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fiber-subroutine", "Subroutine integration",
+            listOf(trigger, call, childSet, childEnd, callerSet, end),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = call.id),
+                AutomationConnection(call.id, "NEW", childSet.id),
+                AutomationConnection(childSet.id, toNodeId = childEnd.id),
+                AutomationConnection(call.id, "OK", callerSet.id),
+                AutomationConnection(callerSet.id, toNodeId = end.id)
+            ),
+            variables = mapOf("result" to "\"before\"", "private" to "\"parent\"")
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("\"after\"", result.variables["result"])
+        assertEquals("true", result.variables["callerContinued"])
+        assertEquals("\"parent\"", result.variables["private"])
+        assertTrue(result.trace.any { it.contains("SUBROUTINE STARTED") })
+    }
+
+    @Test fun detachedForkRunsIndependentlyAndDoesNotMergeChildVariables() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val fork = AutomationNode(type = AutomationBlockType.FORK, config = mapOf("stopWithParent" to "false"))
+        val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "childOnly", "value" to "1"))
+        val childEnd = AutomationNode(type = AutomationBlockType.END)
+        val parentSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "parentOnly", "value" to "2"))
+        val parentEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fiber-fork", "Fork integration",
+            listOf(trigger, fork, childSet, childEnd, parentSet, parentEnd),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = fork.id),
+                AutomationConnection(fork.id, "NEW", childSet.id),
+                AutomationConnection(childSet.id, toNodeId = childEnd.id),
+                AutomationConnection(fork.id, "OK", parentSet.id),
+                AutomationConnection(parentSet.id, toNodeId = parentEnd.id)
+            )
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("2", result.variables["parentOnly"])
+        assertFalse(result.variables.containsKey("childOnly"))
+        assertTrue(result.trace.any { it.contains("FORK STARTED") })
+        assertTrue(result.trace.any { it.contains("ALL FIBERS COMPLETE") })
+    }
+
+    @Test fun fiberStopCancelsTargetedChildWithoutStoppingRequester() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val fork = AutomationNode(type = AutomationBlockType.FORK, config = mapOf("fiberUriVariable" to "childUri"))
+        val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "childRan", "value" to "true"))
+        val childEnd = AutomationNode(type = AutomationBlockType.END)
+        val stop = AutomationNode(type = AutomationBlockType.FIBER_STOP, config = mapOf("fiberUri" to "childUri"))
+        val parentEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fiber-stop", "Fiber stop integration",
+            listOf(trigger, fork, childSet, childEnd, stop, parentEnd),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = fork.id),
+                AutomationConnection(fork.id, "NEW", childSet.id),
+                AutomationConnection(childSet.id, toNodeId = childEnd.id),
+                AutomationConnection(fork.id, "OK", stop.id),
+                AutomationConnection(stop.id, toNodeId = parentEnd.id)
+            )
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertTrue(result.trace.any { it.contains("FIBER STOPPED") })
+        assertFalse(result.variables.containsKey("childRan"))
+    }
+
+    @Test fun subroutineFailureFailsWaitingCallerAndIsReported() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val call = AutomationNode(type = AutomationBlockType.SUBROUTINE)
+        val childAction = AutomationNode(type = AutomationBlockType.ACTION)
+        val childEnd = AutomationNode(type = AutomationBlockType.END)
+        val callerEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fiber-failure", "Fiber failure",
+            listOf(trigger, call, childAction, childEnd, callerEnd),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = call.id),
+                AutomationConnection(call.id, "NEW", childAction.id),
+                AutomationConnection(childAction.id, toNodeId = childEnd.id),
+                AutomationConnection(call.id, "OK", callerEnd.id)
+            )
+        )
+        val failingDispatcher = WorkflowActionDispatcher { WorkflowActionOutcome(false, "deliberate child failure") }
+
+        val result = AutomationFlowRuntime(failingDispatcher).execute(flow, "MANUAL")
+
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("deliberate child failure"))
+    }
+}
