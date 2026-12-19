@@ -62,6 +62,7 @@ object KotlinFlowGraphAdapter {
         "CONDITION", "BRANCH", "CHECK_NETWORK", "CHECK_BATTERY", "CHECK_CHARGING",
         "CHECK_WIFI_SSID", "CHECK_TIME_RANGE" -> listOf("YES", "NO")
         "FOR_EACH" -> listOf("DO", "OK")
+        "SUBROUTINE", "FORK" -> listOf("NEW", "OK")
         "LOOP" -> listOf("NEXT", "ERROR")
         else -> listOf("NEXT")
     }
@@ -74,6 +75,7 @@ object KotlinFlowGraphAdapter {
             "CONDITION", "BRANCH", "CHECK_NETWORK", "CHECK_BATTERY", "CHECK_CHARGING",
             "CHECK_WIFI_SSID", "CHECK_TIME_RANGE" -> (listOf("YES", "NO") + connected).distinct()
             "FOR_EACH" -> (listOf("DO", "OK") + connected).distinct()
+            "SUBROUTINE", "FORK" -> (listOf("NEW", "OK") + connected).distinct()
             "LOOP" -> (listOf("NEXT", "ERROR") + connected).distinct()
             else -> connected.ifEmpty { listOf("NEXT") }
         }
