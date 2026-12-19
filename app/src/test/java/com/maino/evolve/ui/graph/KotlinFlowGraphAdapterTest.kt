@@ -80,6 +80,22 @@ class KotlinFlowGraphAdapterTest {
     }
 
     @Test
+    fun blockSearchMatchesTitlesTypesAndConfigurationCaseInsensitively() {
+        val node = AutomationNode(
+            id = "wifi",
+            type = AutomationBlockType.WIFI_CONNECTED,
+            title = "Hotel Wi-Fi connected",
+            config = mapOf("ssid" to "THE CAPITAL - CONNECT")
+        )
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "hotel"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "wifi_connected"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "the capital"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "SSID"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "  "))
+        assertTrue(!KotlinFlowGraphAdapter.matchesNodeSearch(node, "bluetooth"))
+    }
+
+    @Test
     fun inspectorPortsMatchEachControlBlockContract() {
         assertEquals(
             listOf("DO", "OK"),
