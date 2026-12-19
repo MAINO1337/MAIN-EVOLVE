@@ -47,6 +47,16 @@ object KotlinFlowGraphAdapter {
         return EditorGraph(nodes, edges)
     }
 
+    /** Output ports shown in the Studio inspector, matching runtime/validator semantics. */
+    fun inspectorOutputPortIds(node: AutomationNode): List<String> = when (node.type.name) {
+        "END" -> emptyList()
+        "CONDITION", "BRANCH", "CHECK_NETWORK", "CHECK_BATTERY", "CHECK_CHARGING",
+        "CHECK_WIFI_SSID", "CHECK_TIME_RANGE" -> listOf("YES", "NO")
+        "FOR_EACH" -> listOf("DO", "OK")
+        "LOOP" -> listOf("NEXT", "ERROR")
+        else -> listOf("NEXT")
+    }
+
     /** Returns exactly the output handles needed to represent this node's MAINO ports. */
     fun sourcePortIds(flow: AutomationFlow, nodeId: String): List<String> {
         val node = flow.nodes.firstOrNull { it.id == nodeId } ?: return emptyList()
