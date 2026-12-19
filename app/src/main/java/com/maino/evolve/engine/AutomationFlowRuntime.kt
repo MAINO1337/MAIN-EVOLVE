@@ -221,6 +221,11 @@ class AutomationFlowRuntime(
                     trace += "LOOP $count/$limit"
                     current = if (count <= limit) next(flow, node.id) else edge(flow, node.id, "ERROR")
                 }
+                AutomationBlockType.SUBROUTINE,
+                AutomationBlockType.FORK,
+                AutomationBlockType.FIBER_STOP -> return blocked(
+                    trace, variables, "Fiber control block ${node.type.name} is modelled but graph-level fiber execution is not integrated yet."
+                )
                 AutomationBlockType.OPAQUE_IMPORTED -> return blocked(
                     trace, variables, "Imported block remains unsupported: ${node.title}"
                 )
