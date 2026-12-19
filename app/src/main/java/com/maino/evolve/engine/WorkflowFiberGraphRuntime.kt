@@ -11,6 +11,7 @@ class WorkflowFiberGraphRuntime(
 ) {
     private data class Item(val value: Any?, val index: Int, val key: String? = null)
     private data class EachState(val items: List<Item>, var next: Int = 0, var assigned: Boolean = false)
+    private val collectionMutator = AutomationFlowRuntime(actionDispatcher, conditionEvaluator, maxSteps = maxSteps)
     init { require(maxSteps in 1..5_000) }
 
     fun execute(flow: AutomationFlow, trigger: String, initialVariables: Map<String, String>): WorkflowRuntimeResult {
@@ -116,8 +117,19 @@ class WorkflowFiberGraphRuntime(
                         advance()
                     }
                     AutomationBlockType.ARRAY_ADD, AutomationBlockType.ARRAY_REMOVE, AutomationBlockType.ARRAY_SET,
-                    AutomationBlockType.DICTIONARY_PUT, AutomationBlockType.DICTIONARY_REMOVE ->
-                        WorkflowFiberStep.Fail("Collection mutation is not yet supported in fiber execution: " + node.type.name)
+                    AutomationBlockType.DICTIONARY_PUT, AutomationBlockType.DICTIONARY_REMOVE -> {
+                        val local = fiber.variables.toMutableMap()
+                        val error = if (node.type == AutomationBlockType.ARRAY_ADD ||
+                            node.type == AutomationBlockType.ARRAY_REMOVE || node.type == AutomationBlockType.ARRAY_SET) {
+                            collectionMutator.mutateArray(node, local)
+                        } else collectionMutator.mutateDictionary(node, local)
+                        if (error != null) WorkflowFiberStep.Fail(error)
+                        else {
+                            local.forEach { (name, value) -> update(name, value) }
+                            trace += "COLLECTION UPDATED " + node.type.name
+                            advance()
+                        }
+                    }
                     AutomationBlockType.OPAQUE_IMPORTED -> WorkflowFiberStep.Fail("Unsupported imported block: " + node.title)
                     AutomationBlockType.TRIGGER, AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
                     AutomationBlockType.BATTERY_CHANGED, AutomationBlockType.POWER_CONNECTED, AutomationBlockType.SCREEN_STATE,
