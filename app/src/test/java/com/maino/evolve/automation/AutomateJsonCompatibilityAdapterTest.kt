@@ -1,0 +1,58 @@
+package com.maino.evolve.automation
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class AutomateJsonCompatibilityAdapterTest {
+    private val json = """
+        {
+          "formatVersion": 3,
+          "title": "Boot Check",
+          "blocks": [
+            {"id":"b1","type":"flowBegin","label":"Start"},
+            {"id":"b2","type":"delay","config":{"duration":5}},
+            {"id":"b3","type":"wifiSetState","config":{"enable":false}}
+          ],
+          "connections": [
+            {"fromBlockId":"b1","toBlockId":"b2","branch":"OK"},
+            {"fromBlockId":"b2","toBlockId":"b3","branch":"OK"}
+          ]
+        }
+    """.trimIndent()
+
+    @Test fun mapsVerifiedStarterBlocksAndQuarantinesUnsupported() {
+        val imported = AutomateJsonCompatibilityAdapter().import(json)
+        assertEquals(3, imported.flow.nodes.size)
+        assertEquals(AutomationBlockType.TRIGGER, imported.flow.nodes[0].type)
+        assertEquals("5000", imported.flow.nodes[1].config["durationMs"])
+        assertEquals(AutomationBlockType.OPAQUE_IMPORTED, imported.flow.nodes[2].type)
+        assertTrue(imported.requiresAcknowledgement)
+        assertFalse(imported.mayRunInSandbox(acknowledged = false))
+        assertFalse(imported.mayRunInSandbox(acknowledged = true))
+        assertEquals("wifiSetState", imported.flow.nodes[2].config["unmappedType"])
+    }
+
+    @Test fun retainsOriginalSourceAndReportsVersion() {
+        val imported = AutomateJsonCompatibilityAdapter().import(json)
+        assertEquals(3, imported.sourceVersion)
+        assertEquals(json, imported.originalJson)
+        assertEquals("LLAMALAB_AUTOMATE_JSON_INTERCHANGE", imported.flow.sourceFormat)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDanglingConnections() {
+        val invalid = """{"formatVersion":3,"blocks":[{"id":"start","type":"flowBegin"}],"connections":[{"fromBlockId":"start","toBlockId":"missing"}]}"""
+        AutomateJsonCompatibilityAdapter().import(invalid)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDuplicateIds() {
+        val invalid = """{"blocks":[{"id":"same","type":"flowBegin"},{"id":"same","type":"delay"}]}"""
+        AutomateJsonCompatibilityAdapter().import(invalid)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsEmptyBlockList() {
+        AutomateJsonCompatibilityAdapter().import("""{"blocks":[]}""")
+    }
+}
