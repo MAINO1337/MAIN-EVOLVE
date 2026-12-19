@@ -355,7 +355,7 @@ fun AutomationStudio(
                         }
                     }
                     if (node.type == AutomationBlockType.SUBROUTINE) {
-                        listOf("fiberUriVariable", "returnVariables").forEach { key ->
+                        listOf("fiberUriVariable").forEach { key ->
                             OutlinedTextField(
                                 value = node.config[key] ?: "",
                                 onValueChange = { value ->
