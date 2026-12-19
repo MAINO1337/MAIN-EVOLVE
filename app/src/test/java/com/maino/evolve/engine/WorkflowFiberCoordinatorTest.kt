@@ -176,4 +176,26 @@ class WorkflowFiberCoordinatorTest {
         assertEquals("original", coordinator.snapshot("root").variables["result"])
     }
 
+
+    @Test fun eachFiberMaintainsItsOwnExecutionCursor() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        coordinator.moveToNode("root", "root-trigger")
+        val fork = coordinator.startFork("root", "fork")
+        coordinator.moveToNode("fork", "fork-action")
+
+        assertEquals("root-trigger", coordinator.snapshot("root").currentNodeId)
+        assertEquals("fork-action", coordinator.snapshot("fork").currentNodeId)
+    }
+
+    @Test fun waitingFiberCannotAdvanceItsExecutionCursor() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        coordinator.startSubroutine("root", "sub")
+        try {
+            coordinator.moveToNode("root", "next")
+            fail("A waiting caller must not advance its execution cursor.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("waiting or terminal"))
+        }
+    }
+
 }
