@@ -8,6 +8,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import androidx.work.Data
 import com.maino.evolve.automation.AutomationBlockType
@@ -133,15 +134,32 @@ object WorkflowScheduler {
         }
     }
 
-    /** Restore all approved TIME_OF_DAY triggers when EVOLVE opens. */
+    /**
+     * Restore missing schedules without cancelling already-pending alarms. This avoids
+     * restarting a valid countdown whenever the user opens EVOLVE near its firing time.
+     */
     suspend fun syncAllTimeTriggers(
         context: Context,
         approvalRepository: WorkflowApprovalRepository
     ) = withContext(Dispatchers.IO) {
         val database = EvolveDatabase.getInstance(context)
         val records = database.workflowDao().observeAll().first()
+        val workManager = WorkManager.getInstance(context)
         records.forEach { record ->
-            syncTimeTriggers(context, record.id, approvalRepository)
+            if (!approvalRepository.isApprovedAndCurrent(record.id)) {
+                workManager.cancelAllWorkByTag(workflowTimeTag(record.id))
+            } else {
+                val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull()
+                flow?.nodes?.filter { it.type == AutomationBlockType.TIME_OF_DAY }?.forEach { node ->
+                    val infos = workManager.getWorkInfosForUniqueWork(timeTriggerName(record.id, node.id)).get()
+                    val pending = infos.any {
+                        it.state == WorkInfo.State.ENQUEUED ||
+                            it.state == WorkInfo.State.RUNNING ||
+                            it.state == WorkInfo.State.BLOCKED
+                    }
+                    if (!pending) scheduleTimeTrigger(context, record.id, node.id, node.config)
+                }
+            }
         }
     }
 
