@@ -221,6 +221,7 @@ class WorkflowFiberGraphRuntimeTest {
     @Test fun forkPublishesParentFiberUriInsideChildEnvironment() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val fork = AutomationNode(type = AutomationBlockType.FORK, config = mapOf(
+            "stopWithParent" to "false",
             "parentFiberUriVariable" to "parentUri",
             "childFiberUriVariable" to "childUri"
         ))
