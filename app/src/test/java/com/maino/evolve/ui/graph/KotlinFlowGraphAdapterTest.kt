@@ -80,6 +80,33 @@ class KotlinFlowGraphAdapterTest {
     }
 
     @Test
+    fun inspectorPortsMatchEachControlBlockContract() {
+        assertEquals(
+            listOf("DO", "OK"),
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "each", type = AutomationBlockType.FOR_EACH)
+            )
+        )
+        assertEquals(
+            listOf("NEXT", "ERROR"),
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "loop", type = AutomationBlockType.LOOP)
+            )
+        )
+        assertEquals(
+            listOf("YES", "NO"),
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "branch", type = AutomationBlockType.CONDITION)
+            )
+        )
+        assertTrue(
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "end", type = AutomationBlockType.END)
+            ).isEmpty()
+        )
+    }
+
+    @Test
     fun supportsEmptyGraphsAndPreservesUnknownNodePayload() {
         val empty = sampleFlow().copy(nodes = emptyList(), connections = emptyList())
         assertTrue(KotlinFlowGraphAdapter.toEditorGraph(empty).nodes.isEmpty())
