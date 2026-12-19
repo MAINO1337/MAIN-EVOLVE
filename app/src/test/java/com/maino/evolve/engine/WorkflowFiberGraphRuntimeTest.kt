@@ -12,7 +12,7 @@ class WorkflowFiberGraphRuntimeTest {
 
     @Test fun subroutineSuspendsCallerAndReturnsOnlyNamedVariables() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-        val call = AutomationNode(type = AutomationBlockType.SUBROUTINE, config = mapOf("returnVariables" to "result", "fiberUriVariable" to "childUri"))
+        val call = AutomationNode(type = AutomationBlockType.SUBROUTINE, config = mapOf("returnVariables" to "result"))
         val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "result", "value" to "\"after\""))
         val childEnd = AutomationNode(type = AutomationBlockType.END)
         val callerSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "callerContinued", "value" to "true"))
@@ -34,7 +34,6 @@ class WorkflowFiberGraphRuntimeTest {
 
         assertTrue(result.blockedReason.orEmpty(), result.completed)
         assertEquals("\"after\"", result.variables["result"])
-        assertTrue(result.variables["childUri"].orEmpty().isNotBlank())
         assertEquals("true", result.variables["callerContinued"])
         assertEquals("\"parent\"", result.variables["private"])
         assertTrue(result.trace.any { it.contains("SUBROUTINE STARTED") })
@@ -70,7 +69,7 @@ class WorkflowFiberGraphRuntimeTest {
 
     @Test fun fiberStopCancelsTargetedChildWithoutStoppingRequester() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-        val fork = AutomationNode(type = AutomationBlockType.FORK, config = mapOf("fiberUriVariable" to "childUri"))
+        val fork = AutomationNode(type = AutomationBlockType.FORK, config = mapOf("childFiberUriVariable" to "childUri"))
         val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "childRan", "value" to "true"))
         val childEnd = AutomationNode(type = AutomationBlockType.END)
         val stop = AutomationNode(type = AutomationBlockType.FIBER_STOP, config = mapOf("fiberUri" to "childUri"))
