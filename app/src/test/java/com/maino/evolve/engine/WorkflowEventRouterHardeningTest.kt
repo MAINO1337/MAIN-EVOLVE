@@ -54,6 +54,13 @@ class WorkflowEventRouterHardeningTest {
         ))
     }
 
+    @Test fun batteryTriggerRejectsUnsupportedChargingFilterInsteadOfWaitingForMissingField() {
+        assertFalse(WorkflowEventRouter.matches(
+            AutomationBlockType.BATTERY_CHANGED, mapOf("charging" to "true"),
+            "BATTERY_STATE", "percent=100;plugged=true"
+        ))
+    }
+
     @Test fun batteryTriggerCanFilterPluggedState() {
         assertTrue(WorkflowEventRouter.matches(
             AutomationBlockType.BATTERY_CHANGED, mapOf("plugged" to "true"),
