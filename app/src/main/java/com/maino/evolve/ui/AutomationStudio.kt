@@ -132,7 +132,7 @@ fun AutomationStudio(
         sourceVersion = loadedFlow?.sourceVersion ?: "1",
         sourcePayloadBase64 = loadedFlow?.sourcePayloadBase64
     )
-    val validation = validator.validate(currentFlow)
+    val validation = validator.validate(currentFlow, requireOnceStamp = false)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),

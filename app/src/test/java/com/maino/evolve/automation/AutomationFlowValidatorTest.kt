@@ -32,6 +32,18 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).issues.toString(), validator.validate(flow).valid)
     }
 
+    @Test fun draftPreviewAllowsUnstampedOnceButApprovalValidationRequiresItsStamp() {
+        val flow = AutomationFlow(
+            name = "One-time schedule",
+            nodes = listOf(AutomationNode(
+                type = AutomationBlockType.TIME_OF_DAY,
+                config = mapOf("time" to "08:00", "repeat" to "ONCE")
+            ))
+        )
+        assertTrue(validator.validate(flow, requireOnceStamp = false).valid)
+        assertTrue("TIME_TRIGGER_ONCE_TIMESTAMP_MISSING" in validator.validate(flow).issues.map { it.code })
+    }
+
     @Test fun rejectsInvalidTimeRepeatCustomDaysAndUnstampedOnceTriggers() {
         fun codes(config: Map<String, String>) = validator.validate(AutomationFlow(
             name = "Invalid time",

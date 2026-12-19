@@ -3,7 +3,7 @@ package com.maino.evolve.automation
 import com.maino.evolve.terminal.ShellCommandPolicy
 
 class AutomationFlowValidator {
-    fun validate(flow: AutomationFlow): FlowValidationResult {
+    fun validate(flow: AutomationFlow, requireOnceStamp: Boolean = true): FlowValidationResult {
         val issues = mutableListOf<FlowValidationIssue>()
         if (flow.name.isBlank()) issues += FlowValidationIssue("NAME_EMPTY", "Flow name cannot be empty.")
         if (flow.nodes.isEmpty()) issues += FlowValidationIssue("NO_BLOCKS", "Add at least one block.")
@@ -53,7 +53,7 @@ class AutomationFlowValidator {
                     issues += FlowValidationIssue("TIME_TRIGGER_CUSTOM_DAYS_INVALID", "Custom repeat needs unique day IDs from MON,TUE,WED,THU,FRI,SAT,SUN.", node.id)
                 }
             }
-            if (repeatMode == "ONCE" && (node.config["once_at"]?.toLongOrNull() ?: 0L) <= 0L) {
+            if (requireOnceStamp && repeatMode == "ONCE" && (node.config["once_at"]?.toLongOrNull() ?: 0L) <= 0L) {
                 issues += FlowValidationIssue("TIME_TRIGGER_ONCE_TIMESTAMP_MISSING", "One-time triggers must be stamped when the user approves the workflow.", node.id)
             }
         }
