@@ -12,9 +12,12 @@ data class AutomationOpportunity(
 
 /** Converts repeated local event sequences into safe, non-executing draft ideas. */
 class OpportunityEngine {
+    // Keep suggestions aligned with events that WorkflowEventRouter can actually
+    // deliver to a matching trigger. Generic network and background events are not
+    // currently executable trigger types and must not be presented as runnable drafts.
     private val supportedTriggers = setOf(
-        "NETWORK_AVAILABLE", "NETWORK_LOST", "POWER_CONNECTED", "POWER_DISCONNECTED",
-        "SCREEN_ON", "SCREEN_OFF", "BATTERY_STATE", "APP_FOREGROUND", "APP_BACKGROUND"
+        "WIFI_CONNECTED", "WIFI_DISCONNECTED", "POWER_CONNECTED",
+        "SCREEN_ON", "SCREEN_OFF", "BATTERY_STATE", "APP_FOREGROUND"
     )
 
     fun suggest(patterns: List<PatternSequence>, events: List<DeviceEvent> = emptyList()): List<AutomationOpportunity> =
@@ -22,9 +25,11 @@ class OpportunityEngine {
             val trigger = if (pattern.firstEventType == "APP_FOREGROUND" && pattern.secondEventType == "APP_BACKGROUND") {
                 "APP_FOREGROUND"
             } else pattern.secondEventType
-            if (trigger !in supportedTriggers) return@mapNotNull null
+            if (trigger !in supportedTriggers ||
+                !pattern.confidence.isFinite() || pattern.confidence !in 0.0..1.0
+            ) return@mapNotNull null
             val check = when (trigger) {
-                "NETWORK_AVAILABLE", "NETWORK_LOST" -> "CHECK_NETWORK"
+                "WIFI_CONNECTED", "WIFI_DISCONNECTED" -> "CHECK_NETWORK"
                 "BATTERY_STATE", "POWER_CONNECTED", "POWER_DISCONNECTED" -> "CHECK_BATTERY"
                 "APP_FOREGROUND", "APP_BACKGROUND" -> "CHECK_APP_CONTEXT"
                 else -> "CHECK"
