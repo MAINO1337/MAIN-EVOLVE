@@ -224,6 +224,7 @@ fun AutomationStudio(
                                 val defaultPort = when (previous?.type) {
                                     AutomationBlockType.END -> null
                                     AutomationBlockType.FOR_EACH -> "DO"
+                                    AutomationBlockType.SUBROUTINE, AutomationBlockType.FORK -> "OK"
                                     AutomationBlockType.CONDITION, AutomationBlockType.BRANCH,
                                     AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
                                     AutomationBlockType.CHECK_CHARGING, AutomationBlockType.CHECK_WIFI_SSID,
