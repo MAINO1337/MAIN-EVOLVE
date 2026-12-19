@@ -54,13 +54,13 @@ class WorkflowEventRouterHardeningTest {
         ))
     }
 
-    @Test fun batteryTriggerCanFilterChargingState() {
+    @Test fun batteryTriggerCanFilterPluggedState() {
         assertTrue(WorkflowEventRouter.matches(
-            AutomationBlockType.BATTERY_CHANGED, mapOf("charging" to "true"),
+            AutomationBlockType.BATTERY_CHANGED, mapOf("plugged" to "true"),
             "BATTERY_STATE", "plugged=true"
         ))
         assertFalse(WorkflowEventRouter.matches(
-            AutomationBlockType.BATTERY_CHANGED, mapOf("charging" to "true"),
+            AutomationBlockType.BATTERY_CHANGED, mapOf("plugged" to "true"),
             "BATTERY_STATE", "plugged=false"
         ))
     }
