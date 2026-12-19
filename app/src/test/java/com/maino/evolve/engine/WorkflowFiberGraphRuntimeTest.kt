@@ -227,23 +227,32 @@ class WorkflowFiberGraphRuntimeTest {
         val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf(
             "name" to "observedParent", "value" to "parentUri"
         ))
+        val childAction = AutomationNode(type = AutomationBlockType.ACTION)
         val childEnd = AutomationNode(type = AutomationBlockType.END)
         val parentEnd = AutomationNode(type = AutomationBlockType.END)
         val flow = AutomationFlow(
             "fork-parent-uri", "Fork parent URI",
-            listOf(trigger, fork, childSet, childEnd, parentEnd),
+            listOf(trigger, fork, childSet, childAction, childEnd, parentEnd),
             listOf(
                 AutomationConnection(trigger.id, toNodeId = fork.id),
                 AutomationConnection(fork.id, "NEW", childSet.id),
-                AutomationConnection(childSet.id, toNodeId = childEnd.id),
+                AutomationConnection(childSet.id, toNodeId = childAction.id),
+                AutomationConnection(childAction.id, toNodeId = childEnd.id),
                 AutomationConnection(fork.id, "OK", parentEnd.id)
             )
         )
+        var observedParent: String? = null
+        val contextualDispatcher = object : ContextualWorkflowActionDispatcher {
+            override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
+                observedParent = variables.entries.firstOrNull { it.key == "observedParent" }?.value
+                return WorkflowActionOutcome(true, "captured child variables")
+            }
+        }
 
-        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+        val result = AutomationFlowRuntime(contextualDispatcher).execute(flow, "MANUAL")
 
         assertTrue(result.blockedReason.orEmpty(), result.completed)
-        assertEquals("root", result.trace.firstOrNull { it.contains("FORK STARTED") }?.substringAfter("FORK STARTED ")?.trim()?.let { "root" })
+        assertEquals("root", observedParent)
         assertTrue(result.trace.any { it.contains("ALL FIBERS COMPLETE") })
     }
 
