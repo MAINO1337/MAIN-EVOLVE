@@ -12,8 +12,8 @@ class WorkflowFiberSchedulerTest {
         val result = scheduler.run(coordinator) { fiber, state ->
             childOrder += fiber.id
             if (fiber.id == "root" && fiber.childIds.isEmpty()) {
-                state.startFork("root", "fork-a")
-                state.startFork("root", "fork-b")
+                state.startFork("root", "fork-a", stopWithParent = false)
+                state.startFork("root", "fork-b", stopWithParent = false)
             }
             if (fiber.id == "root" || childOrder.count { it == fiber.id } >= 2) {
                 WorkflowFiberStep.Complete
@@ -21,7 +21,7 @@ class WorkflowFiberSchedulerTest {
         }
 
         assertTrue(result.completed)
-        assertEquals(listOf("root", "root", "fork-a", "fork-b", "fork-a", "fork-b"), childOrder)
+        assertEquals(listOf("root", "fork-a", "fork-b", "fork-a", "fork-b"), childOrder)
         assertEquals(WorkflowFiberStatus.COMPLETED, result.fibers.first { it.id == "root" }.status)
     }
 
@@ -34,6 +34,7 @@ class WorkflowFiberSchedulerTest {
                     if (!childStarted) {
                         childStarted = true
                         state.startSubroutine("root", "sub", setOf("answer"))
+                        WorkflowFiberStep.Continue
                     } else {
                         assertEquals("42", fiber.variables["answer"])
                         WorkflowFiberStep.Complete
