@@ -398,18 +398,20 @@ fun AutomationStudio(
                             singleLine = true
                         )
                     }
-                    OutlinedTextField(
-                        value = node.config[parameterKey] ?: "",
-                        onValueChange = { value ->
-                            nodes = nodes.map { current ->
-                                if (current.id == node.id) current.copy(config = current.config + (parameterKey to value))
-                                else current
-                            }
-                        },
-                        label = { Text(parameterKey) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                    if (parameterKey != null) {
+                        OutlinedTextField(
+                            value = node.config[parameterKey] ?: "",
+                            onValueChange = { value ->
+                                nodes = nodes.map { current ->
+                                    if (current.id == node.id) current.copy(config = current.config + (parameterKey to value))
+                                    else current
+                                }
+                            },
+                            label = { Text(parameterKey) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
                     if (node.type == AutomationBlockType.TIME_OF_DAY) {
                         val repeatMode = (node.config["repeat"] ?: "DAILY").uppercase()
                         OutlinedTextField(

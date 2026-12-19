@@ -368,7 +368,7 @@ class AndroidUiNodeDriver(
                 return UiResult.Failed(UiFailure.UNSUPPORTED_WINDOW)
             }
             if (!window.isActive) return UiResult.Failed(UiFailure.WRONG_WINDOW)
-            val display = displays?.getDisplay(window.displayId) ?: return UiResult.Failed(UiFailure.WINDOW_UNAVAILABLE)
+            val display = displays?.getDisplay(window.displayIdCompat()) ?: return UiResult.Failed(UiFailure.WINDOW_UNAVAILABLE)
             val rotation = display.rotation
             @Suppress("DEPRECATION") // We need the physical display bounds, including the system bars.
             val displaySize = Point().also(display::getRealSize)
@@ -377,7 +377,7 @@ class AndroidUiNodeDriver(
             val contentBounds = content.takeIf { it.intersect(bounds) && !it.isEmpty }?.toUiBounds()
             return UiResult.Available(ScreenIdentity(
                 connection.epoch, connection.revision.get(), window.id, packageName,
-                window.displayId, rotation * 90, bounds.toUiBounds(), contentBounds,
+                window.displayIdCompat(), rotation * 90, bounds.toUiBounds(), contentBounds,
                 UiBounds(0, 0, displaySize.x, displaySize.y),
             ))
         } finally {
@@ -501,3 +501,7 @@ private inline fun <T> AccessibilityNodeInfo.useNode(block: (AccessibilityNodeIn
     } finally {
         recycle()
     }
+
+
+private fun AccessibilityWindowInfo.displayIdCompat(): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) displayId else Display.DEFAULT_DISPLAY
