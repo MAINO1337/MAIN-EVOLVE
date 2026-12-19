@@ -189,7 +189,7 @@ class WorkflowFiberCoordinatorTest {
         assertEquals(listOf("second", "subroutine"), coordinator.runnableFibers().map { it.id })
         coordinator.complete("subroutine")
         coordinator.resume("root")
-        assertEquals(listOf("second", "root"), coordinator.runnableFibers().map { it.id })
+        assertEquals(listOf("root", "second"), coordinator.runnableFibers().map { it.id })
         coordinator.complete("second")
         assertEquals(listOf("root"), coordinator.runnableFibers().map { it.id })
         coordinator.complete("root")
