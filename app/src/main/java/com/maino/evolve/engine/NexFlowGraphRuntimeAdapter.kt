@@ -150,7 +150,7 @@ class NexFlowGraphRuntimeAdapter(
                 id = node.id,
                 type = type.name,
                 config = config,
-                negate = node.config["negate"]?.toBooleanStrictOrNull() == true xor stateInverts
+                negate = (node.config["negate"]?.toBooleanStrictOrNull() == true) xor stateInverts
             )
         }
         val actionNodes = ordered.mapNotNull { node ->
