@@ -69,6 +69,23 @@ class AutomateThisLearningEngineTest {
         assertEquals(1, report.draftOpportunities.size)
     }
 
+    @Test fun completedExplicitUiCaptureProducesEditableActionDraft() {
+        val events = listOf(
+            event("start", "TASK_CAPTURE_STARTED", 100L),
+            DeviceEvent("tap1", "UI_NODE_CLICKED", "AutomateThisAccessibility", 200L, "click",
+                "packageName=com.example.app;viewId=com.example.app:id/open;className=android.widget.Button"),
+            DeviceEvent("tap2", "UI_NODE_CLICKED", "AutomateThisAccessibility", 300L, "click",
+                "packageName=com.example.app;viewId=com.example.app:id/submit;className=android.widget.Button"),
+            event("stop", "TASK_CAPTURE_STOPPED", 400L)
+        )
+        val report = AutomateThisLearningEngine().analyse(events)
+        assertTrue(report.captureCompleted)
+        assertEquals(1, report.draftOpportunities.size)
+        assertEquals(2, report.draftOpportunities.single().uiActions.size)
+        assertEquals("APP_FOREGROUND", report.draftOpportunities.single().trigger)
+        assertTrue(report.triggerTimingSuggestions.none { it.eventType.startsWith("UI_") })
+    }
+
     private fun event(id: String, type: String, timestamp: Long) =
         DeviceEvent(id, type, "test", timestamp, "fixture")
     @Test fun explicitCaptureDoesNotDisableBackgroundHabitLearning() {

@@ -54,6 +54,13 @@ class TriggerTimingPredictorTest {
         assertTrue(!suggestion.description.contains("Mon"))
     }
 
+    @Test fun ignoresUiCaptureEventsAsTriggerTimingEvidence() {
+        val events = (0..3).map { day ->
+            event("ui$day", "UI_NODE_CLICKED", timestamp(day, 7))
+        }
+        assertTrue(TriggerTimingPredictor().suggest(events).isEmpty())
+    }
+
     private fun timestamp(dayOffset: Int, hour: Int): Long =
         Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, dayOffset)

@@ -1,5 +1,6 @@
 package com.maino.evolve.engine
 
+import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlowValidator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,6 +28,28 @@ class LearningReviewFlowFactoryTest {
         assertEquals(2, flow.connections.size)
         assertTrue(AutomationFlowValidator().validate(flow).valid)
         assertTrue(flow.constraints.contains("REAL_WORLD_EXECUTION_DISABLED"))
+    }
+
+    @Test fun turnsCapturedUiActionsIntoValidatedEditableNodes() {
+        val opportunity = AutomationOpportunity(
+            name = "Review UI sequence",
+            trigger = "APP_FOREGROUND",
+            steps = listOf("TRIGGER:APP_FOREGROUND", "UI_TAP_NODE:id/open", "UI_SCROLL:id/list:DOWN", "END"),
+            rationale = "Explicit capture evidence.",
+            confidence = 0.6,
+            uiActions = listOf(
+                UiActionDraft(UiDraftActionType.TAP, "com.example.app", "com.example.app:id/open", "android.widget.Button"),
+                UiActionDraft(UiDraftActionType.SCROLL, "com.example.app", "com.example.app:id/list", "android.widget.ListView", "DOWN")
+            ),
+            textEntryStepCount = 1
+        )
+        val flow = LearningReviewFlowFactory.create(opportunity, "Complete my app task", "When I open the app")
+        assertEquals(AutomationBlockType.APP_FOREGROUND, flow.nodes.first().type)
+        assertEquals(1, flow.nodes.count { it.type == AutomationBlockType.UI_TAP_NODE })
+        assertEquals(1, flow.nodes.count { it.type == AutomationBlockType.UI_SCROLL })
+        assertEquals(0, flow.nodes.count { it.type == AutomationBlockType.UI_SET_TEXT })
+        assertTrue(flow.constraints.contains("TEXT_ENTRY_VALUES_NOT_CAPTURED"))
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
     }
 
     @Test fun refusesToCreateAnUnreviewedOrUnscheduledDraft() {

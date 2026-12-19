@@ -255,6 +255,25 @@ fun EvolveDashboard(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        if (opportunity.uiActions.isNotEmpty()) {
+                            Text("CAPTURED UI SEQUENCE", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                            opportunity.uiActions.forEachIndexed { index, action ->
+                                val actionLabel = when (action.type) {
+                                    UiDraftActionType.TAP -> "Tap"
+                                    UiDraftActionType.SCROLL -> "Scroll ${action.direction}"
+                                }
+                                Text("${index + 1}. $actionLabel · ${action.resourceId}",
+                                    color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                            }
+                            if (opportunity.textEntryStepCount > 0) {
+                                Text(
+                                    "Text-entry focus observed ${opportunity.textEntryStepCount} time(s). Typed values were deliberately not captured; add UI_SET_TEXT steps manually.",
+                                    color = Color(0xFFE6C27A), fontSize = 10.sp
+                                )
+                            }
+                            Text("Review every selector and approve the workflow separately. Captured steps are not executed automatically.",
+                                color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        }
                         Text("Observed trigger: ${opportunity.trigger} | Heuristic confidence: ${(opportunity.confidence * 100).toInt()}%",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
                         if (timingSuggestion != null) {

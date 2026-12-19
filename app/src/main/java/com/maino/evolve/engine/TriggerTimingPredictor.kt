@@ -19,7 +19,11 @@ class TriggerTimingPredictor {
     fun suggest(events: List<DeviceEvent>, minimumObservations: Int = 3): List<TriggerTimingSuggestion> {
         require(minimumObservations >= 3) { "At least three observations are required." }
         return events.asSequence()
-            .filter { it.timestamp > 0L && it.type.isNotBlank() && !TaskCaptureWindowSelector.isControlEvent(it.type) }
+            .filter {
+                it.timestamp > 0L &&
+                    it.type in SUPPORTED_TIMING_EVENT_TYPES &&
+                    !TaskCaptureWindowSelector.isControlEvent(it.type)
+            }
             .groupBy { it.type }
             .mapNotNull { (type, matching) ->
                 val timestamps = matching.map { it.timestamp }.distinct()
@@ -75,6 +79,10 @@ class TriggerTimingPredictor {
     }
 
     companion object {
+        val SUPPORTED_TIMING_EVENT_TYPES = setOf(
+            "WIFI_CONNECTED", "WIFI_DISCONNECTED", "POWER_CONNECTED",
+            "SCREEN_ON", "SCREEN_OFF", "BATTERY_STATE", "APP_FOREGROUND"
+        )
         const val STABILITY_THRESHOLD = 0.6
     }
 }
