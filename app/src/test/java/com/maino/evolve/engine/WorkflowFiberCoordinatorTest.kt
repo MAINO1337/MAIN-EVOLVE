@@ -177,6 +177,35 @@ class WorkflowFiberCoordinatorTest {
     }
 
 
+    @Test fun runnableFibersAreReturnedInCreationOrderAndExcludeWaitingOrTerminalFibers() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        coordinator.startFork("root", "first")
+        coordinator.startFork("root", "second")
+        coordinator.startSubroutine("root", "subroutine")
+        assertEquals(listOf("first", "second"), coordinator.runnableFibers().map { it.id })
+        assertTrue(coordinator.hasUnfinishedFibers())
+
+        coordinator.complete("first")
+        assertEquals(listOf("second", "subroutine"), coordinator.runnableFibers().map { it.id })
+        coordinator.complete("subroutine")
+        assertEquals(listOf("second"), coordinator.runnableFibers().map { it.id })
+        coordinator.complete("second")
+        assertEquals(listOf("root"), coordinator.runnableFibers().map { it.id })
+        coordinator.complete("root")
+        assertFalse(coordinator.hasUnfinishedFibers())
+    }
+
+    @Test fun detachedForkKeepsExecutionUnfinishedAfterRootCompletes() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val detached = coordinator.startFork("root", "detached", stopWithParent = false)
+        coordinator.complete("root")
+
+        assertTrue(coordinator.hasUnfinishedFibers())
+        assertEquals(listOf(detached.id), coordinator.runnableFibers().map { it.id })
+        coordinator.complete(detached.id)
+        assertFalse(coordinator.hasUnfinishedFibers())
+    }
+
     @Test fun eachFiberMaintainsItsOwnExecutionCursor() {
         val coordinator = WorkflowFiberCoordinator("root")
         coordinator.moveToNode("root", "root-trigger")
