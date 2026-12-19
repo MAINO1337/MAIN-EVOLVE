@@ -197,4 +197,24 @@ class WorkflowFiberGraphRuntimeTest {
         assertEquals("{\"mode\":\"fast\"}", result.variables["settings"])
     }
 
+
+    @Test fun fiberStopWithoutUriIsAutomateCompatibleNoOp() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val stop = AutomationNode(type = AutomationBlockType.FIBER_STOP)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fiber-stop-noop", "Fiber Stop default",
+            listOf(trigger, stop, end),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = stop.id),
+                AutomationConnection(stop.id, toNodeId = end.id)
+            )
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertTrue(result.trace.any { it.contains("no target configured; no-op") })
+    }
+
 }
