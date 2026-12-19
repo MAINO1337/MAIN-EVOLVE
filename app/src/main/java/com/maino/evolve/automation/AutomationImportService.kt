@@ -78,6 +78,11 @@ object AutomationImportService {
         }
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
             ?: return AutomationImportResult.Unsupported("File is not valid UTF-8.")
+        if (filename.endsWith(".flow", ignoreCase = true) ||
+            runCatching { JSONObject(text).has("schema_version") }.getOrDefault(false)
+        ) {
+            return NexFlowFlowImportAdapter.importDocument(text, bytes)
+        }
         if (MacroDroidOpenSourceAdapter.looksLikeMacroDroid(text)) {
             return runCatching {
                 MacroDroidOpenSourceAdapter.importDocument(text, bytes).let { AutomationImportResult.MacroDroidFlows(it.imported, it.rejected) }
