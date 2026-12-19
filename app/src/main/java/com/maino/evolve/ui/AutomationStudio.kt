@@ -288,6 +288,9 @@ fun AutomationStudio(
                         AutomationBlockType.SHELL_COMMAND -> "command"
                         AutomationBlockType.LOOP -> "maxIterations"
                         AutomationBlockType.FOR_EACH -> "container"
+                        AutomationBlockType.SUBROUTINE -> "returnVariables"
+                        AutomationBlockType.FORK -> "stopWithParent"
+                        AutomationBlockType.FIBER_STOP -> "fiberUri"
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
                         else -> "filter"
                     }
@@ -349,6 +352,32 @@ fun AutomationStudio(
                                     singleLine = true
                                 )
                             }
+                        }
+                    }
+                    if (node.type == AutomationBlockType.SUBROUTINE) {
+                        listOf("fiberUriVariable", "returnVariables").forEach { key ->
+                            OutlinedTextField(
+                                value = node.config[key] ?: "",
+                                onValueChange = { value ->
+                                    nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it }
+                                },
+                                label = { Text(key) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
+                    }
+                    if (node.type == AutomationBlockType.FORK) {
+                        listOf("fiberUriVariable", "parentUriVariable").forEach { key ->
+                            OutlinedTextField(
+                                value = node.config[key] ?: "",
+                                onValueChange = { value ->
+                                    nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it }
+                                },
+                                label = { Text(key) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
                         }
                     }
                     if (node.type == AutomationBlockType.FOR_EACH) {
