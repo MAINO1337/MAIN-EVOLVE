@@ -6,7 +6,7 @@ MAINO EVOLVE includes adapted source from [ADSFAaron/NexFlow](https://github.com
 
 - License: Apache License 2.0
 - Upstream revision: master snapshot `aae91d1a06f273e9dcda2f9f38144c758f93d82d` (2026-12-19)
-- Adaptation: converts the NexFlow wire model into MAINO EVOLVE's canonical AutomationFlow; unsupported and disabled source items remain OPAQUE_IMPORTED and are not executed.
+- Adaptation: parses `.macro` exports and `.mdr` multi-macro backups; converts the supported source subset into MAINO EVOLVE's canonical AutomationFlow; unsupported and disabled source items remain OPAQUE_IMPORTED and are not executed; rejected entries are reported. Duplicate source IDs are disambiguated and existing saved workflows are not overwritten by imports.
 - Full upstream license: third_party/NexFlow-LICENSE
 
 Original copyright and license notices remain in the imported source files.
@@ -36,4 +36,4 @@ The MIT license is retained in `third_party/Shizuku-API-LICENSE`.
 
 ## NexFlow time-trigger scheduling algorithm
 
-MAINO EVOLVE adapts NexFlow's Apache-2.0 `TimeTriggerScheduler.computeNextFireTime` algorithm for local-time DAILY, WEEKDAYS, WEEKENDS, CUSTOM and ONCE schedules. EVOLVE retains WorkManager as its durable execution backend and revalidates the persisted approval before chaining the next occurrence. The adapted calculator is covered by deterministic timezone-based regression tests.
+MAINO EVOLVE adapts NexFlow's Apache-2.0 `TimeTriggerScheduler.computeNextFireTime` algorithm and `OnceTrigger.stamp` semantics for local-time DAILY, WEEKDAYS, WEEKENDS, CUSTOM and ONCE schedules. EVOLVE retains WorkManager as its durable, OS-managed execution backend and revalidates persisted approval before chaining the next occurrence. One-shot timestamps are stored in the approved graph and preserved across editor saves. WorkManager delivery is not exact-alarm delivery and can be delayed by Android power management. The adapted calculator and stamp behavior are covered by deterministic timezone-based regression tests.
