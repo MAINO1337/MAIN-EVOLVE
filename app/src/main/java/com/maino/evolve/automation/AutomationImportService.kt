@@ -16,7 +16,10 @@ data class AutomateFloCompatibilityReport(
 
 sealed class AutomationImportResult {
     data class NativeFlow(val flow: AutomationFlow) : AutomationImportResult()
-    data class MacroDroidFlows(val imported: List<MacroDroidOpenSourceAdapter.ImportedMacro>) : AutomationImportResult()
+    data class MacroDroidFlows(
+        val imported: List<MacroDroidOpenSourceAdapter.ImportedMacro>,
+        val rejected: List<String>
+    ) : AutomationImportResult()
     data class AutomateFloDecoded(
         val header: AutomateFloHeader,
         val flow: AutomationFlow,
@@ -77,7 +80,7 @@ object AutomationImportService {
             ?: return AutomationImportResult.Unsupported("File is not valid UTF-8.")
         if (MacroDroidOpenSourceAdapter.looksLikeMacroDroid(text)) {
             return runCatching {
-                AutomationImportResult.MacroDroidFlows(MacroDroidOpenSourceAdapter.importDocument(text, bytes))
+                MacroDroidOpenSourceAdapter.importDocument(text, bytes).let { AutomationImportResult.MacroDroidFlows(it.imported, it.rejected) }
             }.getOrElse {
                 AutomationImportResult.Unsupported("MacroDroid import rejected: " + (it.message ?: "invalid export"))
             }
