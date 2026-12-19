@@ -1,0 +1,168 @@
+package com.maino.evolve.engine
+
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationFlowValidator
+import com.maino.evolve.automation.AutomationNode
+import com.nexflow.core.automation.executor.ActionExecutor
+import com.nexflow.core.automation.executor.ActionResult
+import com.nexflow.core.automation.interpreter.FlowInterpreter
+import com.nexflow.core.automation.interpreter.InterpreterResult
+import com.nexflow.core.automation.interpreter.StepReport
+import com.nexflow.core.automation.model.Action
+import com.nexflow.core.automation.model.ActionType
+import com.nexflow.core.automation.model.Flow
+import com.nexflow.core.automation.model.Trigger
+import com.nexflow.core.automation.model.TriggerLogic
+import com.nexflow.core.automation.model.TriggerType
+import com.nexflow.core.automation.model.Variable
+import com.nexflow.core.automation.model.VariableType
+
+/**
+ * Runs the NexFlow upstream interpreter for the safe, linear subset of EVOLVE graphs.
+ *
+ * EVOLVE's AutomationFlow remains canonical. This adapter refuses branch/fiber/loop graphs
+ * rather than flattening their semantics. Complex graphs continue through WorkflowFiberGraphRuntime.
+ */
+class NexFlowGraphRuntimeAdapter(
+    private val validator: AutomationFlowValidator = AutomationFlowValidator()
+) {
+    private val actionTypes = mapOf(
+        AutomationBlockType.OPEN_APP to ActionType.OPEN_APP,
+        AutomationBlockType.OPEN_URL to ActionType.OPEN_URL,
+        AutomationBlockType.WAIT to ActionType.DELAY,
+        AutomationBlockType.SET_VARIABLE to ActionType.SET_VARIABLE,
+        AutomationBlockType.SHOW_NOTIFICATION to ActionType.NOTIFICATION,
+        AutomationBlockType.SHOW_TOAST to ActionType.TOAST,
+        AutomationBlockType.DIAL_NUMBER to ActionType.CALL_PHONE,
+        AutomationBlockType.SHARE_TEXT to ActionType.SHARE,
+        AutomationBlockType.SET_VOLUME to ActionType.VOLUME_ADJUST,
+        AutomationBlockType.SET_SCREEN_BRIGHTNESS to ActionType.BRIGHTNESS_ADJUST,
+        AutomationBlockType.SET_WIFI_STATE to ActionType.WIFI_TOGGLE,
+        AutomationBlockType.SET_BLUETOOTH_STATE to ActionType.BLUETOOTH_TOGGLE,
+        AutomationBlockType.SET_AIRPLANE_MODE_STATE to ActionType.AIRPLANE_TOGGLE,
+        AutomationBlockType.HTTP_REQUEST to ActionType.HTTP_REQUEST,
+        AutomationBlockType.UI_TAP_NODE to ActionType.UI_TAP,
+        AutomationBlockType.UI_SET_TEXT to ActionType.UI_SET_TEXT,
+        AutomationBlockType.UI_SET_CHECKED to ActionType.UI_SET_CHECKED,
+        AutomationBlockType.UI_SCROLL to ActionType.UI_SCROLL_TO,
+        AutomationBlockType.UI_GLOBAL_ACTION to ActionType.UI_GLOBAL_ACTION
+    )
+
+    suspend fun execute(
+        flow: AutomationFlow,
+        trigger: String,
+        dispatcher: WorkflowActionDispatcher,
+        globalVariables: Map<String, String> = emptyMap(),
+        isApprovalCurrent: () -> Boolean = { true }
+    ): WorkflowRuntimeResult {
+        val validation = validator.validate(flow)
+        if (!validation.valid) {
+            val reason = validation.issues.joinToString("; ") { it.message }
+            return WorkflowRuntimeResult(false, listOf("BLOCKED: $reason"), globalVariables, reason)
+        }
+        val triggerNode = flow.nodes.singleOrNull { it.type.family == "TRIGGER" }
+            ?: return blocked(globalVariables, "NexFlow adapter requires exactly one trigger node.")
+        val expected = triggerNode.config["event"] ?: triggerNode.config["filter"] ?: triggerNode.type.name
+        if (trigger != expected && trigger != triggerNode.type.name &&
+            !(triggerNode.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
+        ) return blocked(globalVariables, "Trigger mismatch: expected $expected, received $trigger.")
+
+        val ordered = linearActionNodes(flow, triggerNode.id)
+            .getOrElse { return blocked(globalVariables, it.message ?: "Graph is not a supported linear flow.") }
+
+        val actionNodes = ordered.mapNotNull { node ->
+            if (node.type == AutomationBlockType.LABEL || node.type == AutomationBlockType.END) return@mapNotNull null
+            val type = actionTypes[node.type]
+                ?: return blocked(globalVariables, "NexFlow adapter does not support ${node.type.name}; no action was executed.")
+            Action(node.id, type, node.config, ordered.indexOf(node), true)
+        }
+        val originalNodes = ordered.associateBy { it.id }
+        val executors = actionTypes.values.distinct().filter { it != ActionType.SET_VARIABLE }.associateWith { type ->
+            object : ActionExecutor {
+                override val supportedType: ActionType = type
+                override suspend fun execute(action: Action, variables: MutableMap<String, String>): ActionResult {
+                    if (!isApprovalCurrent()) return ActionResult.Failure("Workflow approval was revoked before the action.")
+                    val original = originalNodes[action.id]
+                        ?: return ActionResult.Failure("Action node no longer exists in the source graph.")
+                    val resolved = original.copy(config = action.config)
+                    val outcome = if (dispatcher is ContextualWorkflowActionDispatcher) {
+                        dispatcher.dispatch(resolved, variables.toMap())
+                    } else dispatcher.dispatch(resolved)
+                    return if (outcome.executed) ActionResult.Completed(outcome.message)
+                    else ActionResult.Failure(outcome.message)
+                }
+            }
+        }
+
+        val now = System.currentTimeMillis()
+        val engineFlow = Flow(
+            id = flow.id,
+            schemaVersion = 1,
+            name = flow.name,
+            description = "Adapted from MAINO EVOLVE AutomationFlow.",
+            author = null,
+            tags = listOf("maino-evolve", "linear-adapter"),
+            enabled = true,
+            createdAt = now,
+            updatedAt = now,
+            triggers = listOf(Trigger("evolve-trigger", TriggerType.MANUAL, mapOf("event" to expected))),
+            triggerLogic = TriggerLogic.ANY,
+            conditions = emptyList(),
+            actions = actionNodes,
+            variables = flow.variables.map { (name, value) -> Variable(name, VariableType.STRING, value) }
+        )
+
+        val trace = mutableListOf("NEXFLOW INTERPRETER: trigger matched")
+        val result = try {
+            FlowInterpreter(executors).execute(
+                flow = engineFlow,
+                globalVariables = globalVariables,
+                onStep = { report: StepReport ->
+                    trace += buildString {
+                        append(report.actionType.name).append(": ").append(report.status.name)
+                        report.note?.let { append(" (").append(it).append(')') }
+                        report.errorMessage?.let { append(" — ").append(it) }
+                    }
+                }
+            )
+        } catch (error: Exception) {
+            return WorkflowRuntimeResult(
+                completed = false,
+                trace = trace + "BLOCKED: ${error.message ?: error.javaClass.simpleName}",
+                variables = globalVariables.toMap(),
+                blockedReason = error.message ?: "NexFlow interpreter failed."
+            )
+        }
+        return when (result) {
+            InterpreterResult.Success -> WorkflowRuntimeResult(true, trace + "FLOW END", globalVariables.toMap())
+            InterpreterResult.Cancelled -> WorkflowRuntimeResult(false, trace + "FLOW CANCELLED", globalVariables.toMap(), "NexFlow flow was cancelled.")
+            is InterpreterResult.Failure -> WorkflowRuntimeResult(false, trace + "FLOW FAILED: ${result.message}", globalVariables.toMap(), result.message)
+        }
+    }
+
+    private fun linearActionNodes(flow: AutomationFlow, triggerId: String): Result<List<AutomationNode>> = runCatching {
+        val byId = flow.nodes.associateBy { it.id }
+        val outgoing = flow.connections.groupBy { it.fromNodeId }
+        require(outgoing.values.all { edges -> edges.size <= 1 && edges.all { it.fromPort == "NEXT" } }) {
+            "Branching and multi-output graphs stay on EVOLVE's graph runtime."
+        }
+        var current = outgoing[triggerId]?.singleOrNull()?.toNodeId
+        val visited = linkedSetOf<String>()
+        val result = mutableListOf<AutomationNode>()
+        while (current != null) {
+            require(visited.add(current)) { "Cycle detected; use the graph runtime for loops." }
+            val node = byId[current] ?: error("Connection references missing node $current.")
+            result += node
+            if (node.type == AutomationBlockType.END) break
+            current = outgoing[node.id]?.singleOrNull()?.toNodeId
+        }
+        require(result.lastOrNull()?.type == AutomationBlockType.END) { "Linear flow must terminate with END." }
+        val reachable = visited + triggerId
+        require(flow.nodes.all { it.id in reachable }) { "Disconnected nodes cannot be silently omitted." }
+        result
+    }
+
+    private fun blocked(variables: Map<String, String>, reason: String) =
+        WorkflowRuntimeResult(false, listOf("BLOCKED: $reason"), variables.toMap(), reason)
+}
