@@ -17,7 +17,7 @@ class AutomationFlowValidator {
             if (edge.fromNodeId !in idSet || edge.toNodeId !in idSet) {
                 issues += FlowValidationIssue("DANGLING_EDGE", "A connection references a missing block.")
             }
-            if (edge.fromPort !in setOf("NEXT", "YES", "NO", "ERROR", "DO", "OK")) {
+            if (edge.fromPort !in setOf("NEXT", "YES", "NO", "ERROR", "DO", "OK", "NEW")) {
                 issues += FlowValidationIssue("INVALID_PORT", "Unsupported connector port: ${edge.fromPort}", edge.fromNodeId)
             }
         }
@@ -34,7 +34,17 @@ class AutomationFlowValidator {
         // Every block must be reachable from the entry trigger; otherwise it is dead graph data.
         val entry = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
         if (entry != null && flow.nodes.isNotEmpty()) {
-            val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
+            flow.nodes.filter { it.type == AutomationBlockType.SUBROUTINE || it.type == AutomationBlockType.FORK }.forEach { node ->
+            val ports = flow.connections.filter { it.fromNodeId == node.id }.map { it.fromPort }.toSet()
+            if (!ports.containsAll(setOf("NEW", "OK"))) {
+                issues += FlowValidationIssue(
+                    "FIBER_OUTPUT_MISSING",
+                    "${node.type.displayName} blocks require both NEW and OK connections.",
+                    node.id
+                )
+            }
+        }
+        val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
             val reachable = mutableSetOf<String>()
             val pending = ArrayDeque<String>()
             pending.add(entry.id)
