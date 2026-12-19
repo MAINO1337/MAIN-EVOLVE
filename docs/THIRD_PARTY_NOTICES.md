@@ -33,3 +33,7 @@ MAINO EVOLVE uses the official Shizuku API/provider dependency for user-authoriz
 - Upstream revision checked: `5ab1d6f844ca6d24fff691bdaa3bc44c308ce1ca`
 
 The MIT license is retained in `third_party/Shizuku-API-LICENSE`.
+
+## NexFlow time-trigger scheduling algorithm
+
+MAINO EVOLVE adapts NexFlow's Apache-2.0 `TimeTriggerScheduler.computeNextFireTime` algorithm for local-time DAILY, WEEKDAYS, WEEKENDS, CUSTOM and ONCE schedules. EVOLVE retains WorkManager as its durable execution backend and revalidates the persisted approval before chaining the next occurrence. The adapted calculator is covered by deterministic timezone-based regression tests.

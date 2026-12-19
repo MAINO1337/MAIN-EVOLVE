@@ -78,10 +78,81 @@ object WorkflowScheduler {
         )
     }
 
+    private const val TIME_TRIGGER_TAG = "maino-evolve-time-trigger"
+
+    private fun workflowTimeTag(workflowId: String) = "$TIME_TRIGGER_TAG:$workflowId"
+    private fun timeTriggerName(workflowId: String, triggerId: String) =
+        uniqueName(workflowId) + "-time-" + triggerId
+
+    /**
+     * Durable per-trigger scheduling. The next local occurrence is calculated by the
+     * Apache-2.0 NexFlow time-trigger algorithm, then WorkManager owns process/reboot recovery.
+     */
+    fun scheduleTimeTrigger(
+        context: Context,
+        workflowId: String,
+        triggerId: String,
+        config: Map<String, String>,
+        append: Boolean = false
+    ) {
+        val nextAt = NexFlowTimeTriggerCalculator.computeNextFireTime(config, System.currentTimeMillis()) ?: return
+        val delay = (nextAt - System.currentTimeMillis()).coerceAtLeast(0L)
+        val request = OneTimeWorkRequestBuilder<WorkflowExecutionWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInputData(Data.Builder()
+                .putString(WorkflowExecutionWorker.KEY_WORKFLOW_ID, workflowId)
+                .putString(WorkflowExecutionWorker.KEY_TRIGGER, "TIME_OF_DAY")
+                .putString(WorkflowExecutionWorker.KEY_TIME_TRIGGER_ID, triggerId)
+                .build())
+            .addTag(TIME_TRIGGER_TAG)
+            .addTag(workflowTimeTag(workflowId))
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            timeTriggerName(workflowId, triggerId),
+            if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
+    /** Rebuild this workflow's alarm chain from its currently approved graph. */
+    suspend fun syncTimeTriggers(
+        context: Context,
+        workflowId: String,
+        approvalRepository: WorkflowApprovalRepository
+    ) = withContext(Dispatchers.IO) {
+        val database = EvolveDatabase.getInstance(context)
+        val record = database.workflowDao().findById(workflowId)
+        val workManager = WorkManager.getInstance(context)
+        workManager.cancelAllWorkByTag(workflowTimeTag(workflowId)).result.get()
+        if (record == null || !approvalRepository.isApprovedAndCurrent(workflowId)) return@withContext
+        val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull() ?: return@withContext
+        flow.nodes.filter { it.type == AutomationBlockType.TIME_OF_DAY }.forEach { node ->
+            scheduleTimeTrigger(context, workflowId, node.id, node.config)
+        }
+    }
+
+    /** Restore all approved TIME_OF_DAY triggers when EVOLVE opens. */
+    suspend fun syncAllTimeTriggers(
+        context: Context,
+        approvalRepository: WorkflowApprovalRepository
+    ) = withContext(Dispatchers.IO) {
+        val database = EvolveDatabase.getInstance(context)
+        val records = database.workflowDao().observeAll().first()
+        records.forEach { record ->
+            syncTimeTriggers(context, record.id, approvalRepository)
+        }
+    }
+
+    fun cancelTimeTriggers(context: Context, workflowId: String) {
+        WorkManager.getInstance(context).cancelAllWorkByTag(workflowTimeTag(workflowId))
+    }
+
     fun cancel(context: Context, workflowId: String) {
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-once")
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-periodic")
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-daily")
+        cancelTimeTriggers(context, workflowId)
     }
 
     private fun uniqueName(workflowId: String) = "maino-evolve-workflow-$workflowId"
@@ -100,15 +171,6 @@ class WorkflowExecutionWorker(
         val record = database.workflowDao().observeAll().first().firstOrNull { it.id == workflowId }
             ?: return@withContext Result.failure()
 
-        // Keep the next local-time occurrence queued even while execution is
-        // blocked by approval or release policy. Scheduling itself performs no
-        // Android action and must not silently stop after a denied occurrence.
-        if (trigger == "TIME_OF_DAY") {
-            inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
-                runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
-            }
-        }
-
         // Revalidate persisted approval against the current saved graph on every
         // worker invocation. Live execution remains release-disabled until the
         // runtime's full instrumentation and permission audit is complete.
@@ -117,6 +179,26 @@ class WorkflowExecutionWorker(
             database.workflowApprovalDao()
         )
         val explicitlyApproved = approvalRepository.isApprovedAndCurrent(record.id)
+        if (trigger == "TIME_OF_DAY") {
+            val timeTriggerId = inputData.getString(KEY_TIME_TRIGGER_ID)
+            if (timeTriggerId != null) {
+                val currentFlow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull()
+                val timeNode = currentFlow?.nodes?.firstOrNull {
+                    it.id == timeTriggerId && it.type == AutomationBlockType.TIME_OF_DAY
+                }
+                if (explicitlyApproved && timeNode != null) {
+                    // Queue the next occurrence before this attempt is admitted/executed.
+                    WorkflowScheduler.scheduleTimeTrigger(applicationContext, record.id, timeNode.id, timeNode.config, append = true)
+                } else {
+                    WorkflowScheduler.cancelTimeTriggers(applicationContext, record.id)
+                }
+            } else {
+                // Backward compatibility for older daily schedules created before per-trigger scheduling.
+                inputData.getString(KEY_TIME_OF_DAY)?.takeIf { it.isNotBlank() }?.let { scheduledTime ->
+                    runCatching { WorkflowScheduler.scheduleDaily(applicationContext, record.id, scheduledTime) }
+                }
+            }
+        }
         val admissionBlock = WorkflowExecutionAdmission.denialReason(
             liveExecutionEnabled = false,
             explicitlyApproved = explicitlyApproved
@@ -243,5 +325,6 @@ class WorkflowExecutionWorker(
         const val KEY_WORKFLOW_ID = "workflow_id"
         const val KEY_TRIGGER = "trigger"
         const val KEY_TIME_OF_DAY = "time_of_day"
+        const val KEY_TIME_TRIGGER_ID = "time_trigger_id"
     }
 }

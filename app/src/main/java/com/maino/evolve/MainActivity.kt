@@ -74,6 +74,9 @@ class MainActivity : ComponentActivity() {
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         lifecycleScope.launch(Dispatchers.IO) {
+            WorkflowScheduler.syncAllTimeTriggers(applicationContext, workflowApprovalRepository)
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
             val recoveredAt = System.currentTimeMillis()
             workflowExecutionDao.findRunning().filter { recoveredAt - it.startedAt > 5 * 60 * 1000L }.forEach { interrupted ->
                 workflowExecutionDao.insert(interrupted.copy(
@@ -237,13 +240,19 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
                     onSaveAutomationFlow = { flow ->
-                        lifecycleScope.launch { workflowRepository.saveFlow(flow) }
+                        lifecycleScope.launch {
+                            workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
+                        }
                     },
                     onApproveAutomationFlow = { flow ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
                             val result = withContext(Dispatchers.IO) {
                                 workflowApprovalRepository.approve(flow.id, userConfirmed = true)
+                            }
+                            if (result.isSuccess) {
+                                WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
                             }
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(
@@ -262,6 +271,7 @@ class MainActivity : ComponentActivity() {
                             val revoked = withContext(Dispatchers.IO) {
                                 workflowApprovalRepository.revoke(workflowId)
                             }
+                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, workflowId, workflowApprovalRepository)
                             Toast.makeText(
                                 this@MainActivity,
                                 if (revoked) "Workflow approval revoked." else "No active approval was found.",
@@ -272,6 +282,7 @@ class MainActivity : ComponentActivity() {
                     onRunAutomationFlow = { flow ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
                             WorkflowScheduler.enqueue(this@MainActivity, flow.id, "MANUAL")
                             Toast.makeText(
                                 this@MainActivity,
@@ -283,6 +294,7 @@ class MainActivity : ComponentActivity() {
                     onScheduleAutomationFlow = { flow, intervalMinutes ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
                             runCatching {
                                 WorkflowScheduler.schedulePeriodic(this@MainActivity, flow.id, intervalMinutes)
                             }.onSuccess {
@@ -296,6 +308,7 @@ class MainActivity : ComponentActivity() {
                     onScheduleDailyAutomationFlow = { flow, timeOfDay ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
                             runCatching {
                                 WorkflowScheduler.scheduleDaily(this@MainActivity, flow.id, timeOfDay)
                             }.onSuccess {

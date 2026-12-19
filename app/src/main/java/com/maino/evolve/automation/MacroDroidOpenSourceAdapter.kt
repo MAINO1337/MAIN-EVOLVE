@@ -160,10 +160,7 @@ object MacroDroidOpenSourceAdapter {
         }
         "APP_LAUNCH", "NOTIFICATION_RECEIVED" ->
             raw + ("packageName" to raw["package_name"].orEmpty())
-        "TIME" -> raw + mapOf(
-            "event" to "MANUAL",
-            "sourceWarning" to "Time triggers are preserved but persistent time scheduling is not integrated yet; this draft is manual-run only."
-        )
+        "TIME" -> raw
         else -> if (target == AutomationBlockType.TRIGGER) raw + mapOf(
             "event" to "MANUAL",
             "sourceWarning" to "This MacroDroid trigger is preserved but not connected to EVOLVE's event router; manual-run only."
