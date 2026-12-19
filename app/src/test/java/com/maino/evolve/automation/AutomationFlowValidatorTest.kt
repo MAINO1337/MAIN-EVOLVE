@@ -70,6 +70,12 @@ class AutomationFlowValidatorTest {
         )
         assertTrue(validator.validate(valid).valid)
 
+        val dynamicPackage = valid.copy(nodes = listOf(trigger, tap.copy(config = mapOf("packageName" to "=targetPackage", "resourceId" to "com.example.app:id/continue")), end))
+        assertTrue("workflow variable package names are allowed for runtime resolution", validator.validate(dynamicPackage).valid)
+
+        val invalidPackage = valid.copy(nodes = listOf(trigger, tap.copy(config = mapOf("packageName" to "bad package", "resourceId" to "com.example.app:id/continue")), end))
+        assertTrue("UI_ACTION_PACKAGE_INVALID" in validator.validate(invalidPackage).issues.map { it.code })
+
         val noSelector = valid.copy(nodes = listOf(trigger, tap.copy(config = mapOf("packageName" to "com.example.app")), end))
         assertTrue("UI_ACTION_SELECTOR_MISSING" in validator.validate(noSelector).issues.map { it.code })
 

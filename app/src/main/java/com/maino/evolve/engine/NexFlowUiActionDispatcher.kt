@@ -65,7 +65,7 @@ internal class NexFlowUiActionDispatcher {
                     AutomationBlockType.UI_TAP_NODE -> driver.tap(
                         snapshot,
                         requireNotNull(target),
-                        allowClickableAncestor = node.config["allowClickableAncestor"]?.toBooleanStrictOrNull() ?: false,
+                        allowClickableAncestor = resolvedNode.config["allowClickableAncestor"]?.toBooleanStrictOrNull() ?: false,
                         acceptsFreshSnapshot = acceptsFreshSnapshot,
                         onDispatchStarted = {}
                     )
@@ -167,8 +167,15 @@ internal class NexFlowUiActionDispatcher {
         )
     }
 
-    private fun isValidPackageName(value: String): Boolean =
-        value.isNotBlank() && value.length <= 255 && value.contains('.') && value.none { it.isWhitespace() }
+    private fun isValidPackageName(value: String): Boolean {
+        if (value.isBlank() || value.length > 255 || value.any { it.isWhitespace() }) return false
+        val segments = value.split('.')
+        return segments.size >= 2 && segments.all { segment ->
+            segment.isNotEmpty() &&
+                segment.first().isLetter() &&
+                segment.drop(1).all { it.isLetterOrDigit() || it == '_' }
+        }
+    }
 
     private fun denied() = WorkflowActionOutcome(false, "Workflow approval was revoked before UI dispatch.")
 

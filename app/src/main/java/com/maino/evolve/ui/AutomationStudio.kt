@@ -467,7 +467,7 @@ fun AutomationStudio(
                         }
                         when (node.type) {
                             AutomationBlockType.UI_TAP_NODE -> NodeConfigField(node.config["allowClickableAncestor"] ?: "false", "Allow clickable ancestor: true / false") { updateUiConfig("allowClickableAncestor", it.lowercase()) }
-                            AutomationBlockType.UI_SET_TEXT -> NodeConfigField(node.config["value"].orEmpty(), "Text value to enter") { updateUiConfig("value", it) }
+                            AutomationBlockType.UI_SET_TEXT -> NodeConfigField(node.config["value"].orEmpty(), "Text value to enter", singleLine = false) { updateUiConfig("value", it) }
                             AutomationBlockType.UI_SET_CHECKED -> NodeConfigField(node.config["checked"] ?: "true", "Checked state: true / false") { updateUiConfig("checked", it.lowercase()) }
                             AutomationBlockType.UI_SCROLL -> NodeConfigField(node.config["direction"] ?: "DOWN", "Scroll direction: UP / DOWN / LEFT / RIGHT") { updateUiConfig("direction", it.uppercase()) }
                             AutomationBlockType.UI_GLOBAL_ACTION -> NodeConfigField(node.config["action"] ?: "BACK", "Global action: BACK / HOME / RECENTS / DISMISS_NOTIFICATION_SHADE / IME_ENTER") { updateUiConfig("action", it.uppercase()) }
@@ -637,6 +637,7 @@ fun AutomationStudio(
 private fun NodeConfigField(
     value: String,
     label: String,
+    singleLine: Boolean = true,
     onValueChange: (String) -> Unit
 ) {
     OutlinedTextField(
@@ -644,6 +645,7 @@ private fun NodeConfigField(
         onValueChange = onValueChange,
         label = { Text(label) },
         modifier = Modifier.fillMaxWidth(),
-        singleLine = true
+        singleLine = singleLine,
+        maxLines = if (singleLine) 1 else 4
     )
 }

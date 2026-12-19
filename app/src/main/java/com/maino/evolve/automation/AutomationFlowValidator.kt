@@ -71,8 +71,11 @@ class AutomationFlowValidator {
         flow.nodes.filter { it.type in uiActionTypes }.forEach { node ->
             val packageName = node.config["packageName"].orEmpty()
             val packageExpression = packageName.startsWith("=") && packageName.length > 1
+            if (packageName.length > 1_024) {
+                issues += FlowValidationIssue("UI_ACTION_PACKAGE_TOO_LONG", "Target package configuration must not exceed 1024 characters.", node.id)
+            }
             if (node.type != AutomationBlockType.UI_GLOBAL_ACTION && !packageExpression &&
-                (packageName.isBlank() || packageName.length > 255 || !packageName.contains('.') || packageName.any { it.isWhitespace() })
+                !isValidAndroidPackageName(packageName)
             ) {
                 issues += FlowValidationIssue("UI_ACTION_PACKAGE_INVALID", "UI action requires a valid target package name.", node.id)
             }
@@ -210,5 +213,16 @@ class AutomationFlowValidator {
             }
         }
         return FlowValidationResult(issues.isEmpty(), issues)
+    }
+}
+
+
+private fun isValidAndroidPackageName(value: String): Boolean {
+    if (value.isBlank() || value.length > 255 || value.any { it.isWhitespace() }) return false
+    val segments = value.split('.')
+    return segments.size >= 2 && segments.all { segment ->
+        segment.isNotEmpty() &&
+            segment.first().isLetter() &&
+            segment.drop(1).all { it.isLetterOrDigit() || it == '_' }
     }
 }
