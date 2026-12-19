@@ -13,6 +13,22 @@ class OpportunityEngineTest {
         assertFalse(opportunity.steps.any { it.startsWith("EXTERNAL:") })
     }
 
+    @Test fun onlySuggestsTriggersThatHaveARealRouterPath() {
+        val wifi = PatternSequence("WIFI_CONNECTED", "WIFI_DISCONNECTED", 4, 0.8)
+        val genericNetwork = PatternSequence("NETWORK_AVAILABLE", "NETWORK_LOST", 4, 0.8)
+        assertEquals("WIFI_DISCONNECTED", OpportunityEngine().suggest(listOf(wifi)).single().trigger)
+        assertTrue(OpportunityEngine().suggest(listOf(genericNetwork)).isEmpty())
+    }
+
+    @Test fun rejectsNonFiniteOrOutOfRangeConfidence() {
+        val invalid = listOf(
+            PatternSequence("SCREEN_ON", "SCREEN_OFF", 3, Double.NaN),
+            PatternSequence("SCREEN_ON", "SCREEN_OFF", 3, 1.1),
+            PatternSequence("SCREEN_ON", "SCREEN_OFF", 3, -0.1)
+        )
+        assertTrue(OpportunityEngine().suggest(invalid).isEmpty())
+    }
+
     @Test fun ignoresUnsupportedTriggers() {
         val pattern = PatternSequence("APP_OPEN", "UNKNOWN_ACTION", 5, 0.8)
         assertTrue(OpportunityEngine().suggest(listOf(pattern)).isEmpty())
