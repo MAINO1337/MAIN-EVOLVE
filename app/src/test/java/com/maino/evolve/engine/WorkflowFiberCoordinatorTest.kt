@@ -125,6 +125,20 @@ class WorkflowFiberCoordinatorTest {
         assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot(attached.id).status)
     }
 
+    @Test fun nestedSubroutineFailurePropagatesThroughEveryWaitingCaller() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        coordinator.startSubroutine("root", "outer")
+        coordinator.startSubroutine("outer", "inner")
+
+        coordinator.fail("inner", "deep failure")
+
+        assertEquals(WorkflowFiberStatus.FAILED, coordinator.snapshot("inner").status)
+        assertEquals(WorkflowFiberStatus.FAILED, coordinator.snapshot("outer").status)
+        assertEquals(WorkflowFiberStatus.FAILED, coordinator.snapshot("root").status)
+        assertTrue(coordinator.snapshot("outer").failure.orEmpty().contains("deep failure"))
+        assertTrue(coordinator.snapshot("root").failure.orEmpty().contains("deep failure"))
+    }
+
     @Test fun duplicateFiberIdsAreRejected() {
         val coordinator = WorkflowFiberCoordinator("root")
         coordinator.startFork("root", "child")
