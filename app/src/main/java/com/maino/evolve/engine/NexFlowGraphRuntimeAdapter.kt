@@ -200,9 +200,9 @@ class NexFlowGraphRuntimeAdapter(
         val trace = mutableListOf("NEXFLOW INTERPRETER: trigger matched")
         if (conditions.isNotEmpty()) {
             val evaluator = checkNotNull(conditionEvaluator)
-            val conditionEvaluators = conditionTypes.values.distinct().associateWith { supportedType ->
+            val conditionEvaluators = conditionTypes.values.distinct().associateWith { conditionType ->
                 object : ConditionEvaluator {
-                    override val supportedType: ConditionType = supportedType
+                    override val supportedType: ConditionType = conditionType
                     override suspend fun isSatisfied(condition: Condition, variables: Map<String, String>): Boolean {
                         val source = conditionNodes.firstOrNull { it.id == condition.id }
                             ?: return false

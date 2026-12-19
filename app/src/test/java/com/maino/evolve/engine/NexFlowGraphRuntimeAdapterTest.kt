@@ -73,7 +73,7 @@ class NexFlowGraphRuntimeAdapterTest {
         )
         assertFalse(result.completed)
         assertEquals(0, dispatched)
-        assertTrue(result.blockedReason.orEmpty().contains("CHECK_BATTERY"))
+        assertTrue(result.blockedReason.orEmpty().contains("BATTERY_LEVEL"))
     }
 
     @Test fun rejectsBranchingGraphsInsteadOfFlatteningThem() = runBlocking {
