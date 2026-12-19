@@ -77,10 +77,19 @@ data class FlowCatalog(
         const val CURRENT_VERSION = 2
 
         /** Shared contract shipped in the app and JVM distribution. */
-        // EVOLVE keeps its own canonical AutomationFlow catalog. NexFlow's typed schema
-        // models and interpreter are reused, while catalog-driven UI metadata remains local.
-        val bundled: FlowCatalog by lazy {
+        @Volatile
+        private var installedCatalog: FlowCatalog? = null
+
+        private val emptyCatalog by lazy {
             FlowCatalog(formatSince = mapOf(1 to "0"), triggers = emptyMap(), conditions = emptyMap(), actions = emptyMap())
+        }
+
+        /** Installed from the checked-in app asset before import or execution workers start. */
+        val bundled: FlowCatalog
+            get() = installedCatalog ?: emptyCatalog
+
+        fun installBundled(text: String): FlowCatalog = decode(text).also {
+            installedCatalog = it
         }
 
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
