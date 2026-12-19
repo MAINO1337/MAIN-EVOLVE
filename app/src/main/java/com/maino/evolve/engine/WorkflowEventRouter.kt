@@ -1,6 +1,7 @@
 package com.maino.evolve.engine
 
 import android.content.Context
+import android.util.Log
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
@@ -118,12 +119,21 @@ object WorkflowEventRouter {
                 if (record.status != "APPROVED" || !approvalRepository.isApprovedAndCurrent(record.id)) {
                     return@forEach
                 }
-                val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull() ?: return@forEach
+                val flow = runCatching { AutomationFlowCodec.decode(record.steps) }
+                    .onFailure { error ->
+                        Log.w(TAG, "Skipping approved workflow ${record.id}: saved graph could not be decoded.", error)
+                    }
+                    .getOrNull() ?: return@forEach
                 val trigger = flow.nodes.singleOrNull { it.type.family == "TRIGGER" } ?: return@forEach
                 if (matches(trigger.type, trigger.config, eventType, attributes)) {
                     WorkflowScheduler.enqueue(context, record.id, trigger.type.name)
                 }
             }
+        }.onFailure { error ->
+            // Do not log event attributes: they may contain package/network metadata.
+            Log.e(TAG, "Event routing failed for event type $eventType.", error)
         }
     }
+
+    private const val TAG = "WorkflowEventRouter"
 }
