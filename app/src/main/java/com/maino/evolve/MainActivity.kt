@@ -111,7 +111,14 @@ class MainActivity : ComponentActivity() {
                         }
                         is AutomationImportResult.AutomateFloDecoded -> {
                             workflowRepository.saveFlow(result.flow)
-                            Toast.makeText(this@MainActivity, "Decoded Automate flow: " + result.flow.nodes.size + " blocks. Review and simulate before use.", Toast.LENGTH_LONG).show()
+                            val report = result.compatibility
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Decoded " + (report?.decodedStatementCount ?: result.flow.nodes.size) +
+                                    " Automate statements (v" + result.header.version +
+                                    "). Review and simulate before use.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                         is AutomationImportResult.AutomateFloRecognized -> {
                             val flow = AutomationFlow(
@@ -124,7 +131,11 @@ class MainActivity : ComponentActivity() {
                                             "rawBase64" to result.originalBase64,
                                             "blockCount" to result.header.topLevelObjectCount.toString(),
                                             "automateVersion" to result.header.version.toString(),
-                                            "nextStatementId" to result.header.nextStatementId.toString()
+                                            "nextStatementId" to result.header.nextStatementId.toString(),
+                                            "unsupportedBlockTypeIds" to result.compatibility?.unsupportedBlockTypeIds.orEmpty().joinToString(","),
+                                            "decodedBlockTypeIds" to result.compatibility?.decodedBlockTypeIds.orEmpty().joinToString(","),
+                                            "fullyDecoded" to (result.compatibility?.fullyDecoded ?: false).toString(),
+                                            "nativeValidationPassed" to (result.compatibility?.nativeValidationPassed ?: false).toString()
                                         )
                                     )
                                 ),
@@ -133,7 +144,13 @@ class MainActivity : ComponentActivity() {
                                 sourcePayloadBase64 = result.originalBase64
                             )
                             workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                            val unsupported = result.compatibility?.unsupportedBlockTypeIds.orEmpty()
+                            val detail = if (unsupported.isEmpty()) "unsupported layout or version not yet identified" else "unsupported block IDs: " + unsupported.joinToString(", ")
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Automate .flo preserved; not executable. " + detail,
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
