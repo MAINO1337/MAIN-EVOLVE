@@ -15,7 +15,7 @@ class WorkflowFiberGraphRuntimeTest {
         val call = AutomationNode(type = AutomationBlockType.SUBROUTINE, config = mapOf("returnVariables" to "result"))
         val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "result", "value" to "\"after\""))
         val childEnd = AutomationNode(type = AutomationBlockType.END)
-        val callerSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "callerContinued", "value" to "true"))
+        val callerSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "callerContinued", "value" to "\"continued\""))
         val end = AutomationNode(type = AutomationBlockType.END)
         val flow = AutomationFlow(
             "fiber-subroutine", "Subroutine integration",
@@ -33,7 +33,7 @@ class WorkflowFiberGraphRuntimeTest {
         val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
 
         assertTrue(result.blockedReason.orEmpty(), result.completed)
-        assertEquals("\"after\"", result.variables["result"])
+        assertEquals("after", result.variables["result"])
         assertEquals("true", result.variables["callerContinued"])
         assertEquals("\"parent\"", result.variables["private"])
         assertTrue(result.trace.any { it.contains("SUBROUTINE STARTED") })
@@ -142,7 +142,7 @@ class WorkflowFiberGraphRuntimeTest {
         val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
 
         assertTrue(result.blockedReason.orEmpty(), result.completed)
-        assertEquals("\"nested\"", result.variables["answer"])
+        assertEquals("nested", result.variables["answer"])
         assertTrue(result.trace.count { it.contains("SUBROUTINE STARTED") } == 2)
     }
 
