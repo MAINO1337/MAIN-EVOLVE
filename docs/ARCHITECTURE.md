@@ -8,7 +8,7 @@
 - Typed AutomationFlow graph with block IDs, connectors, variables, constraints, and source-format metadata.
 - JSON codec and legacy line-list migration.
 - MacroDroid-inspired trigger/action/constraint interchange adapter.
-- Automate .flo binary signature/header recognition and opaque-source preservation.
+- Bounded version-114 Automate .flo decoder for a verified block subset; unknown layouts are rejected and original source bytes are retained for lossless source preservation.
 - Shizuku permission-state bridge and allow-listed diagnostic process runner.
 - Virtual-only AutomationFlowSimulator.
 
@@ -27,7 +27,7 @@ The app declares the Shizuku provider and checks binder availability and permiss
 - Complete Automate .flo reader/writer with verified block registry and real-app fixture tests.
 - MacroDroid native backup compatibility, subject to documented format and licensing constraints.
 - Interactive Rish setup/import and Shizuku UserService integration.
-- Full drag/drop canvas, branch editor, loop builder, and runtime scheduling.
+- Canvas grouping, clipboard, auto-layout, 100+ node performance tests, Compose UI instrumentation, and expanded branch/loop authoring affordances.
 - Real action adapters with explicit per-action consent, Android permission checks, audit logs, cancellation, and rollback where possible.
 - HONOR GFY-LX2 validation of the user-enabled special-use foreground observation service, notification controls, Doze behavior, and OEM battery restrictions. The special-use subtype requires Play Console review if distributed through Google Play.
 - Full device compatibility testing on HONOR GFY-LX2 / Android 14, battery and lifecycle tests, accessibility and performance profiling.
