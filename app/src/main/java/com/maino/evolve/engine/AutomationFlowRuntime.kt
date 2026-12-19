@@ -317,7 +317,7 @@ class AutomationFlowRuntime(
         return (value as? List<*>)?.toMutableList() ?: mutableListOf()
     }
 
-    private fun mutateArray(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
+    internal fun mutateArray(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
         val name = node.config["arrayName"].orEmpty()
         val values = mutableArray(name, variables)
         val rawIndex = node.config["index"].orEmpty()
@@ -352,7 +352,7 @@ class AutomationFlowRuntime(
         null
     }.getOrElse { it.message ?: "Array action failed." }
 
-    private fun mutateDictionary(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
+    internal fun mutateDictionary(node: AutomationNode, variables: MutableMap<String, String>): String? = runCatching {
         val name = node.config["dictionaryName"].orEmpty()
         require(name.isNotBlank()) { "Dictionary action has no dictionary variable name." }
         val raw = variableValue(variables, name)
