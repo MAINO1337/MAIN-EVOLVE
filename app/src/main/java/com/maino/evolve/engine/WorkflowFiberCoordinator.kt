@@ -141,14 +141,7 @@ class WorkflowFiberCoordinator(
         fiber.failure = reason
         // Do not leave attached fork fibers running after their parent has failed.
         cancelChildrenWithParent(fiber)
-        fiber.parentId?.let { parentId ->
-            val parent = requireFiber(parentId)
-            if (fiber.kind == WorkflowFiberKind.SUBROUTINE && parent.status == WorkflowFiberStatus.WAITING_FOR_CHILD) {
-                parent.status = WorkflowFiberStatus.FAILED
-                parent.failure = "Subroutine fiber failed: $reason"
-                cancelChildrenWithParent(parent)
-            }
-        }
+        propagateSubroutineFailure(fiber, reason)
         return fiber.snapshot()
     }
 
@@ -188,6 +181,23 @@ class WorkflowFiberCoordinator(
         fibers[childId] = child
         parent.childIds += childId
         return child
+    }
+
+    /**
+     * A failed nested subroutine must fail each suspended subroutine caller up
+     * to the root. Otherwise an intermediate caller becomes FAILED while its
+     * own caller remains WAITING_FOR_CHILD forever.
+     */
+    private fun propagateSubroutineFailure(failedChild: Fiber, reason: String) {
+        if (failedChild.kind != WorkflowFiberKind.SUBROUTINE) return
+        val parent = failedChild.parentId?.let(::requireFiber) ?: return
+        if (parent.status != WorkflowFiberStatus.WAITING_FOR_CHILD) return
+
+        val propagatedReason = "Subroutine fiber failed: $reason"
+        parent.status = WorkflowFiberStatus.FAILED
+        parent.failure = propagatedReason
+        cancelChildrenWithParent(parent)
+        propagateSubroutineFailure(parent, propagatedReason)
     }
 
     private fun cancelChildrenWithParent(parent: Fiber) {
