@@ -65,11 +65,12 @@ class WorkflowFiberCoordinator(
     fun startSubroutine(
         parentId: String,
         childId: String = UUID.randomUUID().toString(),
-        returnedVariableNames: Set<String> = emptySet()
+        returnedVariableNames: Set<String> = emptySet(),
+        entryNodeId: String? = null
     ): WorkflowFiberSnapshot {
         val parent = requireFiber(parentId)
         require(parent.status == WorkflowFiberStatus.RUNNING) { "Subroutine caller must be running." }
-        val child = createChild(parent, childId, WorkflowFiberKind.SUBROUTINE, true, returnedVariableNames)
+        val child = createChild(parent, childId, WorkflowFiberKind.SUBROUTINE, true, returnedVariableNames, entryNodeId)
         parent.status = WorkflowFiberStatus.WAITING_FOR_CHILD
         return child.snapshot()
     }
@@ -78,11 +79,12 @@ class WorkflowFiberCoordinator(
     fun startFork(
         parentId: String,
         childId: String = UUID.randomUUID().toString(),
-        stopWithParent: Boolean = true
+        stopWithParent: Boolean = true,
+        entryNodeId: String? = null
     ): WorkflowFiberSnapshot {
         val parent = requireFiber(parentId)
         require(parent.status == WorkflowFiberStatus.RUNNING) { "Fork parent must be running." }
-        return createChild(parent, childId, WorkflowFiberKind.FORK, stopWithParent, emptySet()).snapshot()
+        return createChild(parent, childId, WorkflowFiberKind.FORK, stopWithParent, emptySet(), entryNodeId).snapshot()
     }
 
     /** Records the graph program counter for this fiber without sharing it with siblings. */
@@ -179,9 +181,11 @@ class WorkflowFiberCoordinator(
         childId: String,
         kind: WorkflowFiberKind,
         stopWithParent: Boolean,
-        returnedNames: Set<String>
+        returnedNames: Set<String>,
+        entryNodeId: String?
     ): Fiber {
         require(childId.isNotBlank() && childId !in fibers) { "Fiber ID must be unique and non-blank." }
+        require(entryNodeId == null || entryNodeId.isNotBlank()) { "Entry node ID cannot be blank." }
         val child = Fiber(
             id = childId,
             parentId = parent.id,
@@ -189,7 +193,8 @@ class WorkflowFiberCoordinator(
             status = WorkflowFiberStatus.RUNNING,
             variables = parent.variables.toMutableMap(),
             stopWithParent = stopWithParent,
-            returnedVariableNames = returnedNames.toSet()
+            returnedVariableNames = returnedNames.toSet(),
+            currentNodeId = entryNodeId
         )
         fibers[childId] = child
         parent.childIds += childId
