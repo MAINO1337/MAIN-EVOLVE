@@ -14,6 +14,7 @@ data class WorkflowFiberSnapshot(
     val stopWithParent: Boolean,
     val returnedVariableNames: Set<String>,
     val childIds: Set<String>,
+    val currentNodeId: String? = null,
     val failure: String? = null
 )
 
@@ -38,6 +39,7 @@ class WorkflowFiberCoordinator(
         val stopWithParent: Boolean,
         val returnedVariableNames: Set<String>,
         val childIds: MutableSet<String> = linkedSetOf(),
+        var currentNodeId: String? = null,
         var failure: String? = null
     )
 
@@ -81,6 +83,17 @@ class WorkflowFiberCoordinator(
         val parent = requireFiber(parentId)
         require(parent.status == WorkflowFiberStatus.RUNNING) { "Fork parent must be running." }
         return createChild(parent, childId, WorkflowFiberKind.FORK, stopWithParent, emptySet()).snapshot()
+    }
+
+    /** Records the graph program counter for this fiber without sharing it with siblings. */
+    @Synchronized
+    fun moveToNode(fiberId: String, nodeId: String?) {
+        require(nodeId == null || nodeId.isNotBlank()) { "Current node ID cannot be blank." }
+        val fiber = requireFiber(fiberId)
+        require(fiber.status == WorkflowFiberStatus.RUNNING || fiber.status == WorkflowFiberStatus.READY) {
+            "A waiting or terminal fiber cannot move its execution cursor."
+        }
+        fiber.currentNodeId = nodeId
     }
 
     /** Resumes a caller after its subroutine has joined, or a fiber paused by the coordinator. */
@@ -222,6 +235,6 @@ class WorkflowFiberCoordinator(
 
     private fun Fiber.snapshot() = WorkflowFiberSnapshot(
         id, parentId, kind, status, variables.toMap(), stopWithParent,
-        returnedVariableNames.toSet(), childIds.toSet(), failure
+        returnedVariableNames.toSet(), childIds.toSet(), currentNodeId, failure
     )
 }
