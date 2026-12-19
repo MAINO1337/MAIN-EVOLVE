@@ -9,23 +9,51 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Converts durable observation events into queued workflow executions.
- * Trigger matching is deliberately explicit: unknown event types never fan out.
+ * Trigger matching is deliberately explicit: unknown or malformed events never fan out.
  */
 object WorkflowEventRouter {
+    private const val MAX_ATTRIBUTE_LENGTH = 4_096
+    private const val MAX_ATTRIBUTE_COUNT = 32
+
     fun matches(
         triggerType: AutomationBlockType,
         config: Map<String, String>,
         eventType: String,
         attributes: String
     ): Boolean {
-        val fields = attributes.split(';').mapNotNull { token ->
-            val index = token.indexOf('=')
-            if (index <= 0) null else token.substring(0, index).trim() to token.substring(index + 1).trim()
-        }.toMap()
+        if (eventType.isBlank() || eventType.length > 96) return false
+        val fields = parseAttributes(attributes) ?: return false
+        fun configured(key: String) = config[key]?.trim().orEmpty()
+        fun exactFilter(configKey: String, vararg attributeKeys: String): Boolean {
+            val expected = configured(configKey)
+            if (expected.isBlank()) return true
+            val actual = attributeKeys.firstNotNullOfOrNull { fields[it.lowercase()] }
+            return actual != null && actual == expected
+        }
+
         return when (triggerType) {
-            AutomationBlockType.WIFI_CONNECTED -> eventType == "WIFI_CONNECTED"
-            AutomationBlockType.WIFI_DISCONNECTED -> eventType == "WIFI_DISCONNECTED"
-            AutomationBlockType.BATTERY_CHANGED -> eventType == "BATTERY_STATE" || eventType == "BATTERY_CHANGED"
+            AutomationBlockType.WIFI_CONNECTED ->
+                eventType == "WIFI_CONNECTED" && exactFilter("ssid", "ssid", "wifissid")
+            AutomationBlockType.WIFI_DISCONNECTED ->
+                eventType == "WIFI_DISCONNECTED" && exactFilter("ssid", "ssid", "wifissid")
+            AutomationBlockType.BATTERY_CHANGED -> {
+                if (eventType != "BATTERY_STATE" && eventType != "BATTERY_CHANGED") return false
+                val minimum = configured("minimumPercent").takeIf { it.isNotBlank() }?.toIntOrNull()
+                val maximum = configured("maximumPercent").takeIf { it.isNotBlank() }?.toIntOrNull()
+                val charging = configured("charging").takeIf { it.isNotBlank() }
+                if ((configured("minimumPercent").isNotBlank() && minimum == null) ||
+                    (configured("maximumPercent").isNotBlank() && maximum == null) ||
+                    (charging != null && charging.toBooleanStrictOrNull() == null) ||
+                    (minimum != null && minimum !in 0..100) ||
+                    (maximum != null && maximum !in 0..100) ||
+                    (minimum != null && maximum != null && minimum > maximum)) return false
+                val percent = fields["percent"]?.toIntOrNull()
+                if ((minimum != null || maximum != null) &&
+                    (percent == null || percent !in 0..100 ||
+                        (minimum != null && percent < minimum) ||
+                        (maximum != null && percent > maximum))) return false
+                charging == null || fields["charging"]?.toBooleanStrictOrNull() == charging.toBooleanStrict()
+            }
             AutomationBlockType.POWER_CONNECTED -> eventType == "POWER_CONNECTED"
             AutomationBlockType.SCREEN_STATE -> {
                 val actual = when (eventType) {
@@ -33,23 +61,39 @@ object WorkflowEventRouter {
                     "SCREEN_OFF" -> "OFF"
                     else -> return false
                 }
-                config["state"].isNullOrBlank() || config["state"].equals(actual, ignoreCase = true)
+                configured("state").isBlank() || configured("state").equals(actual, ignoreCase = true)
             }
-            AutomationBlockType.APP_FOREGROUND -> {
-                if (eventType != "APP_FOREGROUND") return false
-                val expected = config["packageName"].orEmpty()
-                expected.isBlank() || fields["packageName"] == expected
-            }
-            AutomationBlockType.NOTIFICATION_RECEIVED -> {
-                if (eventType != "NOTIFICATION_RECEIVED") return false
-                val expectedPackage = config["packageName"].orEmpty()
-                val expectedCategory = config["category"].orEmpty()
-                (expectedPackage.isBlank() || fields["packageName"] == expectedPackage) &&
-                    (expectedCategory.isBlank() || fields["category"] == expectedCategory)
-            }
-            AutomationBlockType.TRIGGER -> config["event"].equals(eventType, ignoreCase = true)
+            AutomationBlockType.APP_FOREGROUND ->
+                eventType == "APP_FOREGROUND" && exactFilter("packageName", "packageName", "package")
+            AutomationBlockType.NOTIFICATION_RECEIVED ->
+                eventType == "NOTIFICATION_RECEIVED" &&
+                    exactFilter("packageName", "packageName", "package") &&
+                    exactFilter("category", "category")
+            AutomationBlockType.TRIGGER -> configured("event").equals(eventType, ignoreCase = true)
             else -> false
         }
+    }
+
+    /**
+     * Event attributes are a small key=value protocol, not arbitrary input.
+     * Reject duplicate keys and oversized payloads rather than allowing ambiguous
+     * trigger decisions. Keys are case-insensitive; values remain exact.
+     */
+    private fun parseAttributes(attributes: String): Map<String, String>? {
+        if (attributes.isEmpty()) return emptyMap()
+        if (attributes.length > MAX_ATTRIBUTE_LENGTH) return null
+        val tokens = attributes.split(';')
+        if (tokens.size > MAX_ATTRIBUTE_COUNT) return null
+        val fields = linkedMapOf<String, String>()
+        for (token in tokens) {
+            val index = token.indexOf('=')
+            if (index <= 0) return null
+            val key = token.substring(0, index).trim().lowercase()
+            val value = token.substring(index + 1).trim()
+            if (key.isBlank() || key.length > 64 || value.length > 512 || key in fields) return null
+            fields[key] = value
+        }
+        return fields
     }
 
     suspend fun route(context: Context, eventType: String, attributes: String = "") {
@@ -58,7 +102,7 @@ object WorkflowEventRouter {
             "POWER_CONNECTED", "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND",
             "NOTIFICATION_RECEIVED"
         )
-        if (eventType !in supported) return
+        if (eventType !in supported || attributes.length > MAX_ATTRIBUTE_LENGTH) return
         runCatching {
             val database = EvolveDatabase.getInstance(context.applicationContext)
             val approvalRepository = WorkflowApprovalRepository(
