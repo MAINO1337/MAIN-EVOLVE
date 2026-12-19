@@ -7,8 +7,8 @@ import com.maino.evolve.automation.AutomationNode
 import org.junit.Assert.*
 import org.junit.Test
 
-class WorkflowFiberBlocksFailClosedTest {
-    @Test fun subroutineIsNotDispatchedAsAnOrdinaryAndroidAction() {
+class WorkflowFiberControlDispatchTest {
+    @Test fun subroutineRunsGraphPathsWithoutCallingAndroidActionDispatcher() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val subroutine = AutomationNode(type = AutomationBlockType.SUBROUTINE)
         val childEnd = AutomationNode(type = AutomationBlockType.END)
@@ -28,7 +28,8 @@ class WorkflowFiberBlocksFailClosedTest {
 
         val result = runtime.execute(flow, "MANUAL")
 
-        assertFalse(result.completed)
-        assertTrue(result.blockedReason.orEmpty().contains("graph-level fiber execution is not integrated"))
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertTrue(result.trace.any { it.contains("SUBROUTINE STARTED") })
+        assertTrue(result.trace.any { it.contains("ALL FIBERS COMPLETE") })
     }
 }
