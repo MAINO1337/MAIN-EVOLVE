@@ -110,12 +110,12 @@ class MainActivity : ComponentActivity() {
                     when (val result = AutomationImportService.import(filename, bytes)) {
                         is AutomationImportResult.NativeFlow -> {
                             workflowRepository.saveFlow(result.flow)
-                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, result.flow.id, workflowApprovalRepository)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, result.flow.id, workflowApprovalRepository)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.MacroDroidFlows -> {
                             result.imported.forEach { workflowRepository.saveFlow(it.flow) }
-                            result.imported.forEach { WorkflowScheduler.syncTimeTriggers(this@MainActivity, it.flow.id, workflowApprovalRepository) }
+                            result.imported.forEach { WorkflowScheduler.syncApprovedSchedules(this@MainActivity, it.flow.id, workflowApprovalRepository) }
                             val warningCount = result.imported.sumOf { it.warnings.size }
                             val rejectedSummary = result.rejected.take(2).joinToString("; ").take(180)
                             Toast.makeText(this@MainActivity,
@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
                         }
                         is AutomationImportResult.AutomateFloDecoded -> {
                             workflowRepository.saveFlow(result.flow)
-                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, result.flow.id, workflowApprovalRepository)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, result.flow.id, workflowApprovalRepository)
                             val report = result.compatibility
                             Toast.makeText(
                                 this@MainActivity,
@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
                     onSaveAutomationFlow = { flow ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
-                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
                         }
                     },
                     onApproveAutomationFlow = { flow ->
@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
                                 workflowApprovalRepository.approve(flow.id, userConfirmed = true)
                             }
                             if (result.isSuccess) {
-                                WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
+                                WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
                             }
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(
@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                             val revoked = withContext(Dispatchers.IO) {
                                 workflowApprovalRepository.revoke(workflowId)
                             }
-                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, workflowId, workflowApprovalRepository)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, workflowId, workflowApprovalRepository)
                             Toast.makeText(
                                 this@MainActivity,
                                 if (revoked) "Workflow approval revoked." else "No active approval was found.",
@@ -285,7 +285,7 @@ class MainActivity : ComponentActivity() {
                     onRunAutomationFlow = { flow ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
-                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
                             WorkflowScheduler.enqueue(this@MainActivity, flow.id, "MANUAL")
                             Toast.makeText(
                                 this@MainActivity,
@@ -297,7 +297,11 @@ class MainActivity : ComponentActivity() {
                     onScheduleAutomationFlow = { flow, intervalMinutes ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
-                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
+                            if (!workflowApprovalRepository.isApprovedAndCurrent(flow.id)) {
+                                Toast.makeText(this@MainActivity, "Approve this exact workflow before scheduling it.", Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
                             runCatching {
                                 WorkflowScheduler.schedulePeriodic(this@MainActivity, flow.id, intervalMinutes)
                             }.onSuccess {
@@ -311,7 +315,11 @@ class MainActivity : ComponentActivity() {
                     onScheduleDailyAutomationFlow = { flow, timeOfDay ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
-                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, flow.id, workflowApprovalRepository)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
+                            if (!workflowApprovalRepository.isApprovedAndCurrent(flow.id)) {
+                                Toast.makeText(this@MainActivity, "Approve this exact workflow before scheduling it.", Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
                             runCatching {
                                 WorkflowScheduler.scheduleDaily(this@MainActivity, flow.id, timeOfDay)
                             }.onSuccess {

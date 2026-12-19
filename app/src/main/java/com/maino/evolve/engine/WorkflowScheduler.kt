@@ -117,6 +117,19 @@ object WorkflowScheduler {
         )
     }
 
+    /** Cancel every schedule when approval is absent; otherwise reconcile this graph's time triggers. */
+    suspend fun syncApprovedSchedules(
+        context: Context,
+        workflowId: String,
+        approvalRepository: WorkflowApprovalRepository
+    ) {
+        if (!approvalRepository.isApprovedAndCurrent(workflowId)) {
+            cancel(context, workflowId)
+            return
+        }
+        syncTimeTriggers(context, workflowId, approvalRepository)
+    }
+
     /** Rebuild this workflow's alarm chain from its currently approved graph. */
     suspend fun syncTimeTriggers(
         context: Context,
@@ -147,7 +160,7 @@ object WorkflowScheduler {
         val workManager = WorkManager.getInstance(context)
         records.forEach { record ->
             if (!approvalRepository.isApprovedAndCurrent(record.id)) {
-                workManager.cancelAllWorkByTag(workflowTimeTag(record.id))
+                cancel(context, record.id)
             } else {
                 val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull()
                 flow?.nodes?.filter { it.type == AutomationBlockType.TIME_OF_DAY }?.forEach { node ->
