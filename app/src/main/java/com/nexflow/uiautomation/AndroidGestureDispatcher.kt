@@ -18,6 +18,8 @@ package com.nexflow.uiautomation
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.os.Build
+import android.view.Display
 import android.graphics.Path
 import android.os.SystemClock
 import androidx.annotation.MainThread
@@ -150,7 +152,9 @@ class AndroidGestureDispatcher {
 internal fun buildPlatformGesture(strokes: List<DisplayStroke>, displayId: Int): GestureDescription? =
     try {
         require(strokes.isNotEmpty() && strokes.all { it.points.isNotEmpty() })
-        val builder = GestureDescription.Builder().setDisplayId(displayId)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && displayId != Display.DEFAULT_DISPLAY) return null
+        val builder = GestureDescription.Builder()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) builder.setDisplayId(displayId)
         for (stroke in strokes) {
             val path = Path().apply {
                 val first = stroke.points.first()

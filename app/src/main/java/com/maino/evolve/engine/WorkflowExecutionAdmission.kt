@@ -28,7 +28,7 @@ internal object WorkflowExecutionAdmission {
  * This is a second boundary after worker admission: revocation or graph edits
  * during a run stop subsequent actions instead of allowing the rest of the flow.
  */
-internal interface ApprovalAwareWorkflowActionDispatcher {
+interface ApprovalAwareWorkflowActionDispatcher {
     fun dispatch(
         node: AutomationNode,
         variables: Map<String, String>,

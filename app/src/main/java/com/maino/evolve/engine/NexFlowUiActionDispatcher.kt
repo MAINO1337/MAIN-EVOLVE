@@ -102,6 +102,7 @@ internal class NexFlowUiActionDispatcher {
         if (!matchedNode.focused) {
             val focus = driver.perform(snapshot, target, NodeCommand.Focus, acceptsFreshSnapshot, {})
             if (focus is UiResult.Failed) return focus
+            if (!acceptsFreshSnapshot(snapshot)) return UiResult.Failed(UiFailure.PRECONDITION_FAILED)
             val refreshed = driver.observe(packageName)
             val freshSnapshot = (refreshed as? UiResult.Available)?.value
                 ?: return refreshed as UiResult.Failed

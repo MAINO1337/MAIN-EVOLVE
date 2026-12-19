@@ -45,6 +45,7 @@ class EvolveAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_SCROLLED,
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> uiNodeDriver.invalidate(this)
+            else -> Unit
         }
     }
 

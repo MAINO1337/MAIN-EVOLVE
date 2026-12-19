@@ -158,11 +158,17 @@ class AndroidUiNodeDriver(
                         focused.windowId != snapshot.identity.windowId || !focused.isFocused ||
                         !focused.isEditable || !focused.isEnabled || !focused.isVisibleToUser
                     ) UiResult.Failed(UiFailure.TARGET_NOT_ACTIONABLE)
-                    else focused.request(AccessibilityAction.ACTION_IME_ENTER.id, null, onDispatchStarted) { }
+                    else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        focused.request(AccessibilityAction.ACTION_IME_ENTER.id, null, onDispatchStarted) { }
+                    } else {
+                        UiResult.Failed(UiFailure.UNSUPPORTED_ACTION)
+                    }
                 }
             }
             val systemAction = action.platformId() ?: return@useNode UiResult.Failed(UiFailure.UNSUPPORTED_ACTION)
-            if (connection.service.systemActions.none { it.id == systemAction }) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                connection.service.systemActions.none { it.id == systemAction }
+            ) {
                 return@useNode UiResult.Failed(UiFailure.UNSUPPORTED_ACTION)
             }
             onDispatchStarted()
@@ -358,7 +364,7 @@ class AndroidUiNodeDriver(
         if (root.packageName?.toString() != packageName) return UiResult.Failed(UiFailure.WRONG_WINDOW)
         val window = root.window ?: return UiResult.Failed(UiFailure.WINDOW_UNAVAILABLE)
         try {
-            if (window.displayId != Display.DEFAULT_DISPLAY || window.type != AccessibilityWindowInfo.TYPE_APPLICATION) {
+            if (window.displayIdCompat() != Display.DEFAULT_DISPLAY || window.type != AccessibilityWindowInfo.TYPE_APPLICATION) {
                 return UiResult.Failed(UiFailure.UNSUPPORTED_WINDOW)
             }
             if (!window.isActive) return UiResult.Failed(UiFailure.WRONG_WINDOW)
