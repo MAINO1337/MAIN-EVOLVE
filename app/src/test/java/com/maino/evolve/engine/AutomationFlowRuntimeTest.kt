@@ -543,4 +543,41 @@ class AutomationFlowRuntimeTest {
         assertEquals("{}", result.variables["settings"])
     }
 
+    @Test fun forEachPreservesSupplementaryUnicodeCodePointsAndEntryIndices() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val each = AutomationNode(
+            type = AutomationBlockType.FOR_EACH,
+            config = mapOf(
+                "container" to "\"A😀B\"",
+                "valueVariable" to "entry",
+                "indexVariable" to "entryIndex"
+            )
+        )
+        val capture = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val observed = mutableListOf<Pair<String?, String?>>()
+        val dispatcher = object : ContextualWorkflowActionDispatcher {
+            override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
+                observed += variables.entries.firstOrNull { it.key.equals("entry", true) }?.value to
+                    variables.entries.firstOrNull { it.key.equals("entryIndex", true) }?.value
+                return WorkflowActionOutcome(true, "captured")
+            }
+        }
+        val flow = AutomationFlow(
+            "for-each-unicode", "For Each Unicode",
+            listOf(trigger, each, capture, end),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = each.id),
+                AutomationConnection(each.id, "DO", capture.id),
+                AutomationConnection(capture.id, toNodeId = each.id),
+                AutomationConnection(each.id, "OK", end.id)
+            )
+        )
+
+        val result = AutomationFlowRuntime(dispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.completed)
+        assertEquals(listOf("\"A\"" to "0.0", "\"😀\"" to "1.0", "\"B\"" to "2.0"), observed)
+    }
+
 }
