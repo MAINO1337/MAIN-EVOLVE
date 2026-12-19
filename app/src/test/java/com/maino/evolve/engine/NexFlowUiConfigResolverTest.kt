@@ -16,8 +16,12 @@ class NexFlowUiConfigResolverTest {
             NexFlowUiConfigResolver.resolve("=targetPackage", mapOf("targetPackage" to "com.example.app")).getOrThrow()
         )
         assertEquals(
-            "Maino-42",
-            NexFlowUiConfigResolver.resolve("=user + \"-\" + id", mapOf("user" to "Maino", "id" to "42")).getOrThrow()
+            "Maino",
+            NexFlowUiConfigResolver.resolve("=user", mapOf("user" to "Maino")).getOrThrow()
+        )
+        assertEquals(
+            "44",
+            NexFlowUiConfigResolver.resolve("=id + 2", mapOf("id" to "42")).getOrThrow()
         )
     }
 
