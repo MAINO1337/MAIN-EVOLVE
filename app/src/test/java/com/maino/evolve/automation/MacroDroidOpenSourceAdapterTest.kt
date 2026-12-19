@@ -1,4 +1,5 @@
 package com.maino.evolve.automation
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,8 +26,8 @@ class MacroDroidOpenSourceAdapterTest {
         val imported = MacroDroidOpenSourceAdapter.importDocument(raw, raw.toByteArray()).imported
         assertEquals(2, imported.size)
         assertEquals(listOf("One", "Two"), imported.map { it.flow.name })
-        val firstPayload = String(Base64.getDecoder().decode(imported[0].flow.sourcePayloadBase64), Charsets.UTF_8)
-        val secondPayload = String(Base64.getDecoder().decode(imported[1].flow.sourcePayloadBase64), Charsets.UTF_8)
+        val firstPayload = String(Base64.getDecoder().decode(requireNotNull(imported[0].flow.sourcePayloadBase64)), Charsets.UTF_8)
+        val secondPayload = String(Base64.getDecoder().decode(requireNotNull(imported[1].flow.sourcePayloadBase64)), Charsets.UTF_8)
         assertTrue(firstPayload.contains("macroList"))
         assertTrue(secondPayload.contains("macro"))
         assertFalse(secondPayload.contains("macroList"))

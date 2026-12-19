@@ -186,7 +186,7 @@ object MacroDroidOpenSourceAdapter {
         "TOAST" -> if (c["message"].isNullOrBlank()) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.SHOW_TOAST
         "DELAY" -> if (c["duration_value"]?.toLongOrNull() == null) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.WAIT
         "SET_VARIABLE" -> if (c["variable_name"].isNullOrBlank()) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.SET_VARIABLE
-        "BRIGHTNESS_ADJUST" -> if (c["level"]?.toIntOrNull() in 0..100) AutomationBlockType.SET_SCREEN_BRIGHTNESS else AutomationBlockType.OPAQUE_IMPORTED
+        "BRIGHTNESS_ADJUST" -> if (c["level"]?.toIntOrNull()?.let { it in 0..100 } == true) AutomationBlockType.SET_SCREEN_BRIGHTNESS else AutomationBlockType.OPAQUE_IMPORTED
         "CALL_PHONE" -> if (c["number"].isNullOrBlank()) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.DIAL_NUMBER
         else -> AutomationBlockType.OPAQUE_IMPORTED
     }
