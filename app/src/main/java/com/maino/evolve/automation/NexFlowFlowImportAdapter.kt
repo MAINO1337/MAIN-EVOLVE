@@ -30,7 +30,7 @@ object NexFlowFlowImportAdapter {
         if (fatal.isNotEmpty()) {
             return AutomationImportResult.Unsupported(
                 "NexFlow schema validation failed: " +
-                    fatal.take(5).joinToString("; ") { "${it.code}: ${it.message}" }
+                    fatal.take(5).joinToString("; ") { "${it.field}: ${it.message}" }
             )
         }
         return runCatching {
@@ -200,7 +200,7 @@ object NexFlowFlowImportAdapter {
         ActionType.NOTIFICATION -> if (c["tap_action"].orEmpty() in setOf("", "NONE")) AutomationBlockType.SHOW_NOTIFICATION else AutomationBlockType.OPAQUE_IMPORTED
         ActionType.TOAST -> if (c["message"].isNullOrBlank()) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.SHOW_TOAST
         ActionType.DELAY -> if (c["duration_value"]?.toLongOrNull() != null) AutomationBlockType.WAIT else AutomationBlockType.OPAQUE_IMPORTED
-        ActionType.SET_VARIABLE -> if (c["variable_name"].isNullOrBlank() || c["variable_name"].startsWith("g:")) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.SET_VARIABLE
+        ActionType.SET_VARIABLE -> if (c["variable_name"].isNullOrBlank() || c["variable_name"].orEmpty().startsWith("g:")) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.SET_VARIABLE
         ActionType.BRIGHTNESS_ADJUST -> if (c["level"]?.toIntOrNull()?.let { it in 0..100 } == true && c["brightness_unit"] == "PERCENT") AutomationBlockType.SET_SCREEN_BRIGHTNESS else AutomationBlockType.OPAQUE_IMPORTED
         ActionType.CALL_PHONE -> if (c["number"].isNullOrBlank()) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.DIAL_NUMBER
         ActionType.SHARE -> if (c["text"].isNullOrBlank()) AutomationBlockType.OPAQUE_IMPORTED else AutomationBlockType.SHARE_TEXT
