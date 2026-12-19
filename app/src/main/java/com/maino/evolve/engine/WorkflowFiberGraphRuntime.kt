@@ -90,9 +90,7 @@ class WorkflowFiberGraphRuntime(
                         val continuation = edge(flow, node.id, "OK") ?: return@run WorkflowFiberStep.Fail("Subroutine OK output missing.")
                         fibers.moveToNode(fiber.id, continuation)
                         val returned = node.config["returnVariables"].orEmpty().split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
-                        val childId = childId(fiber.id, node.id, count)
-                        node.config["fiberUriVariable"]?.takeIf { it.isNotBlank() }?.let { update(it, childId) }
-                        val child = fibers.startSubroutine(fiber.id, childId, returned, childEntry)
+                        val child = fibers.startSubroutine(fiber.id, childId(fiber.id, node.id, count), returned, childEntry)
                         trace += "SUBROUTINE STARTED " + child.id
                         WorkflowFiberStep.Continue
                     }
@@ -102,19 +100,23 @@ class WorkflowFiberGraphRuntime(
                         fibers.moveToNode(fiber.id, continuation)
                         val attached = node.config["stopWithParent"]?.toBooleanStrictOrNull() ?: true
                         val child = fibers.startFork(fiber.id, childId(fiber.id, node.id, count), attached, childEntry)
-                        node.config["fiberUriVariable"]?.takeIf { it.isNotBlank() }?.let { update(it, child.id) }
-                        node.config["parentUriVariable"]?.takeIf { it.isNotBlank() }?.let { fibers.updateVariable(child.id, it, fiber.id) }
+                        node.config["childFiberUriVariable"]?.takeIf { it.isNotBlank() }?.let { update(it, child.id) }
+                        node.config["parentFiberUriVariable"]?.takeIf { it.isNotBlank() }?.let { fibers.updateVariable(child.id, it, fiber.id) }
                         trace += "FORK STARTED " + child.id
                         WorkflowFiberStep.Continue
                     }
                     AutomationBlockType.FIBER_STOP -> {
                         val expression = node.config["fiberUri"].orEmpty()
-                        require(expression.isNotBlank()) { "Fiber Stop target expression is empty." }
-                        val target = AutomateExpressionEvaluator.stringify(evaluate(expression)).trim('"')
-                        require(target.isNotBlank()) { "Fiber Stop target is empty." }
-                        fibers.stop(fiber.id, target)
-                        trace += "FIBER STOPPED " + target
-                        advance()
+                        if (expression.isBlank()) {
+                            trace += "FIBER STOP: no target configured; no-op"
+                            advance()
+                        } else {
+                            val target = AutomateExpressionEvaluator.stringify(evaluate(expression)).trim('"')
+                            require(target.isNotBlank()) { "Fiber Stop target is empty." }
+                            fibers.stop(fiber.id, target)
+                            trace += "FIBER STOPPED " + target
+                            advance()
+                        }
                     }
                     AutomationBlockType.ARRAY_ADD, AutomationBlockType.ARRAY_REMOVE, AutomationBlockType.ARRAY_SET,
                     AutomationBlockType.DICTIONARY_PUT, AutomationBlockType.DICTIONARY_REMOVE -> {
