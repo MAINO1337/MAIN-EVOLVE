@@ -166,4 +166,36 @@ class WorkflowFiberGraphRuntimeTest {
         assertTrue(result.blockedReason.orEmpty().contains("Unknown workflow fiber"))
     }
 
+
+    @Test fun collectionMutationsKeepExistingSemanticsInsideSubroutine() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val call = AutomationNode(type = AutomationBlockType.SUBROUTINE, config = mapOf("returnVariables" to "items,settings"))
+        val add = AutomationNode(type = AutomationBlockType.ARRAY_ADD, config = mapOf(
+            "arrayName" to "items", "index" to "null", "value" to "2"
+        ))
+        val put = AutomationNode(type = AutomationBlockType.DICTIONARY_PUT, config = mapOf(
+            "dictionaryName" to "settings", "key" to "\"mode\"", "value" to "\"fast\""
+        ))
+        val childEnd = AutomationNode(type = AutomationBlockType.END)
+        val callerEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fiber-collections", "Fiber collection compatibility",
+            listOf(trigger, call, add, put, childEnd, callerEnd),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = call.id),
+                AutomationConnection(call.id, "NEW", add.id),
+                AutomationConnection(add.id, toNodeId = put.id),
+                AutomationConnection(put.id, toNodeId = childEnd.id),
+                AutomationConnection(call.id, "OK", callerEnd.id)
+            ),
+            variables = mapOf("items" to "[1]", "settings" to "{}")
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("[1.0,2.0]", result.variables["items"])
+        assertEquals("{\"mode\":\"fast\"}", result.variables["settings"])
+    }
+
 }
