@@ -5,10 +5,10 @@ import org.junit.Test
 
 class OpportunityEngineTest {
     @Test fun createsSafeDraftFromKnownTrigger() {
-        val pattern = PatternSequence("NETWORK_AVAILABLE", "NETWORK_LOST", 3, 0.75)
+        val pattern = PatternSequence("WIFI_CONNECTED", "WIFI_DISCONNECTED", 3, 0.75)
         val opportunity = OpportunityEngine().suggest(listOf(pattern)).single()
-        assertEquals("NETWORK_LOST", opportunity.trigger)
-        assertEquals("TRIGGER:NETWORK_LOST", opportunity.steps.first())
+        assertEquals("WIFI_DISCONNECTED", opportunity.trigger)
+        assertEquals("TRIGGER:WIFI_DISCONNECTED", opportunity.steps.first())
         assertEquals("END", opportunity.steps.last())
         assertFalse(opportunity.steps.any { it.startsWith("EXTERNAL:") })
     }

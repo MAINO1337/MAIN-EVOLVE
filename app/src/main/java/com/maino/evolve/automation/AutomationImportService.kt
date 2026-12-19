@@ -1,6 +1,7 @@
 package com.maino.evolve.automation
 
 import java.util.Base64
+import com.nexflow.core.macrodroid.parser.MdrParser
 import org.json.JSONObject
 
 data class AutomateFloCompatibilityReport(
@@ -15,6 +16,7 @@ data class AutomateFloCompatibilityReport(
 
 sealed class AutomationImportResult {
     data class NativeFlow(val flow: AutomationFlow) : AutomationImportResult()
+    data class MacroDroidFlows(val imported: List<MacroDroidOpenSourceAdapter.ImportedMacro>) : AutomationImportResult()
     data class AutomateFloDecoded(
         val header: AutomateFloHeader,
         val flow: AutomationFlow,
@@ -73,6 +75,13 @@ object AutomationImportService {
         }
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
             ?: return AutomationImportResult.Unsupported("File is not valid UTF-8.")
+        if (MacroDroidOpenSourceAdapter.looksLikeMacroDroid(text)) {
+            return runCatching {
+                AutomationImportResult.MacroDroidFlows(MacroDroidOpenSourceAdapter.importDocument(text, bytes))
+            }.getOrElse {
+                AutomationImportResult.Unsupported("MacroDroid import rejected: " + (it.message ?: "invalid export"))
+            }
+        }
         return runCatching {
             val root = JSONObject(text)
             when (root.optString("format")) {

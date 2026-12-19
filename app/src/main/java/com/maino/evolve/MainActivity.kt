@@ -109,6 +109,13 @@ class MainActivity : ComponentActivity() {
                             workflowRepository.saveFlow(result.flow)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
+                        is AutomationImportResult.MacroDroidFlows -> {
+                            result.imported.forEach { workflowRepository.saveFlow(it.flow) }
+                            val warningCount = result.imported.sumOf { it.warnings.size }
+                            Toast.makeText(this@MainActivity,
+                                "Imported ${result.imported.size} MacroDroid macro(s) as drafts. ${warningCount} compatibility warning(s). Review before approval.",
+                                Toast.LENGTH_LONG).show()
+                        }
                         is AutomationImportResult.AutomateFloDecoded -> {
                             workflowRepository.saveFlow(result.flow)
                             val report = result.compatibility
