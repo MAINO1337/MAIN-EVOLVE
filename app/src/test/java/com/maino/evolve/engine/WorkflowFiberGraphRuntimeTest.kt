@@ -116,4 +116,53 @@ class WorkflowFiberGraphRuntimeTest {
         assertFalse(result.completed)
         assertTrue(result.blockedReason.orEmpty().contains("deliberate child failure"))
     }
+
+    @Test fun nestedSubroutinesReturnValuesThroughEachSuspendedCaller() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val outer = AutomationNode(type = AutomationBlockType.SUBROUTINE, config = mapOf("returnVariables" to "answer"))
+        val inner = AutomationNode(type = AutomationBlockType.SUBROUTINE, config = mapOf("returnVariables" to "answer"))
+        val set = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "answer", "value" to "\"nested\""))
+        val innerEnd = AutomationNode(type = AutomationBlockType.END)
+        val outerEnd = AutomationNode(type = AutomationBlockType.END)
+        val rootEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "nested-fibers", "Nested subroutines",
+            listOf(trigger, outer, inner, set, innerEnd, outerEnd, rootEnd),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = outer.id),
+                AutomationConnection(outer.id, "NEW", inner.id),
+                AutomationConnection(outer.id, "OK", rootEnd.id),
+                AutomationConnection(inner.id, "NEW", set.id),
+                AutomationConnection(inner.id, "OK", outerEnd.id),
+                AutomationConnection(set.id, toNodeId = innerEnd.id)
+            ),
+            variables = mapOf("answer" to "\"initial\"")
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("\"nested\"", result.variables["answer"])
+        assertTrue(result.trace.count { it.contains("SUBROUTINE STARTED") } == 2)
+    }
+
+    @Test fun fiberStopWithUnknownTargetFailsClosed() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val stop = AutomationNode(type = AutomationBlockType.FIBER_STOP, config = mapOf("fiberUri" to "\"missing-fiber\""))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fiber-stop-unknown", "Unknown fiber target",
+            listOf(trigger, stop, end),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = stop.id),
+                AutomationConnection(stop.id, toNodeId = end.id)
+            )
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("Unknown workflow fiber"))
+    }
+
 }
