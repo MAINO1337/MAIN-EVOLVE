@@ -36,6 +36,7 @@ dependencies {
  implementation("androidx.compose.material3:material3")
  // Apache-2.0 MacroDroid .mdr/.macro parser and option converter.
  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+ implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
  // Open-source Compose node canvas; adapter keeps MAINO AutomationFlow as the source of truth.
  implementation("io.github.joaonart:kotlinflow:1.0.1")
  implementation("androidx.room:room-runtime:2.7.2")
