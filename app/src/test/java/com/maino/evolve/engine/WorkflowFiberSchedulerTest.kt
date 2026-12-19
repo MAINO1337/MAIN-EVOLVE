@@ -83,7 +83,7 @@ class WorkflowFiberSchedulerTest {
                 "root" -> {
                     if (!forkCreated) {
                         forkCreated = true
-                        state.startFork("root", "fork")
+                        state.startFork("root", "fork", stopWithParent = false)
                     }
                     WorkflowFiberStep.Complete
                 }
