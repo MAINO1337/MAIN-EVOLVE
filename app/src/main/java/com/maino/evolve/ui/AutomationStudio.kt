@@ -354,21 +354,8 @@ fun AutomationStudio(
                             }
                         }
                     }
-                    if (node.type == AutomationBlockType.SUBROUTINE) {
-                        listOf("fiberUriVariable").forEach { key ->
-                            OutlinedTextField(
-                                value = node.config[key] ?: "",
-                                onValueChange = { value ->
-                                    nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it }
-                                },
-                                label = { Text(key) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                        }
-                    }
                     if (node.type == AutomationBlockType.FORK) {
-                        listOf("fiberUriVariable", "parentUriVariable").forEach { key ->
+                        listOf("childFiberUriVariable", "parentFiberUriVariable").forEach { key ->
                             OutlinedTextField(
                                 value = node.config[key] ?: "",
                                 onValueChange = { value ->
