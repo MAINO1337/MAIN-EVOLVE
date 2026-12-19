@@ -34,7 +34,7 @@ class WorkflowFiberGraphRuntimeTest {
 
         assertTrue(result.blockedReason.orEmpty(), result.completed)
         assertEquals("after", result.variables["result"])
-        assertEquals("true", result.variables["callerContinued"])
+        assertEquals("continued", result.variables["callerContinued"])
         assertEquals("\"parent\"", result.variables["private"])
         assertTrue(result.trace.any { it.contains("SUBROUTINE STARTED") })
     }
