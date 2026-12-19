@@ -37,6 +37,7 @@ class NexFlowFlowImportAdapterTest {
         assertEquals("com.example.app", flow.nodes[0].config["packageName"])
         assertEquals("com.example.app", flow.nodes[1].config["packageName"])
         assertEquals("5000", flow.nodes[2].config["durationMs"])
+        assertEquals("com.example.app", flow.variables["g:imported_app"])
     }
 
     @Test fun preservesUnsupportedKnownActionsAsOpaqueNonExecutableNodes() {
@@ -79,7 +80,8 @@ class NexFlowFlowImportAdapterTest {
             {"id": "550e8400-e29b-41d4-a716-446655440002", "type": "OPEN_APP", "config": {"package_name": "com.example.app", "fresh_start": false}, "order": 0, "enabled": true},
             {"id": "550e8400-e29b-41d4-a716-446655440003", "type": "DELAY", "config": {"duration_unit": "SEC", "duration_value": 5}, "order": 1, "enabled": true}
           ],
-          "variables": []
+          "variables": [],
+          "global_variables": [{"name": "imported_app", "type": "STRING", "default_value": "com.example.app"}]
         }
     """.trimIndent()
 }

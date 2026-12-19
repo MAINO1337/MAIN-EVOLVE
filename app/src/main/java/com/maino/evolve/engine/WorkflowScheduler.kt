@@ -322,7 +322,8 @@ class WorkflowExecutionWorker(
                     flow = flow,
                     trigger = trigger,
                     dispatcher = guardedDispatcher,
-                    globalVariables = flow.variables,
+                    globalVariables = flow.variables.filterKeys { it.startsWith("g:") }
+                        .mapKeys { it.key.removePrefix("g:") },
                     isApprovalCurrent = {
                         runBlocking(Dispatchers.IO) {
                             approvalRepository.isApprovedAndCurrent(record.id)

@@ -153,6 +153,12 @@ class NexFlowGraphRuntimeAdapter(
                 negate = (node.config["negate"]?.toBooleanStrictOrNull() == true) xor stateInverts
             )
         }
+        val localVariables = flow.variables.filterKeys { !it.startsWith("g:") }
+        val declaredGlobalVariables = flow.variables.filterKeys { it.startsWith("g:") }
+            .mapKeys { it.key.removePrefix("g:") }
+        val runtimeGlobals = declaredGlobalVariables + globalVariables
+        val resultVariables = localVariables + runtimeGlobals.mapKeys { "g:${it.key}" }
+
         val actionNodes = ordered.mapNotNull { node ->
             if (node.type == AutomationBlockType.LABEL || node.type == AutomationBlockType.END ||
                 node.type in conditionTypes
@@ -194,7 +200,7 @@ class NexFlowGraphRuntimeAdapter(
             triggerLogic = TriggerLogic.ANY,
             conditions = conditions,
             actions = actionNodes,
-            variables = flow.variables.map { (name, value) -> Variable(name, VariableType.STRING, value) }
+            variables = localVariables.map { (name, value) -> Variable(name, VariableType.STRING, value) }
         )
 
         val trace = mutableListOf("NEXFLOW INTERPRETER: trigger matched")
@@ -229,7 +235,7 @@ class NexFlowGraphRuntimeAdapter(
                     }
                 }
             }
-            val conditionVariables = flow.variables + globalVariables.mapKeys { "g:${it.key}" }
+            val conditionVariables = localVariables + runtimeGlobals.mapKeys { "g:${it.key}" }
             when (val gate = ConditionGate(conditionEvaluators).evaluate(conditions, conditionVariables)) {
                 ConditionResult.Satisfied -> trace += "CONDITION GATE: all conditions satisfied"
                 is ConditionResult.Unsatisfied -> return blocked(
@@ -254,7 +260,7 @@ class NexFlowGraphRuntimeAdapter(
             ) {
                 FlowInterpreter(executors).execute(
                     flow = engineFlow,
-                    globalVariables = globalVariables,
+                    globalVariables = runtimeGlobals,
                     onStep = { report: StepReport ->
                         trace += buildString {
                             append(report.actionType.name).append(": ").append(report.status.name)
@@ -268,7 +274,7 @@ class NexFlowGraphRuntimeAdapter(
             return WorkflowRuntimeResult(
                 completed = false,
                 trace = trace + "BLOCKED: ${error.message ?: error.javaClass.simpleName}",
-                variables = globalVariables.toMap(),
+                variables = resultVariables,
                 blockedReason = error.message ?: "NexFlow interpreter failed."
             )
         }
@@ -281,9 +287,9 @@ class NexFlowGraphRuntimeAdapter(
             ScheduledRun.PauseTimedOut -> return blocked(globalVariables, "Workflow exceeded its permitted pause duration.")
         }
         return when (result) {
-            InterpreterResult.Success -> WorkflowRuntimeResult(true, trace + "FLOW END", globalVariables.toMap())
-            InterpreterResult.Cancelled -> WorkflowRuntimeResult(false, trace + "FLOW CANCELLED", globalVariables.toMap(), "NexFlow flow was cancelled.")
-            is InterpreterResult.Failure -> WorkflowRuntimeResult(false, trace + "FLOW FAILED: ${result.message}", globalVariables.toMap(), result.message)
+            InterpreterResult.Success -> WorkflowRuntimeResult(true, trace + "FLOW END", resultVariables)
+            InterpreterResult.Cancelled -> WorkflowRuntimeResult(false, trace + "FLOW CANCELLED", resultVariables, "NexFlow flow was cancelled.")
+            is InterpreterResult.Failure -> WorkflowRuntimeResult(false, trace + "FLOW FAILED: ${result.message}", resultVariables, result.message)
         }
     }
 
