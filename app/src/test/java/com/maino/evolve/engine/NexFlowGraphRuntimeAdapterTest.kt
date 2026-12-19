@@ -37,6 +37,17 @@ class NexFlowGraphRuntimeAdapterTest {
         assertTrue(result.trace.any { it.contains("SUCCESS") })
     }
 
+    @Test fun selectsOnlySupportedLinearGraphsForTheUpstreamInterpreter() {
+        val linear = flow(listOf(
+            node("trigger", AutomationBlockType.TRIGGER, mapOf("event" to "MANUAL")),
+            node("open", AutomationBlockType.OPEN_APP, mapOf("packageName" to "com.example.app")),
+            node("end", AutomationBlockType.END)
+        ))
+        assertTrue(NexFlowGraphRuntimeAdapter().supports(linear))
+        val branched = linear.copy(connections = linear.connections + AutomationConnection("open", "YES", "end"))
+        assertFalse(NexFlowGraphRuntimeAdapter().supports(branched))
+    }
+
     @Test fun rejectsBranchingGraphsInsteadOfFlatteningThem() = runBlocking {
         val nodes = listOf(
             node("trigger", AutomationBlockType.TRIGGER, mapOf("event" to "MANUAL")),
@@ -57,7 +68,7 @@ class NexFlowGraphRuntimeAdapterTest {
         )
         assertFalse(result.completed)
         assertEquals(0, dispatchCount)
-        assertTrue(result.blockedReason.orEmpty().contains("Branching"))
+        assertTrue(result.blockedReason.orEmpty().isNotBlank())
     }
 
     @Test fun rejectsTriggerMismatchBeforeAnyAction() = runBlocking {

@@ -314,7 +314,24 @@ class WorkflowExecutionWorker(
             actionDispatcher = guardedDispatcher,
             conditionEvaluator = AndroidDeviceConditionEvaluator(applicationContext)
         )
-        val result = runCatching { runtime.execute(flow, trigger, flow.variables) }.getOrElse { error ->
+        val nexFlowAdapter = NexFlowGraphRuntimeAdapter()
+        val result = runCatching {
+            if (nexFlowAdapter.supports(flow)) {
+                nexFlowAdapter.execute(
+                    flow = flow,
+                    trigger = trigger,
+                    dispatcher = guardedDispatcher,
+                    globalVariables = flow.variables,
+                    isApprovalCurrent = {
+                        runBlocking(Dispatchers.IO) {
+                            approvalRepository.isApprovedAndCurrent(record.id)
+                        }
+                    }
+                )
+            } else {
+                runtime.execute(flow, trigger, flow.variables)
+            }
+        }.getOrElse { error ->
             persistFailure(record, trigger, startedAt, executionId,
                 "Runtime exception: ${error.message}", database)
             return Result.retry()

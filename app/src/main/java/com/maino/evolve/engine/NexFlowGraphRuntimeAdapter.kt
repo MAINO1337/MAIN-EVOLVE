@@ -56,6 +56,18 @@ class NexFlowGraphRuntimeAdapter(
         AutomationBlockType.UI_GLOBAL_ACTION to ActionType.UI_GLOBAL_ACTION
     )
 
+    fun supports(flow: AutomationFlow): Boolean {
+        if (!validator.validate(flow).valid) return false
+        val trigger = flow.nodes.singleOrNull { it.type.family == "TRIGGER" } ?: return false
+        val ordered = linearActionNodes(flow, trigger.id).getOrNull() ?: return false
+        return ordered.all {
+            it.type == AutomationBlockType.END ||
+                it.type == AutomationBlockType.LABEL ||
+                it.type == AutomationBlockType.SET_VARIABLE ||
+                actionTypes.containsKey(it.type)
+        }
+    }
+
     suspend fun execute(
         flow: AutomationFlow,
         trigger: String,
