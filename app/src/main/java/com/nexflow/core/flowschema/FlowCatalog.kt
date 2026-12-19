@@ -77,7 +77,8 @@ data class FlowCatalog(
         const val CURRENT_VERSION = 2
 
         /** Shared contract shipped in the app and JVM distribution. */
-        // EVOLVE persists string-valued node configuration; retain upstream option mappings.
+        // EVOLVE keeps its own canonical AutomationFlow catalog. NexFlow's typed schema
+        // models and interpreter are reused, while catalog-driven UI metadata remains local.
         val bundled: FlowCatalog by lazy {
             FlowCatalog(formatSince = mapOf(1 to "0"), triggers = emptyMap(), conditions = emptyMap(), actions = emptyMap())
         }
