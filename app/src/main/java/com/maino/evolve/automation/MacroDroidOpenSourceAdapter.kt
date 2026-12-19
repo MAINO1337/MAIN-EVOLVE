@@ -144,6 +144,7 @@ object MacroDroidOpenSourceAdapter {
     }
 
     private fun triggerBlock(type: String, c: JsonObject): AutomationBlockType = when (type) {
+        "TIME" -> AutomationBlockType.TIME_OF_DAY
         "BATTERY" -> AutomationBlockType.BATTERY_CHANGED
         "WIFI" -> if (c["event"].asText() == "DISCONNECTED") AutomationBlockType.WIFI_DISCONNECTED else AutomationBlockType.WIFI_CONNECTED
         "SCREEN" -> AutomationBlockType.SCREEN_STATE
