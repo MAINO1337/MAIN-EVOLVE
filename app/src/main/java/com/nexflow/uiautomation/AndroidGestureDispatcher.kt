@@ -152,21 +152,24 @@ class AndroidGestureDispatcher {
 internal fun buildPlatformGesture(strokes: List<DisplayStroke>, displayId: Int): GestureDescription? =
     try {
         require(strokes.isNotEmpty() && strokes.all { it.points.isNotEmpty() })
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && displayId != Display.DEFAULT_DISPLAY) return null
-        val builder = GestureDescription.Builder()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) builder.setDisplayId(displayId)
-        for (stroke in strokes) {
-            val path = Path().apply {
-                val first = stroke.points.first()
-                moveTo(first.x.toFloat(), first.y.toFloat())
-                for (i in 1 until stroke.points.size) {
-                    val point = stroke.points[i]
-                    if (point != stroke.points[i - 1]) lineTo(point.x.toFloat(), point.y.toFloat())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && displayId != Display.DEFAULT_DISPLAY) {
+            null
+        } else {
+            val builder = GestureDescription.Builder()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) builder.setDisplayId(displayId)
+            for (stroke in strokes) {
+                val path = Path().apply {
+                    val first = stroke.points.first()
+                    moveTo(first.x.toFloat(), first.y.toFloat())
+                    for (i in 1 until stroke.points.size) {
+                        val point = stroke.points[i]
+                        if (point != stroke.points[i - 1]) lineTo(point.x.toFloat(), point.y.toFloat())
+                    }
                 }
+                builder.addStroke(GestureDescription.StrokeDescription(path, stroke.startMs, stroke.durationMs))
             }
-            builder.addStroke(GestureDescription.StrokeDescription(path, stroke.startMs, stroke.durationMs))
+            builder.build()
         }
-        builder.build()
     } catch (_: IllegalArgumentException) {
         null
     }
