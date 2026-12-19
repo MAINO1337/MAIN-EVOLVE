@@ -89,8 +89,9 @@ class WorkflowFiberGraphRuntime(
                         val continuation = edge(flow, node.id, "OK") ?: return@run WorkflowFiberStep.Fail("Subroutine OK output missing.")
                         fibers.moveToNode(fiber.id, continuation)
                         val returned = node.config["returnVariables"].orEmpty().split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
-                        val child = fibers.startSubroutine(fiber.id, childId(fiber.id, node.id, count), returned, childEntry)
-                        node.config["fiberUriVariable"]?.takeIf { it.isNotBlank() }?.let { update(it, child.id) }
+                        val childId = childId(fiber.id, node.id, count)
+                        node.config["fiberUriVariable"]?.takeIf { it.isNotBlank() }?.let { update(it, childId) }
+                        val child = fibers.startSubroutine(fiber.id, childId, returned, childEntry)
                         trace += "SUBROUTINE STARTED " + child.id
                         WorkflowFiberStep.Continue
                     }
