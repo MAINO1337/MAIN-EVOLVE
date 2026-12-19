@@ -26,16 +26,16 @@ class WorkflowEventRouterHardeningTest {
     @Test fun batteryTriggerHonoursInclusiveRange() {
         val config = mapOf("minimumPercent" to "20", "maximumPercent" to "80")
         assertTrue(WorkflowEventRouter.matches(
-            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_STATE", "percent=20;charging=false"
+            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_STATE", "percent=20;plugged=false"
         ))
         assertTrue(WorkflowEventRouter.matches(
-            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_CHANGED", "percent=80;charging=true"
+            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_CHANGED", "percent=80;plugged=true"
         ))
         assertFalse(WorkflowEventRouter.matches(
-            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_STATE", "percent=19;charging=false"
+            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_STATE", "percent=19;plugged=false"
         ))
         assertFalse(WorkflowEventRouter.matches(
-            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_STATE", "percent=81;charging=false"
+            AutomationBlockType.BATTERY_CHANGED, config, "BATTERY_STATE", "percent=81;plugged=false"
         ))
     }
 
@@ -46,7 +46,7 @@ class WorkflowEventRouterHardeningTest {
         ))
         assertFalse(WorkflowEventRouter.matches(
             AutomationBlockType.BATTERY_CHANGED, mapOf("minimumPercent" to "50"),
-            "BATTERY_STATE", "charging=false"
+            "BATTERY_STATE", "plugged=false"
         ))
         assertFalse(WorkflowEventRouter.matches(
             AutomationBlockType.BATTERY_CHANGED, mapOf("minimumPercent" to "80", "maximumPercent" to "20"),
@@ -57,11 +57,22 @@ class WorkflowEventRouterHardeningTest {
     @Test fun batteryTriggerCanFilterChargingState() {
         assertTrue(WorkflowEventRouter.matches(
             AutomationBlockType.BATTERY_CHANGED, mapOf("charging" to "true"),
-            "BATTERY_STATE", "charging=true"
+            "BATTERY_STATE", "plugged=true"
         ))
         assertFalse(WorkflowEventRouter.matches(
             AutomationBlockType.BATTERY_CHANGED, mapOf("charging" to "true"),
-            "BATTERY_STATE", "charging=false"
+            "BATTERY_STATE", "plugged=false"
+        ))
+    }
+
+    @Test fun batteryTriggerMatchesExternalPowerFieldRecordedByAndroidObserver() {
+        assertTrue(WorkflowEventRouter.matches(
+            AutomationBlockType.BATTERY_CHANGED, mapOf("plugged" to "true"),
+            "BATTERY_STATE", "percent=100;plugged=true"
+        ))
+        assertFalse(WorkflowEventRouter.matches(
+            AutomationBlockType.BATTERY_CHANGED, mapOf("plugged" to "true"),
+            "BATTERY_STATE", "percent=70;plugged=false"
         ))
     }
 
