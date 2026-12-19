@@ -47,6 +47,15 @@ object KotlinFlowGraphAdapter {
         return EditorGraph(nodes, edges)
     }
 
+    /** Case-insensitive search across a block's visible identity and editable configuration. */
+    fun matchesNodeSearch(node: AutomationNode, query: String): Boolean {
+        val term = query.trim()
+        if (term.isEmpty()) return true
+        return sequenceOf(node.title, node.type.name, node.type.displayName, node.type.family)
+            .plus(node.config.asSequence().flatMap { sequenceOf(it.key, it.value) })
+            .any { it.contains(term, ignoreCase = true) }
+    }
+
     /** Output ports shown in the Studio inspector, matching runtime/validator semantics. */
     fun inspectorOutputPortIds(node: AutomationNode): List<String> = when (node.type.name) {
         "END" -> emptyList()
