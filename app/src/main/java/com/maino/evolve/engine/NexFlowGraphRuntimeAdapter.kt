@@ -5,6 +5,9 @@ import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationFlowValidator
 import com.maino.evolve.automation.AutomationNode
 import com.nexflow.core.flowschema.FlowExecution
+import com.nexflow.core.automation.condition.ConditionEvaluator
+import com.nexflow.core.automation.condition.ConditionGate
+import com.nexflow.core.automation.condition.ConditionResult
 import com.nexflow.core.automation.execution.FlowRunScheduler
 import com.nexflow.core.automation.execution.ScheduledRun
 import com.nexflow.core.automation.executor.ActionExecutor
@@ -14,6 +17,8 @@ import com.nexflow.core.automation.interpreter.InterpreterResult
 import com.nexflow.core.automation.interpreter.StepReport
 import com.nexflow.core.automation.model.Action
 import com.nexflow.core.automation.model.ActionType
+import com.nexflow.core.automation.model.Condition
+import com.nexflow.core.automation.model.ConditionType
 import com.nexflow.core.automation.model.Flow
 import com.nexflow.core.automation.model.Trigger
 import com.nexflow.core.automation.model.TriggerLogic
@@ -34,6 +39,13 @@ class NexFlowGraphRuntimeAdapter(
         // Shared across adapter instances so two workflows cannot manipulate the screen concurrently.
         private val screenRunScheduler = FlowRunScheduler()
     }
+    private val conditionTypes = mapOf(
+        AutomationBlockType.CHECK_BATTERY to ConditionType.BATTERY_LEVEL,
+        AutomationBlockType.CHECK_CHARGING to ConditionType.CHARGING,
+        AutomationBlockType.CHECK_WIFI_SSID to ConditionType.WIFI_CONNECTED,
+        AutomationBlockType.CHECK_TIME_RANGE to ConditionType.TIME_RANGE
+    )
+
     private val actionTypes = mapOf(
         AutomationBlockType.OPEN_APP to ActionType.OPEN_APP,
         AutomationBlockType.OPEN_URL to ActionType.OPEN_URL,
@@ -66,10 +78,18 @@ class NexFlowGraphRuntimeAdapter(
         ) return false
         val trigger = flow.nodes.singleOrNull { it.type.family == "TRIGGER" } ?: return false
         val ordered = linearActionNodes(flow, trigger.id).getOrNull() ?: return false
+        val firstActionIndex = ordered.indexOfFirst {
+            it.type == AutomationBlockType.SET_VARIABLE || actionTypes.containsKey(it.type)
+        }.let { if (it < 0) Int.MAX_VALUE else it }
+        if (ordered.withIndex().any { (index, node) ->
+                node.type in conditionTypes && index > firstActionIndex
+            }
+        ) return false
         return ordered.all {
             it.type == AutomationBlockType.END ||
                 it.type == AutomationBlockType.LABEL ||
                 it.type == AutomationBlockType.SET_VARIABLE ||
+                conditionTypes.containsKey(it.type) ||
                 actionTypes.containsKey(it.type)
         }
     }
@@ -79,7 +99,8 @@ class NexFlowGraphRuntimeAdapter(
         trigger: String,
         dispatcher: WorkflowActionDispatcher,
         globalVariables: Map<String, String> = emptyMap(),
-        isApprovalCurrent: () -> Boolean = { true }
+        isApprovalCurrent: () -> Boolean = { true },
+        conditionEvaluator: WorkflowConditionEvaluator? = null
     ): WorkflowRuntimeResult {
         val validation = validator.validate(flow)
         if (!validation.valid) {
@@ -96,8 +117,46 @@ class NexFlowGraphRuntimeAdapter(
         val ordered = linearActionNodes(flow, triggerNode.id)
             .getOrElse { return blocked(globalVariables, it.message ?: "Graph is not a supported linear flow.") }
 
+        val conditionNodes = ordered.filter { it.type in conditionTypes }
+        if (conditionNodes.isNotEmpty() && conditionEvaluator == null) {
+            return blocked(globalVariables, "NexFlow condition gate has no installed device-state evaluator.")
+        }
+        val conditions = conditionNodes.map { node ->
+            val type = checkNotNull(conditionTypes[node.type])
+            val config = when (node.type) {
+                AutomationBlockType.CHECK_BATTERY -> mapOf(
+                    "level" to (node.config["thresholdPercent"] ?: "20"),
+                    "direction" to (node.config["direction"] ?: "BELOW")
+                )
+                AutomationBlockType.CHECK_CHARGING -> mapOf(
+                    "state" to (node.config["state"] ?: "CHARGING")
+                )
+                AutomationBlockType.CHECK_WIFI_SSID -> mapOf(
+                    "ssid" to node.config["ssid"].orEmpty(),
+                    "state" to (node.config["state"] ?: "CONNECTED")
+                )
+                AutomationBlockType.CHECK_TIME_RANGE -> mapOf(
+                    "start" to (node.config["startTime"] ?: node.config["start"].orEmpty()),
+                    "end" to (node.config["endTime"] ?: node.config["end"].orEmpty())
+                )
+                else -> emptyMap()
+            }
+            val stateInverts = when (node.type) {
+                AutomationBlockType.CHECK_CHARGING -> config["state"] == "NOT_CHARGING"
+                AutomationBlockType.CHECK_WIFI_SSID -> config["state"] == "DISCONNECTED"
+                else -> false
+            }
+            Condition(
+                id = node.id,
+                type = type.name,
+                config = config,
+                negate = node.config["negate"]?.toBooleanStrictOrNull() == true xor stateInverts
+            )
+        }
         val actionNodes = ordered.mapNotNull { node ->
-            if (node.type == AutomationBlockType.LABEL || node.type == AutomationBlockType.END) return@mapNotNull null
+            if (node.type == AutomationBlockType.LABEL || node.type == AutomationBlockType.END ||
+                node.type in conditionTypes
+            ) return@mapNotNull null
             val type = actionTypes[node.type]
                 ?: return blocked(globalVariables, "NexFlow adapter does not support ${node.type.name}; no action was executed.")
             Action(node.id, type, node.config, ordered.indexOf(node), true)
@@ -133,12 +192,52 @@ class NexFlowGraphRuntimeAdapter(
             updatedAt = now,
             triggers = listOf(Trigger("evolve-trigger", TriggerType.MANUAL, mapOf("event" to expected))),
             triggerLogic = TriggerLogic.ANY,
-            conditions = emptyList(),
+            conditions = conditions,
             actions = actionNodes,
             variables = flow.variables.map { (name, value) -> Variable(name, VariableType.STRING, value) }
         )
 
         val trace = mutableListOf("NEXFLOW INTERPRETER: trigger matched")
+        if (conditions.isNotEmpty()) {
+            val evaluator = checkNotNull(conditionEvaluator)
+            val conditionEvaluators = conditionTypes.values.distinct().associateWith { supportedType ->
+                object : ConditionEvaluator {
+                    override val supportedType: ConditionType = supportedType
+                    override suspend fun isSatisfied(condition: Condition, variables: Map<String, String>): Boolean {
+                        val source = conditionNodes.firstOrNull { it.id == condition.id }
+                            ?: return false
+                        val config = when (source.type) {
+                            AutomationBlockType.CHECK_BATTERY -> {
+                                val level = condition.config["level"] ?: "20"
+                                val above = condition.config["direction"] == "ABOVE"
+                                mapOf(
+                                    "thresholdPercent" to level,
+                                    "minLevel" to if (above) level else "0",
+                                    "maxLevel" to if (above) "100" else level
+                                )
+                            }
+                            AutomationBlockType.CHECK_CHARGING -> emptyMap()
+                            AutomationBlockType.CHECK_WIFI_SSID -> mapOf("ssid" to condition.config["ssid"].orEmpty())
+                            AutomationBlockType.CHECK_TIME_RANGE -> mapOf(
+                                "startTime" to condition.config["start"].orEmpty(),
+                                "endTime" to condition.config["end"].orEmpty()
+                            )
+                            else -> return false
+                        }
+                        val node = source.copy(config = config)
+                        return evaluator.evaluate(node, variables)
+                    }
+                }
+            }
+            val conditionVariables = flow.variables + globalVariables.mapKeys { "g:${it.key}" }
+            when (val gate = ConditionGate(conditionEvaluators).evaluate(conditions, conditionVariables)) {
+                ConditionResult.Satisfied -> trace += "CONDITION GATE: all conditions satisfied"
+                is ConditionResult.Unsatisfied -> return blocked(
+                    globalVariables,
+                    "Condition ${gate.condition.type} was not satisfied: ${gate.reason}"
+                )
+            }
+        }
         val needsScreen = ordered.any {
             it.type in setOf(
                 AutomationBlockType.UI_TAP_NODE,

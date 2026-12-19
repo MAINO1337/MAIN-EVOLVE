@@ -57,6 +57,25 @@ class NexFlowGraphRuntimeAdapterTest {
         assertFalse(NexFlowGraphRuntimeAdapter().supports(expressionFlow))
     }
 
+    @Test fun evaluatesSupportedConditionsBeforeDispatchingAnyAction() = runBlocking {
+        val graph = flow(listOf(
+            node("trigger", AutomationBlockType.TRIGGER, mapOf("event" to "MANUAL")),
+            node("battery", AutomationBlockType.CHECK_BATTERY, mapOf("thresholdPercent" to "25")),
+            node("open", AutomationBlockType.OPEN_APP, mapOf("packageName" to "com.example.app")),
+            node("end", AutomationBlockType.END)
+        ))
+        var dispatched = 0
+        val result = NexFlowGraphRuntimeAdapter().execute(
+            graph,
+            "MANUAL",
+            WorkflowActionDispatcher { dispatched++; WorkflowActionOutcome(true, "ok") },
+            conditionEvaluator = WorkflowConditionEvaluator { _, _ -> false }
+        )
+        assertFalse(result.completed)
+        assertEquals(0, dispatched)
+        assertTrue(result.blockedReason.orEmpty().contains("CHECK_BATTERY"))
+    }
+
     @Test fun rejectsBranchingGraphsInsteadOfFlatteningThem() = runBlocking {
         val nodes = listOf(
             node("trigger", AutomationBlockType.TRIGGER, mapOf("event" to "MANUAL")),

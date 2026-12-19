@@ -310,9 +310,10 @@ class WorkflowExecutionWorker(
             },
             delegate = androidDispatcher
         )
+        val deviceConditionEvaluator = AndroidDeviceConditionEvaluator(applicationContext)
         val runtime = AutomationFlowRuntime(
             actionDispatcher = guardedDispatcher,
-            conditionEvaluator = AndroidDeviceConditionEvaluator(applicationContext)
+            conditionEvaluator = deviceConditionEvaluator
         )
         val nexFlowAdapter = NexFlowGraphRuntimeAdapter()
         val result = runCatching {
@@ -326,7 +327,8 @@ class WorkflowExecutionWorker(
                         runBlocking(Dispatchers.IO) {
                             approvalRepository.isApprovedAndCurrent(record.id)
                         }
-                    }
+                    },
+                    conditionEvaluator = deviceConditionEvaluator
                 )
             } else {
                 runtime.execute(flow, trigger, flow.variables)
