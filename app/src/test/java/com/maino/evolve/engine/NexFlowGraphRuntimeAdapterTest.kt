@@ -48,6 +48,15 @@ class NexFlowGraphRuntimeAdapterTest {
         assertFalse(NexFlowGraphRuntimeAdapter().supports(branched))
     }
 
+    @Test fun keepsAutomateExpressionGraphsOnTheNativeInterpreterPath() {
+        val expressionFlow = flow(listOf(
+            node("trigger", AutomationBlockType.TRIGGER, mapOf("event" to "MANUAL")),
+            node("set", AutomationBlockType.SET_VARIABLE, mapOf("name" to "result", "value" to "=1 + 2")),
+            node("end", AutomationBlockType.END)
+        ))
+        assertFalse(NexFlowGraphRuntimeAdapter().supports(expressionFlow))
+    }
+
     @Test fun rejectsBranchingGraphsInsteadOfFlatteningThem() = runBlocking {
         val nodes = listOf(
             node("trigger", AutomationBlockType.TRIGGER, mapOf("event" to "MANUAL")),

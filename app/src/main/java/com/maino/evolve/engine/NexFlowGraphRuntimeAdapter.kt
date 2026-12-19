@@ -58,6 +58,12 @@ class NexFlowGraphRuntimeAdapter(
 
     fun supports(flow: AutomationFlow): Boolean {
         if (!validator.validate(flow).valid) return false
+        // Automate's "=expression" language is not NexFlow's "{{variable}}" language.
+        // Preserve source semantics by routing those graphs through EVOLVE's native interpreter.
+        if (flow.nodes.any { node ->
+                node.config.values.any { value -> value.trimStart().startsWith("=") }
+            }
+        ) return false
         val trigger = flow.nodes.singleOrNull { it.type.family == "TRIGGER" } ?: return false
         val ordered = linearActionNodes(flow, trigger.id).getOrNull() ?: return false
         return ordered.all {
