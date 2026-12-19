@@ -92,6 +92,22 @@ class MainActivity : ComponentActivity() {
                             workflowRepository.saveFlow(result.flow)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
+                        is AutomationImportResult.AutomateJsonFlow -> {
+                            val reportLines = result.imported.diagnostics.map { diagnostic ->
+                                "${diagnostic.severity}: ${diagnostic.code}: ${diagnostic.message}"
+                            }
+                            val flow = result.imported.flow.copy(
+                                constraints = result.imported.flow.constraints + reportLines
+                            )
+                            workflowRepository.saveFlow(flow)
+                            val blocked = result.imported.requiresAcknowledgement
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (blocked) "JSON flow imported with quarantined blocks. Review diagnostics; unsupported actions cannot run."
+                                else "JSON flow imported. Review compatibility warnings before use.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                         is AutomationImportResult.AutomateFloRecognized -> {
                             val flow = AutomationFlow(
                                 name = filename.removeSuffix(".flo"),
