@@ -170,6 +170,20 @@ class WorkflowFiberCoordinator(
         return target.snapshot()
     }
 
+    /** Returns runnable fibers in deterministic creation order for a cooperative scheduler. */
+    @Synchronized
+    fun runnableFibers(): List<WorkflowFiberSnapshot> =
+        fibers.values.filter { it.status == WorkflowFiberStatus.RUNNING }.map { it.snapshot() }
+
+    /** True while any fiber can still run, resume, or is waiting for a child join. */
+    @Synchronized
+    fun hasUnfinishedFibers(): Boolean =
+        fibers.values.any { it.status in setOf(
+            WorkflowFiberStatus.RUNNING,
+            WorkflowFiberStatus.READY,
+            WorkflowFiberStatus.WAITING_FOR_CHILD
+        ) }
+
     @Synchronized
     fun snapshot(fiberId: String): WorkflowFiberSnapshot = requireFiber(fiberId).snapshot()
 
