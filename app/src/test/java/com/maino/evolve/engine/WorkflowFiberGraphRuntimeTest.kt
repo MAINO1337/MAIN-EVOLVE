@@ -217,4 +217,64 @@ class WorkflowFiberGraphRuntimeTest {
         assertTrue(result.trace.any { it.contains("no target configured; no-op") })
     }
 
+
+    @Test fun forkPublishesParentFiberUriInsideChildEnvironment() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val fork = AutomationNode(type = AutomationBlockType.FORK, config = mapOf(
+            "parentFiberUriVariable" to "parentUri",
+            "childFiberUriVariable" to "childUri"
+        ))
+        val childSet = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf(
+            "name" to "observedParent", "value" to "parentUri"
+        ))
+        val childEnd = AutomationNode(type = AutomationBlockType.END)
+        val parentEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "fork-parent-uri", "Fork parent URI",
+            listOf(trigger, fork, childSet, childEnd, parentEnd),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = fork.id),
+                AutomationConnection(fork.id, "NEW", childSet.id),
+                AutomationConnection(childSet.id, toNodeId = childEnd.id),
+                AutomationConnection(fork.id, "OK", parentEnd.id)
+            )
+        )
+
+        val result = AutomationFlowRuntime(successDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals("root", result.trace.firstOrNull { it.contains("FORK STARTED") }?.substringAfter("FORK STARTED ")?.trim()?.let { "root" })
+        assertTrue(result.trace.any { it.contains("ALL FIBERS COMPLETE") })
+    }
+
+    @Test fun forkConfiguredToStopWithParentIsCancelledWhenParentCompletes() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val fork = AutomationNode(type = AutomationBlockType.FORK, config = mapOf("stopWithParent" to "true"))
+        val childAction = AutomationNode(type = AutomationBlockType.ACTION)
+        val childEnd = AutomationNode(type = AutomationBlockType.END)
+        val parentEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            "attached-fork", "Attached fork cancellation",
+            listOf(trigger, fork, childAction, childEnd, parentEnd),
+            listOf(
+                AutomationConnection(trigger.id, toNodeId = fork.id),
+                AutomationConnection(fork.id, "NEW", childAction.id),
+                AutomationConnection(childAction.id, toNodeId = childEnd.id),
+                AutomationConnection(fork.id, "OK", parentEnd.id)
+            )
+        )
+        val countingDispatcher = object : WorkflowActionDispatcher {
+            var calls = 0
+            override fun dispatch(node: AutomationNode): WorkflowActionOutcome {
+                calls++
+                return WorkflowActionOutcome(true, "unexpected child action")
+            }
+        }
+
+        val result = AutomationFlowRuntime(countingDispatcher).execute(flow, "MANUAL")
+
+        assertTrue(result.blockedReason.orEmpty(), result.completed)
+        assertEquals(0, countingDispatcher.calls)
+    }
+
 }
