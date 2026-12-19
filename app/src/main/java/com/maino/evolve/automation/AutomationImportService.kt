@@ -10,6 +10,7 @@ sealed class AutomationImportResult {
         val originalBase64: String,
         val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
     ) : AutomationImportResult()
+    data class AutomateJsonFlow(val imported: AutomateJsonImport) : AutomationImportResult()
     data class Unsupported(val message: String) : AutomationImportResult()
 }
 
@@ -33,12 +34,17 @@ object AutomationImportService {
             ?: return AutomationImportResult.Unsupported("File is not valid UTF-8.")
         return runCatching {
             val root = JSONObject(text)
-            when (root.optString("format")) {
-                "MAINO_MACRO_INTERCHANGE" -> validateImportedFlow(MacroDroidStyleAdapter.importMacroJson(text))
-                AutomationFlowCodec.FORMAT -> validateImportedFlow(AutomationFlowCodec.decode(text))
-                else -> if (root.has("trigger") && root.has("actions")) {
+            when {
+                root.has("blocks") -> AutomationImportResult.AutomateJsonFlow(
+                    AutomateJsonCompatibilityAdapter().import(text)
+                )
+                root.optString("format") == "MAINO_MACRO_INTERCHANGE" ->
                     validateImportedFlow(MacroDroidStyleAdapter.importMacroJson(text))
-                } else AutomationImportResult.Unsupported("Unsupported automation JSON format.")
+                root.optString("format") == AutomationFlowCodec.FORMAT ->
+                    validateImportedFlow(AutomationFlowCodec.decode(text))
+                root.has("trigger") && root.has("actions") ->
+                    validateImportedFlow(MacroDroidStyleAdapter.importMacroJson(text))
+                else -> AutomationImportResult.Unsupported("Unsupported automation JSON format.")
             }
         }.getOrElse {
             AutomationImportResult.Unsupported("Import rejected: " + (it.message ?: "invalid automation data."))
