@@ -33,13 +33,13 @@ class NexFlowTimeTriggerCalculatorTest {
     }
 
     @Test fun weekendsFindsSaturdayFromMonday() {
-        assertEquals(at(3, 8, 0), NexFlowTimeTriggerCalculator.computeNextFireTime(
-            mapOf("time" to "08:00", "repeat" to "WEEKENDS"), at(2, 9, 0), utc
+        assertEquals(at(10, 8, 0), NexFlowTimeTriggerCalculator.computeNextFireTime(
+            mapOf("time" to "08:00", "repeat" to "WEEKENDS"), at(5, 9, 0), utc
         ))
     }
 
     @Test fun customDaysAreMatchedByMacroDroidDayIds() {
-        assertEquals(at(3, 8, 0), NexFlowTimeTriggerCalculator.computeNextFireTime(
+        assertEquals(at(6, 8, 0), NexFlowTimeTriggerCalculator.computeNextFireTime(
             mapOf("time" to "08:00", "repeat" to "CUSTOM", "days" to "TUE,THU"), at(2, 9, 0), utc
         ))
     }

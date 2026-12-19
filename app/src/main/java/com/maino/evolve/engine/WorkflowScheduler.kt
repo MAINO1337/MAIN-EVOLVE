@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.Data
+import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository

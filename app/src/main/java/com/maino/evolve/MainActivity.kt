@@ -110,10 +110,12 @@ class MainActivity : ComponentActivity() {
                     when (val result = AutomationImportService.import(filename, bytes)) {
                         is AutomationImportResult.NativeFlow -> {
                             workflowRepository.saveFlow(result.flow)
+                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, result.flow.id, workflowApprovalRepository)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.MacroDroidFlows -> {
                             result.imported.forEach { workflowRepository.saveFlow(it.flow) }
+                            result.imported.forEach { WorkflowScheduler.syncTimeTriggers(this@MainActivity, it.flow.id, workflowApprovalRepository) }
                             val warningCount = result.imported.sumOf { it.warnings.size }
                             val rejectedSummary = result.rejected.take(2).joinToString("; ").take(180)
                             Toast.makeText(this@MainActivity,
@@ -122,6 +124,7 @@ class MainActivity : ComponentActivity() {
                         }
                         is AutomationImportResult.AutomateFloDecoded -> {
                             workflowRepository.saveFlow(result.flow)
+                            WorkflowScheduler.syncTimeTriggers(this@MainActivity, result.flow.id, workflowApprovalRepository)
                             val report = result.compatibility
                             Toast.makeText(
                                 this@MainActivity,
