@@ -31,6 +31,33 @@ class AutomationFlowValidator {
             issues += FlowValidationIssue("MULTIPLE_TRIGGERS", "A flow must have exactly one entry trigger.")
         }
 
+        val allowedRepeatModes = setOf("DAILY", "WEEKDAYS", "WEEKENDS", "CUSTOM", "ONCE")
+        val allowedDayIds = setOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+        flow.nodes.filter { it.type == AutomationBlockType.TIME_OF_DAY }.forEach { node ->
+            val timeParts = node.config["time"].orEmpty().split(":")
+            val hour = timeParts.getOrNull(0)?.toIntOrNull()
+            val minute = timeParts.getOrNull(1)?.toIntOrNull()
+            val validTime = timeParts.size == 2 &&
+                hour?.let { it in 0..23 } == true &&
+                minute?.let { it in 0..59 } == true
+            if (!validTime) {
+                issues += FlowValidationIssue("TIME_TRIGGER_TIME_INVALID", "Time-of-day trigger requires a valid HH:mm time.", node.id)
+            }
+            val repeatMode = (node.config["repeat"] ?: "DAILY").uppercase()
+            if (repeatMode !in allowedRepeatModes) {
+                issues += FlowValidationIssue("TIME_TRIGGER_REPEAT_INVALID", "Repeat must be DAILY, WEEKDAYS, WEEKENDS, CUSTOM or ONCE.", node.id)
+            }
+            if (repeatMode == "CUSTOM") {
+                val days = node.config["days"].orEmpty().split(",").map { it.trim().uppercase() }.filter(String::isNotEmpty)
+                if (days.isEmpty() || days.any { it !in allowedDayIds } || days.distinct().size != days.size) {
+                    issues += FlowValidationIssue("TIME_TRIGGER_CUSTOM_DAYS_INVALID", "Custom repeat needs unique day IDs from MON,TUE,WED,THU,FRI,SAT,SUN.", node.id)
+                }
+            }
+            if (repeatMode == "ONCE" && (node.config["once_at"]?.toLongOrNull() ?: 0L) <= 0L) {
+                issues += FlowValidationIssue("TIME_TRIGGER_ONCE_TIMESTAMP_MISSING", "One-time triggers must be stamped when the user approves the workflow.", node.id)
+            }
+        }
+
         // Every block must be reachable from the entry trigger; otherwise it is dead graph data.
         val entry = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
         if (entry != null && flow.nodes.isNotEmpty()) {

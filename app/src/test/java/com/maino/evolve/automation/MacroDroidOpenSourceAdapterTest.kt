@@ -2,6 +2,7 @@ package com.maino.evolve.automation
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,6 +44,21 @@ class MacroDroidOpenSourceAdapterTest {
         assertEquals("+27123456789", flow.nodes.single { it.type == AutomationBlockType.DIAL_NUMBER }.config["phoneNumber"])
         assertEquals("127", flow.nodes.single { it.type == AutomationBlockType.SET_SCREEN_BRIGHTNESS }.config["brightness"])
         assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
+    @Test fun duplicateMacroGuidAndNameDoNotReuseTheWrongRawMacroPayloadOrFlowId() {
+        val first = """{"m_GUID":77,"m_name":"Duplicate","m_triggerList":[{"m_classType":"BootTrigger","m_SIGUID":1}],"m_actionList":[{"m_classType":"ToastAction","m_SIGUID":2,"m_messageText":"First payload"}],"m_constraintList":[]}"""
+        val second = first.replace("First payload", "Second payload")
+        val raw = """{"macroList":""" + "[" + first + "," + second + "]}"
+        val result = MacroDroidOpenSourceAdapter.importDocument(raw, raw.toByteArray())
+        assertEquals(2, result.imported.size)
+        assertNotEquals(result.imported[0].flow.id, result.imported[1].flow.id)
+        val secondPayload = String(
+            Base64.getDecoder().decode(requireNotNull(result.imported[1].flow.sourcePayloadBase64)),
+            Charsets.UTF_8
+        )
+        assertTrue(secondPayload.contains("Second payload"))
+        assertFalse(secondPayload.contains("First payload"))
     }
 
     @Test fun partiallyInvalidBackupReportsRejectedMacrosInsteadOfDroppingThemSilently() {

@@ -1,5 +1,7 @@
 package com.maino.evolve.engine
 
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationFlow
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -13,7 +15,7 @@ object NexFlowTimeTriggerCalculator {
         fromMillis: Long,
         timeZone: TimeZone = TimeZone.getDefault()
     ): Long? {
-        val repeatMode = config["repeat"] ?: "DAILY"
+        val repeatMode = (config["repeat"] ?: "DAILY").uppercase()
         if (repeatMode == "ONCE") {
             val onceAt = config["once_at"]?.toLongOrNull() ?: return null
             return onceAt.takeIf { it > fromMillis }
@@ -24,7 +26,7 @@ object NexFlowTimeTriggerCalculator {
         if (parts.size != 2) return null
         val hour = parts[0].toIntOrNull()?.takeIf { it in 0..23 } ?: return null
         val minute = parts[1].toIntOrNull()?.takeIf { it in 0..59 } ?: return null
-        val customDays = config["days"]?.split(",")?.map(String::trim)?.filter(String::isNotEmpty).orEmpty()
+        val customDays = config["days"]?.split(",")?.map { it.trim().uppercase() }?.filter(String::isNotEmpty).orEmpty()
         if (repeatMode == "CUSTOM" && customDays.isEmpty()) return null
 
         val calendar = Calendar.getInstance(timeZone).apply {
@@ -43,6 +45,37 @@ object NexFlowTimeTriggerCalculator {
             calendar.add(Calendar.DAY_OF_YEAR, 1)
         }
         return null
+    }
+
+    /**
+     * NexFlow's OnceTrigger stamps a one-shot schedule when the user confirms it.
+     * EVOLVE stores that timestamp in the approved graph so it cannot re-arm after firing.
+     */
+    fun stampOnceTriggers(
+        flow: AutomationFlow,
+        nowMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): AutomationFlow {
+        var changed = false
+        val nodes = flow.nodes.map { node ->
+            if (node.type != AutomationBlockType.TIME_OF_DAY) return@map node
+            val repeatMode = (node.config["repeat"] ?: "DAILY").uppercase()
+            val nextConfig = if (repeatMode == "ONCE") {
+                val next = computeNextFireTime(
+                    node.config - "once_at" + ("repeat" to "DAILY"),
+                    nowMillis,
+                    timeZone
+                )
+                if (next == null) node.config - "once_at" else node.config + ("once_at" to next.toString())
+            } else {
+                node.config - "once_at"
+            }
+            if (nextConfig == node.config) node else {
+                changed = true
+                node.copy(config = nextConfig)
+            }
+        }
+        return if (changed) flow.copy(nodes = nodes) else flow
     }
 
     private fun dayMatches(mode: String, customDays: List<String>, day: Int): Boolean = when (mode) {

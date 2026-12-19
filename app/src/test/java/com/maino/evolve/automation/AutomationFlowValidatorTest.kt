@@ -21,6 +21,28 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).valid)
     }
 
+    @Test fun acceptsValidLocalTimeTriggerSchedules() {
+        val flow = AutomationFlow(
+            name = "Weekday schedule",
+            nodes = listOf(AutomationNode(
+                type = AutomationBlockType.TIME_OF_DAY,
+                config = mapOf("time" to "7:30", "repeat" to "WEEKDAYS")
+            ))
+        )
+        assertTrue(validator.validate(flow).issues.toString(), validator.validate(flow).valid)
+    }
+
+    @Test fun rejectsInvalidTimeRepeatCustomDaysAndUnstampedOnceTriggers() {
+        fun codes(config: Map<String, String>) = validator.validate(AutomationFlow(
+            name = "Invalid time",
+            nodes = listOf(AutomationNode(type = AutomationBlockType.TIME_OF_DAY, config = config))
+        )).issues.map { it.code }
+        assertTrue("TIME_TRIGGER_TIME_INVALID" in codes(mapOf("time" to "25:80", "repeat" to "DAILY")))
+        assertTrue("TIME_TRIGGER_REPEAT_INVALID" in codes(mapOf("time" to "08:00", "repeat" to "FORTNIGHTLY")))
+        assertTrue("TIME_TRIGGER_CUSTOM_DAYS_INVALID" in codes(mapOf("time" to "08:00", "repeat" to "CUSTOM", "days" to "MON,MON")))
+        assertTrue("TIME_TRIGGER_ONCE_TIMESTAMP_MISSING" in codes(mapOf("time" to "08:00", "repeat" to "ONCE")))
+    }
+
     @Test fun rejectsBlankBlockIdentifiers() {
         val trigger = AutomationNode(id = "", type = AutomationBlockType.TRIGGER)
         val result = validator.validate(AutomationFlow(name = "bad id", nodes = listOf(trigger)))

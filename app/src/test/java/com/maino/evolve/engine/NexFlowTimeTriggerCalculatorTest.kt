@@ -6,6 +6,9 @@ import org.junit.Test
 import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.TimeZone
+import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.automation.AutomationNode
 
 class NexFlowTimeTriggerCalculatorTest {
     private val utc = TimeZone.getTimeZone("UTC")
@@ -54,6 +57,24 @@ class NexFlowTimeTriggerCalculatorTest {
         assertNull(NexFlowTimeTriggerCalculator.computeNextFireTime(
             mapOf("time" to "08:00", "repeat" to "ONCE"), at(2, 9, 0), utc
         ))
+    }
+
+    @Test fun oneShotIsStampedToTheNextLocalOccurrenceAndRepeatingSchedulesDropStaleStamps() {
+        val onceFlow = AutomationFlow(
+            name = "One shot",
+            nodes = listOf(AutomationNode(
+                type = AutomationBlockType.TIME_OF_DAY,
+                config = mapOf("time" to "08:00", "repeat" to "ONCE", "once_at" to "1")
+            ))
+        )
+        val stamped = NexFlowTimeTriggerCalculator.stampOnceTriggers(onceFlow, at(2, 9, 0), utc)
+        assertEquals(at(3, 8, 0).toString(), stamped.nodes.single().config["once_at"])
+
+        val repeatingFlow = onceFlow.copy(nodes = listOf(onceFlow.nodes.single().copy(
+            config = mapOf("time" to "08:00", "repeat" to "DAILY", "once_at" to at(4, 8, 0).toString())
+        )))
+        val clean = NexFlowTimeTriggerCalculator.stampOnceTriggers(repeatingFlow, at(2, 9, 0), utc)
+        assertNull(clean.nodes.single().config["once_at"])
     }
 
     @Test fun malformedTimesAndEmptyCustomDaysFailClosed() {

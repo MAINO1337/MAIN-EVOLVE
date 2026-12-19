@@ -49,6 +49,23 @@ class WorkflowRepository(
         )
     }
 
+    /**
+     * Import is non-destructive: an ID collision creates a separate draft instead of
+     * replacing a user's existing workflow or invalidating its approval silently.
+     */
+    suspend fun saveImportedFlow(flow: AutomationFlow): AutomationFlow {
+        var imported = flow
+        if (dao.findById(flow.id) != null) {
+            var candidateId = WorkflowImportIdPolicy.resolve(flow.id, UUID.randomUUID().toString())
+            while (dao.findById(candidateId) != null) {
+                candidateId = WorkflowImportIdPolicy.resolve(flow.id, UUID.randomUUID().toString())
+            }
+            imported = flow.copy(id = candidateId)
+        }
+        saveFlow(imported)
+        return imported
+    }
+
     suspend fun delete(id: String) {
         approvalDao?.revoke(id, System.currentTimeMillis())
         dao.deleteById(id)

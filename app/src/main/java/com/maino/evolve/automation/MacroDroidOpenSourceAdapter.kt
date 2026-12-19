@@ -24,9 +24,17 @@ object MacroDroidOpenSourceAdapter {
         val macroObjects = root.optJSONArray("macroList")?.objects()
             ?: listOfNotNull(root.optJSONObject("macro"))
         val fullPayload = Base64.getEncoder().encodeToString(originalBytes)
+        val usedRawIndices = mutableSetOf<Int>()
+        val usedFlowIds = mutableSetOf<String>()
         val imported = parsed.macros.mapIndexed { index, macro ->
-            val sourceMacro = macroObjects.firstOrNull {
-                it.optLong("m_GUID", 0L) == macro.guid && it.optString("m_name") == macro.name
+            val sourceIndex = macroObjects.indices.firstOrNull { rawIndex ->
+                rawIndex !in usedRawIndices &&
+                    macroObjects[rawIndex].optLong("m_GUID", 0L) == macro.guid &&
+                    macroObjects[rawIndex].optString("m_name") == macro.name
+            }
+            val sourceMacro = sourceIndex?.let { rawIndex ->
+                usedRawIndices += rawIndex
+                macroObjects[rawIndex]
             }
             val perMacroPayload = sourceMacro?.let {
                 JSONObject().put("macro", it).put("macroExportVersion", root.optInt("macroExportVersion", 1))
@@ -36,7 +44,14 @@ object MacroDroidOpenSourceAdapter {
             // avoiding N copies of a potentially 5 MB backup in the local database.
             val payload = if (index == 0 || perMacroPayload == null) fullPayload
                 else Base64.getEncoder().encodeToString(perMacroPayload)
-            convert(macro, payload)
+            val converted = convert(macro, payload)
+            var uniqueId = converted.flow.id
+            var duplicateSuffix = 1
+            while (!usedFlowIds.add(uniqueId)) {
+                uniqueId = converted.flow.id + "-duplicate-" + index + "-" + duplicateSuffix++
+            }
+            if (uniqueId == converted.flow.id) converted
+            else converted.copy(flow = converted.flow.copy(id = uniqueId))
         }
         val rejected = parsed.rejected.map { it.name + ": " + it.message }
         return ImportDocumentResult(imported, rejected)

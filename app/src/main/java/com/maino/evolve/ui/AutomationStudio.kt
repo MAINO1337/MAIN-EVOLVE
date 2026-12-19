@@ -216,6 +216,7 @@ fun AutomationStudio(
                                 val config = when (type) {
                                     AutomationBlockType.LOOP -> mapOf("maxIterations" to "3")
                                     AutomationBlockType.FOR_EACH -> mapOf("container" to "[]")
+                                    AutomationBlockType.TIME_OF_DAY -> mapOf("repeat" to "DAILY")
                                     else -> emptyMap()
                                 }
                                 val added = AutomationNode(type = type, config = config)
@@ -401,6 +402,38 @@ fun AutomationStudio(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    if (node.type == AutomationBlockType.TIME_OF_DAY) {
+                        val repeatMode = (node.config["repeat"] ?: "DAILY").uppercase()
+                        OutlinedTextField(
+                            value = node.config["repeat"] ?: "DAILY",
+                            onValueChange = { value ->
+                                val normalized = value.uppercase().filter { it.isLetter() || it == '_' }.take(16)
+                                nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("repeat" to normalized)) else it }
+                            },
+                            label = { Text("Repeat: DAILY / WEEKDAYS / WEEKENDS / CUSTOM / ONCE") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        if (repeatMode == "CUSTOM") {
+                            OutlinedTextField(
+                                value = node.config["days"] ?: "",
+                                onValueChange = { value ->
+                                    val normalized = value.uppercase().filter { it.isLetter() || it == ',' }.take(32)
+                                    nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + ("days" to normalized)) else it }
+                                },
+                                label = { Text("Days: MON,TUE,WED,THU,FRI,SAT,SUN") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
+                        if (repeatMode == "ONCE") {
+                            Text(
+                                "One-time trigger is stamped to its next local occurrence when you approve this workflow.",
+                                color = Color(0xFF91A3AE),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
                     val ports = KotlinFlowGraphAdapter.inspectorOutputPortIds(node)
                     ports.forEach { port ->
                         val connected = edges.firstOrNull { it.fromNodeId == node.id && it.fromPort == port }

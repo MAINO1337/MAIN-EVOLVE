@@ -35,6 +35,7 @@ import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
+import com.maino.evolve.engine.NexFlowTimeTriggerCalculator
 import com.maino.evolve.engine.WorkflowScheduler
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
@@ -109,13 +110,13 @@ class MainActivity : ComponentActivity() {
                     val (filename, bytes) = imported.getOrThrow()
                     when (val result = AutomationImportService.import(filename, bytes)) {
                         is AutomationImportResult.NativeFlow -> {
-                            workflowRepository.saveFlow(result.flow)
-                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, result.flow.id, workflowApprovalRepository)
-                            Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
+                            val savedFlow = workflowRepository.saveImportedFlow(result.flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, savedFlow.id, workflowApprovalRepository)
+                            Toast.makeText(this@MainActivity, "Imported as draft: ${savedFlow.name}", Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.MacroDroidFlows -> {
-                            result.imported.forEach { workflowRepository.saveFlow(it.flow) }
-                            result.imported.forEach { WorkflowScheduler.syncApprovedSchedules(this@MainActivity, it.flow.id, workflowApprovalRepository) }
+                            val savedFlows = result.imported.map { workflowRepository.saveImportedFlow(it.flow) }
+                            savedFlows.forEach { WorkflowScheduler.syncApprovedSchedules(this@MainActivity, it.id, workflowApprovalRepository) }
                             val warningCount = result.imported.sumOf { it.warnings.size }
                             val rejectedSummary = result.rejected.take(2).joinToString("; ").take(180)
                             Toast.makeText(this@MainActivity,
@@ -123,8 +124,8 @@ class MainActivity : ComponentActivity() {
                                 Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.AutomateFloDecoded -> {
-                            workflowRepository.saveFlow(result.flow)
-                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, result.flow.id, workflowApprovalRepository)
+                            val savedFlow = workflowRepository.saveImportedFlow(result.flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, savedFlow.id, workflowApprovalRepository)
                             val report = result.compatibility
                             Toast.makeText(
                                 this@MainActivity,
@@ -157,7 +158,8 @@ class MainActivity : ComponentActivity() {
                                 sourceVersion = result.header.version.toString(),
                                 sourcePayloadBase64 = result.originalBase64
                             )
-                            workflowRepository.saveFlow(flow)
+                            val savedFlow = workflowRepository.saveImportedFlow(flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, savedFlow.id, workflowApprovalRepository)
                             val unsupported = result.compatibility?.unsupportedBlockTypeIds.orEmpty()
                             val detail = if (unsupported.isEmpty()) "unsupported layout or version not yet identified" else "unsupported block IDs: " + unsupported.joinToString(", ")
                             Toast.makeText(
@@ -250,12 +252,13 @@ class MainActivity : ComponentActivity() {
                     },
                     onApproveAutomationFlow = { flow ->
                         lifecycleScope.launch {
-                            workflowRepository.saveFlow(flow)
+                            val approvalFlow = NexFlowTimeTriggerCalculator.stampOnceTriggers(flow, System.currentTimeMillis())
+                            workflowRepository.saveFlow(approvalFlow)
                             val result = withContext(Dispatchers.IO) {
-                                workflowApprovalRepository.approve(flow.id, userConfirmed = true)
+                                workflowApprovalRepository.approve(approvalFlow.id, userConfirmed = true)
                             }
                             if (result.isSuccess) {
-                                WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
+                                WorkflowScheduler.syncApprovedSchedules(this@MainActivity, approvalFlow.id, workflowApprovalRepository)
                             }
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(
