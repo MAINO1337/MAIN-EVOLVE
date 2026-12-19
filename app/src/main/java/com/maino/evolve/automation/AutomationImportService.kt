@@ -3,13 +3,28 @@ package com.maino.evolve.automation
 import java.util.Base64
 import org.json.JSONObject
 
+data class AutomateFloCompatibilityReport(
+    val sourceVersion: Int,
+    val decodedStatementCount: Int,
+    val decodedBlockTypeIds: List<Int>,
+    val unsupportedBlockTypeIds: List<Int>,
+    val originalPayloadPreserved: Boolean,
+    val fullyDecoded: Boolean,
+    val nativeValidationPassed: Boolean
+)
+
 sealed class AutomationImportResult {
     data class NativeFlow(val flow: AutomationFlow) : AutomationImportResult()
-    data class AutomateFloDecoded(val header: AutomateFloHeader, val flow: AutomationFlow) : AutomationImportResult()
+    data class AutomateFloDecoded(
+        val header: AutomateFloHeader,
+        val flow: AutomationFlow,
+        val compatibility: AutomateFloCompatibilityReport? = null
+    ) : AutomationImportResult()
     data class AutomateFloRecognized(
         val header: AutomateFloHeader,
         val originalBase64: String,
-        val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
+        val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block.",
+        val compatibility: AutomateFloCompatibilityReport? = null
     ) : AutomationImportResult()
     data class Unsupported(val message: String) : AutomationImportResult()
 }
@@ -29,14 +44,26 @@ object AutomationImportService {
                         if (!validation.valid) AutomationImportResult.AutomateFloRecognized(
                             header = header,
                             originalBase64 = Base64.getEncoder().encodeToString(bytes),
-                            message = "Decoded .flo graph did not pass EVOLVE validation: " + validation.issues.take(4).joinToString("; ") { it.message } + ". Original file preserved."
-                        ) else AutomationImportResult.AutomateFloDecoded(header, flow)
+                            message = "Decoded .flo graph did not pass EVOLVE validation: " + validation.issues.take(4).joinToString("; ") { it.message } + ". Original file preserved.",
+                            compatibility = compatibilityReport(header, flow, nativeValidationPassed = false)
+                        ) else AutomationImportResult.AutomateFloDecoded(
+                            header, flow, compatibilityReport(header, flow, nativeValidationPassed = true)
+                        )
                     },
                     onFailure = { error ->
                         AutomationImportResult.AutomateFloRecognized(
                             header = header,
                             originalBase64 = Base64.getEncoder().encodeToString(bytes),
-                            message = "Automate .flo header is valid, but this block set is not yet decoded: " + (error.message ?: "unsupported binary structure") + ". Original file preserved."
+                            message = "Automate .flo header is valid, but this block set is not yet decoded: " + (error.message ?: "unsupported binary structure") + ". Original file preserved.",
+                            compatibility = AutomateFloCompatibilityReport(
+                                sourceVersion = header.version,
+                                decodedStatementCount = 0,
+                                decodedBlockTypeIds = emptyList(),
+                                unsupportedBlockTypeIds = unsupportedTypeIds(error.message.orEmpty()),
+                                originalPayloadPreserved = true,
+                                fullyDecoded = false,
+                                nativeValidationPassed = false
+                            )
                         )
                     }
                 )
@@ -58,6 +85,31 @@ object AutomationImportService {
         }.getOrElse {
             AutomationImportResult.Unsupported("Import rejected: " + (it.message ?: "invalid automation data."))
         }
+    }
+
+
+    private fun compatibilityReport(
+        header: AutomateFloHeader,
+        flow: AutomationFlow,
+        nativeValidationPassed: Boolean
+    ): AutomateFloCompatibilityReport {
+        val blockIds = flow.nodes.mapNotNull { it.config["sourceBlockTypeId"]?.toIntOrNull() }
+            .distinct().sorted()
+        return AutomateFloCompatibilityReport(
+            sourceVersion = header.version,
+            decodedStatementCount = flow.nodes.count { it.config["sourceBlockTypeId"] != null },
+            decodedBlockTypeIds = blockIds,
+            unsupportedBlockTypeIds = emptyList(),
+            originalPayloadPreserved = !flow.sourcePayloadBase64.isNullOrBlank(),
+            fullyDecoded = true,
+            nativeValidationPassed = nativeValidationPassed
+        )
+    }
+
+    private fun unsupportedTypeIds(message: String): List<Int> {
+        val pattern = Regex("Unsupported Automate (?:statement )?(?:block/object|block|object) type ID (\\d+)")
+        return pattern.findAll(message).mapNotNull { it.groupValues.getOrNull(1)?.toIntOrNull() }
+            .distinct().sorted().toList()
     }
 
     private fun validateImportedFlow(flow: AutomationFlow): AutomationImportResult {
