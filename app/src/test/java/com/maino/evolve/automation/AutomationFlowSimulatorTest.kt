@@ -147,7 +147,15 @@ class AutomationFlowSimulatorTest {
         )
         blockedTypes.forEach { type ->
             val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-            val action = AutomationNode(type = type)
+            val uiConfig = when (type) {
+                AutomationBlockType.UI_TAP_NODE -> mapOf("packageName" to "com.example.app", "resourceId" to "com.example.app:id/button")
+                AutomationBlockType.UI_SET_TEXT -> mapOf("packageName" to "com.example.app", "resourceId" to "com.example.app:id/input", "value" to "")
+                AutomationBlockType.UI_SET_CHECKED -> mapOf("packageName" to "com.example.app", "resourceId" to "com.example.app:id/check", "checked" to "true")
+                AutomationBlockType.UI_SCROLL -> mapOf("packageName" to "com.example.app", "resourceId" to "com.example.app:id/list", "direction" to "DOWN")
+                AutomationBlockType.UI_GLOBAL_ACTION -> mapOf("action" to "BACK")
+                else -> emptyMap()
+            }
+            val action = AutomationNode(type = type, config = uiConfig)
             val end = AutomationNode(type = AutomationBlockType.END)
             val flow = AutomationFlow(
                 name = "Sandbox action block",
