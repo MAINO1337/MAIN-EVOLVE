@@ -307,6 +307,12 @@ class AutomationFlowSimulator(
                     val reason = "Generic action block has no concrete simulator implementation: " + node.title
                     return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
                 }
+                AutomationBlockType.SUBROUTINE,
+                AutomationBlockType.FORK,
+                AutomationBlockType.FIBER_STOP -> {
+                    val reason = "Fiber control requires the cooperative graph runtime and is not simulated yet: " + node.type.name
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                }
                 AutomationBlockType.OPAQUE_IMPORTED -> {
                     val reason = "Imported block is not decoded: " + node.title
                     return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
