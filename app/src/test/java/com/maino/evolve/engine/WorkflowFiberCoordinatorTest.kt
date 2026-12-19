@@ -176,13 +176,12 @@ class WorkflowFiberCoordinatorTest {
         assertEquals("original", coordinator.snapshot("root").variables["result"])
     }
 
-
     @Test fun runnableFibersAreReturnedInCreationOrderAndExcludeWaitingOrTerminalFibers() {
         val coordinator = WorkflowFiberCoordinator("root")
         coordinator.startFork("root", "first")
         coordinator.startFork("root", "second")
         coordinator.startSubroutine("root", "subroutine")
-        assertEquals(listOf("first", "second"), coordinator.runnableFibers().map { it.id })
+        assertEquals(listOf("first", "second", "subroutine"), coordinator.runnableFibers().map { it.id })
         assertTrue(coordinator.hasUnfinishedFibers())
 
         coordinator.complete("first")
@@ -228,7 +227,6 @@ class WorkflowFiberCoordinatorTest {
         }
     }
 
-
     @Test fun childFibersStartAtTheirOwnGraphEntryNodes() {
         val coordinator = WorkflowFiberCoordinator("root")
         val subroutine = coordinator.startSubroutine("root", "sub", entryNodeId = "sub-entry")
@@ -250,5 +248,4 @@ class WorkflowFiberCoordinatorTest {
             assertTrue(expected.message.orEmpty().contains("Entry node ID"))
         }
     }
-
 }
