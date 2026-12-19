@@ -41,6 +41,23 @@ class RecurringTaskPatternAnalyzerTest {
         )).isEmpty())
     }
 
+    @Test fun rejectsThreeSessionsClusteredOnOnlyOneOrTwoDays() {
+        val hour = 60L * 60L * 1000L
+        val sameDay = analyzer.analyse(listOf(
+            session(43_200_000L),
+            session(43_200_000L + 2 * hour),
+            session(43_200_000L + 4 * hour)
+        ))
+        assertTrue(sameDay.isEmpty())
+
+        val onlyTwoDays = analyzer.analyse(listOf(
+            session(43_200_000L),
+            session(43_200_000L + 86_400_000L),
+            session(43_200_000L + 86_400_000L + 2 * hour)
+        ))
+        assertTrue(onlyTwoDays.isEmpty())
+    }
+
     @Test fun acceptsSmallTimingJitterButRejectsHighVariance() {
         val day = 86_400_000L
         val stable = analyzer.analyse(listOf(
