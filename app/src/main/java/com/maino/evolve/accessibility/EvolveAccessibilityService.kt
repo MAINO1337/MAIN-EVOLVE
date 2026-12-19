@@ -129,10 +129,11 @@ class EvolveAccessibilityService : AccessibilityService() {
         val scrollDirection = if (eventType == "UI_NODE_SCROLLED") {
             val dx = event.scrollDeltaX
             val dy = event.scrollDeltaY
-            if (kotlin.math.abs(dy) >= kotlin.math.abs(dx)) {
-                if (dy >= 0) "DOWN" else "UP"
+            if (dx == 0 && dy == 0) null
+            else if (kotlin.math.abs(dy) >= kotlin.math.abs(dx)) {
+                if (dy > 0) "DOWN" else "UP"
             } else {
-                if (dx >= 0) "RIGHT" else "LEFT"
+                if (dx > 0) "RIGHT" else "LEFT"
             }
         } else null
         val metadata = UiCaptureMetadata(

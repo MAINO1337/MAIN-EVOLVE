@@ -72,8 +72,8 @@ class AutomateThisLearningEngine(
         val capturedUiOpportunity = if (capture?.endedAt != null) {
             opportunityEngine.suggestCapturedUiTask(captureEvents)
         } else null
-        val draftOpportunities = opportunityEngine.suggest(sequences, analysisEvents) +
-            listOfNotNull(capturedUiOpportunity)
+        val draftOpportunities = listOfNotNull(capturedUiOpportunity) +
+            opportunityEngine.suggest(sequences, analysisEvents)
         val timingEvents = analysisEvents.filter {
             it.type in TriggerTimingPredictor.SUPPORTED_TIMING_EVENT_TYPES
         }

@@ -40,6 +40,7 @@ import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
 import com.maino.evolve.engine.LearningReviewFlowFactory
+import com.maino.evolve.engine.UiDraftActionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat

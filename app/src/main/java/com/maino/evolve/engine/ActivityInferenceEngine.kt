@@ -95,7 +95,7 @@ class ActivityInferenceEngine {
     companion object {
         private val UI_CAPTURE_EVENT_TYPES = setOf(
             "UI_NODE_CLICKED", "UI_NODE_FOCUSED", "UI_NODE_SCROLLED",
-            "UI_NODE_SELECTED", "UI_WINDOW_CHANGED"
+            "UI_NODE_SELECTED"
         )
         const val MAX_HEURISTIC_SCORE = 0.85
     }
