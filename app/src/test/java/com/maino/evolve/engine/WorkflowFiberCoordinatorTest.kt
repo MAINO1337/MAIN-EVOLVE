@@ -135,4 +135,31 @@ class WorkflowFiberCoordinatorTest {
             assertTrue(expected.message.orEmpty().contains("unique"))
         }
     }
+
+    @Test fun completingSubroutineCancelsItsAttachedForksAndPreservesDetachedForks() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        val subroutine = coordinator.startSubroutine("root", "sub")
+        val attached = coordinator.startFork("sub", "attached", stopWithParent = true)
+        val detached = coordinator.startFork("sub", "detached", stopWithParent = false)
+
+        coordinator.complete("sub")
+
+        assertEquals(WorkflowFiberStatus.READY, coordinator.snapshot("root").status)
+        assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot(attached.id).status)
+        assertEquals(WorkflowFiberStatus.RUNNING, coordinator.snapshot(detached.id).status)
+        assertEquals(WorkflowFiberStatus.COMPLETED, coordinator.snapshot(subroutine.id).status)
+    }
+
+    @Test fun stoppingSubroutineWakesItsWaitingCallerWithoutReturningVariables() {
+        val coordinator = WorkflowFiberCoordinator("root", mapOf("result" to "original"))
+        val subroutine = coordinator.startSubroutine("root", "sub", setOf("result"))
+        coordinator.updateVariable("sub", "result", "uncommitted")
+
+        coordinator.stop("root", subroutine.id)
+
+        assertEquals(WorkflowFiberStatus.READY, coordinator.snapshot("root").status)
+        assertEquals(WorkflowFiberStatus.CANCELLED, coordinator.snapshot("sub").status)
+        assertEquals("original", coordinator.snapshot("root").variables["result"])
+    }
+
 }
