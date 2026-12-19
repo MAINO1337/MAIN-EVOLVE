@@ -40,6 +40,7 @@ import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
 import kotlinx.coroutines.delay
 import com.maino.evolve.ui.graph.KotlinFlowAutomationCanvas
+import com.maino.evolve.ui.graph.KotlinFlowGraphAdapter
 
 @Composable
 fun AutomationStudio(
@@ -364,14 +365,7 @@ fun AutomationStudio(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    val ports = when (node.type) {
-                        AutomationBlockType.BRANCH, AutomationBlockType.CONDITION,
-                        AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
-                        AutomationBlockType.CHECK_CHARGING, AutomationBlockType.CHECK_WIFI_SSID,
-                        AutomationBlockType.CHECK_TIME_RANGE -> listOf("NEXT", "YES", "NO")
-                        AutomationBlockType.LOOP -> listOf("NEXT", "ERROR")
-                        else -> listOf("NEXT")
-                    }
+                    val ports = KotlinFlowGraphAdapter.inspectorOutputPortIds(node)
                     ports.forEach { port ->
                         val connected = edges.firstOrNull { it.fromNodeId == node.id && it.fromPort == port }
                         val targetName = nodes.firstOrNull { it.id == connected?.toNodeId }?.title ?: "Not connected"
