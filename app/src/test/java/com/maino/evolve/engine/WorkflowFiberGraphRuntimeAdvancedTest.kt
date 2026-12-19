@@ -54,8 +54,8 @@ class WorkflowFiberGraphRuntimeAdvancedTest {
 
         assertTrue(result.blockedReason.orEmpty(), result.completed)
         assertEquals("\"initial\"", observed[firstAction.id])
-        assertEquals("\"parent-updated\"", observed[secondAction.id])
-        assertEquals("\"parent-updated\"", result.variables["marker"])
+        assertEquals("parent-updated", observed[secondAction.id])
+        assertEquals("parent-updated", result.variables["marker"])
     }
 
     @Test
@@ -104,8 +104,8 @@ class WorkflowFiberGraphRuntimeAdvancedTest {
         val result = AutomationFlowRuntime(dispatcher).execute(flow, "MANUAL")
 
         assertTrue(result.blockedReason.orEmpty(), result.completed)
-        assertEquals("\"grandchild\"", grandchildValue)
-        assertEquals("\"parent\"", result.variables["branchValue"])
+        assertEquals("grandchild", grandchildValue)
+        assertEquals("parent", result.variables["branchValue"])
         assertTrue(result.trace.count { it.contains("FORK STARTED") } >= 2)
     }
 }
