@@ -38,14 +38,31 @@ import kotlinx.coroutines.runBlocking
 class AndroidWorkflowActionDispatcher(
     context: Context,
     private val onLog: (String) -> Unit = {}
-) : ContextualWorkflowActionDispatcher {
+) : ContextualWorkflowActionDispatcher, ApprovalAwareWorkflowActionDispatcher {
     private val app = context.applicationContext
     private val accessibility = AccessibilityWorkflowActionDispatcher()
+    private val uiActions = NexFlowUiActionDispatcher()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun dispatch(node: AutomationNode): WorkflowActionOutcome = dispatch(node, emptyMap())
 
-    override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
+    override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome =
+        dispatchInternal(node, variables) { true }
+
+    override fun dispatch(
+        node: AutomationNode,
+        variables: Map<String, String>,
+        isApprovalCurrent: () -> Boolean
+    ): WorkflowActionOutcome = dispatchInternal(node, variables, isApprovalCurrent)
+
+    private fun dispatchInternal(
+        node: AutomationNode,
+        variables: Map<String, String>,
+        isApprovalCurrent: () -> Boolean
+    ): WorkflowActionOutcome {
+        if (!isApprovalCurrent()) {
+            return WorkflowActionOutcome(false, "Workflow approval was revoked before the Android action.")
+        }
         return when (node.type) {
             AutomationBlockType.LOG_EVENT -> {
                 val message = node.config["message"] ?: node.title
@@ -79,6 +96,11 @@ class AndroidWorkflowActionDispatcher(
             AutomationBlockType.APP_KILL -> WorkflowActionOutcome(
                 false, "Android does not allow an ordinary app to force-stop another package."
             )
+            AutomationBlockType.UI_TAP_NODE,
+            AutomationBlockType.UI_SET_TEXT,
+            AutomationBlockType.UI_SET_CHECKED,
+            AutomationBlockType.UI_SCROLL,
+            AutomationBlockType.UI_GLOBAL_ACTION -> uiActions.dispatch(node, isApprovalCurrent)
             else -> accessibility.dispatch(node)
         }
     }

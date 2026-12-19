@@ -303,6 +303,14 @@ class AutomationFlowSimulator(
                     trace += "LABEL: " + node.config["label"].orEmpty()
                     currentId = edge(flow, node.id, "NEXT")
                 }
+                AutomationBlockType.UI_TAP_NODE,
+                AutomationBlockType.UI_SET_TEXT,
+                AutomationBlockType.UI_SET_CHECKED,
+                AutomationBlockType.UI_SCROLL,
+                AutomationBlockType.UI_GLOBAL_ACTION -> {
+                    val reason = "UI automation is never executed in the sandbox; it requires the user-enabled Accessibility service and a separately approved live workflow."
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                }
                 AutomationBlockType.ACTION -> {
                     val reason = "Generic action block has no concrete simulator implementation: " + node.title
                     return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)

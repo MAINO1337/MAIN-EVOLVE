@@ -58,6 +58,62 @@ class AutomationFlowValidator {
             }
         }
 
+        val uiTargetTypes = setOf(
+            AutomationBlockType.UI_TAP_NODE,
+            AutomationBlockType.UI_SET_TEXT,
+            AutomationBlockType.UI_SET_CHECKED,
+            AutomationBlockType.UI_SCROLL
+        )
+        val uiActionTypes = uiTargetTypes + AutomationBlockType.UI_GLOBAL_ACTION
+        val allowedTextModes = setOf("EXACT", "CONTAINS", "STARTS_WITH")
+        val allowedScrollDirections = setOf("UP", "DOWN", "LEFT", "RIGHT")
+        val allowedGlobalActions = setOf("BACK", "HOME", "RECENTS", "DISMISS_NOTIFICATION_SHADE", "IME_ENTER")
+        flow.nodes.filter { it.type in uiActionTypes }.forEach { node ->
+            val packageName = node.config["packageName"].orEmpty()
+            if (node.type != AutomationBlockType.UI_GLOBAL_ACTION &&
+                (packageName.isBlank() || !packageName.contains('.') || packageName.any { it.isWhitespace() })
+            ) {
+                issues += FlowValidationIssue("UI_ACTION_PACKAGE_INVALID", "UI action requires a valid target package name.", node.id)
+            }
+            if (node.type in uiTargetTypes) {
+                val selectors = listOf("resourceId", "text", "contentDescription", "className")
+                if (selectors.none { !node.config[it].isNullOrBlank() }) {
+                    issues += FlowValidationIssue("UI_ACTION_SELECTOR_MISSING", "UI action needs a resource ID, text, content description or class name selector.", node.id)
+                }
+                val occurrence = node.config["occurrence"]
+                if (!occurrence.isNullOrBlank() && (occurrence.toIntOrNull() ?: -1) < 0) {
+                    issues += FlowValidationIssue("UI_ACTION_OCCURRENCE_INVALID", "Selector occurrence must be a zero-based non-negative integer.", node.id)
+                }
+                val textMode = node.config["textMode"].orEmpty()
+                if (textMode.isNotBlank() && textMode.uppercase() !in allowedTextModes) {
+                    issues += FlowValidationIssue("UI_ACTION_TEXT_MODE_INVALID", "Text matching mode must be EXACT, CONTAINS or STARTS_WITH.", node.id)
+                }
+                val descriptionMode = node.config["contentDescriptionMode"].orEmpty()
+                if (descriptionMode.isNotBlank() && descriptionMode.uppercase() !in allowedTextModes) {
+                    issues += FlowValidationIssue("UI_ACTION_DESCRIPTION_MODE_INVALID", "Content-description matching mode must be EXACT, CONTAINS or STARTS_WITH.", node.id)
+                }
+                val clickableAncestor = node.config["allowClickableAncestor"]
+                if (!clickableAncestor.isNullOrBlank() && clickableAncestor.toBooleanStrictOrNull() == null) {
+                    issues += FlowValidationIssue("UI_ACTION_ANCESTOR_FLAG_INVALID", "allowClickableAncestor must be true or false.", node.id)
+                }
+            }
+            when (node.type) {
+                AutomationBlockType.UI_SET_TEXT -> if (!node.config.containsKey("value")) {
+                    issues += FlowValidationIssue("UI_ACTION_TEXT_VALUE_MISSING", "Set UI text requires a value field; an empty value is allowed.", node.id)
+                }
+                AutomationBlockType.UI_SET_CHECKED -> if (node.config["checked"]?.toBooleanStrictOrNull() == null) {
+                    issues += FlowValidationIssue("UI_ACTION_CHECKED_INVALID", "Set checked state requires checked=true or checked=false.", node.id)
+                }
+                AutomationBlockType.UI_SCROLL -> if (node.config["direction"]?.uppercase() !in allowedScrollDirections) {
+                    issues += FlowValidationIssue("UI_ACTION_SCROLL_DIRECTION_INVALID", "Scroll direction must be UP, DOWN, LEFT or RIGHT.", node.id)
+                }
+                AutomationBlockType.UI_GLOBAL_ACTION -> if (node.config["action"]?.uppercase() !in allowedGlobalActions) {
+                    issues += FlowValidationIssue("UI_ACTION_GLOBAL_ACTION_INVALID", "Global action must be BACK, HOME, RECENTS, DISMISS_NOTIFICATION_SHADE or IME_ENTER.", node.id)
+                }
+                else -> Unit
+            }
+        }
+
         // Every block must be reachable from the entry trigger; otherwise it is dead graph data.
         val entry = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
         if (entry != null && flow.nodes.isNotEmpty()) {

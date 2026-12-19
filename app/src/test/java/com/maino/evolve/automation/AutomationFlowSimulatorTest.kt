@@ -138,7 +138,12 @@ class AutomationFlowSimulatorTest {
             AutomationBlockType.SHARE_TEXT,
             AutomationBlockType.SET_VOLUME,
             AutomationBlockType.VIBRATE,
-            AutomationBlockType.SET_SCREEN_BRIGHTNESS
+            AutomationBlockType.SET_SCREEN_BRIGHTNESS,
+            AutomationBlockType.UI_TAP_NODE,
+            AutomationBlockType.UI_SET_TEXT,
+            AutomationBlockType.UI_SET_CHECKED,
+            AutomationBlockType.UI_SCROLL,
+            AutomationBlockType.UI_GLOBAL_ACTION
         )
         blockedTypes.forEach { type ->
             val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)

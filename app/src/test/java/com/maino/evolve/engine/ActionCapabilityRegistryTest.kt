@@ -87,6 +87,26 @@ class ActionCapabilityRegistryTest {
         assertEquals(CapabilityStatus.READY, granted.status)
     }
 
+    @Test fun nodeBasedUiActionsRequireTheAccessibilityProvider() {
+        val types = listOf(
+            AutomationBlockType.UI_TAP_NODE,
+            AutomationBlockType.UI_SET_TEXT,
+            AutomationBlockType.UI_SET_CHECKED,
+            AutomationBlockType.UI_SCROLL,
+            AutomationBlockType.UI_GLOBAL_ACTION
+        )
+        types.forEach { type ->
+            assertEquals(
+                CapabilityStatus.USER_PERMISSION_REQUIRED,
+                ActionCapabilityRegistry.resolve(type, CapabilityEnvironment(apiLevel = 35)).status
+            )
+            assertEquals(
+                CapabilityStatus.READY,
+                ActionCapabilityRegistry.resolve(type, CapabilityEnvironment(apiLevel = 35, accessibilityServiceEnabled = true)).status
+            )
+        }
+    }
+
     @Test fun specialSettingsPermissionIsExplicit() {
         val denied = ActionCapabilityRegistry.resolve(
             AutomationBlockType.SET_SCREEN_BRIGHTNESS,

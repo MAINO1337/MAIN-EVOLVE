@@ -55,6 +55,28 @@ class AutomationFlowValidatorTest {
         assertTrue("TIME_TRIGGER_ONCE_TIMESTAMP_MISSING" in codes(mapOf("time" to "08:00", "repeat" to "ONCE")))
     }
 
+    @Test fun validatesUIActionSelectorsAndRejectsMissingTargetsOrArguments() {
+        val trigger = AutomationNode(id = "trigger-ui", type = AutomationBlockType.TRIGGER)
+        val tap = AutomationNode(
+            id = "tap-ui",
+            type = AutomationBlockType.UI_TAP_NODE,
+            config = mapOf("packageName" to "com.example.app", "resourceId" to "com.example.app:id/continue")
+        )
+        val end = AutomationNode(id = "end-ui", type = AutomationBlockType.END)
+        val valid = AutomationFlow(
+            name = "UI tap",
+            nodes = listOf(trigger, tap, end),
+            connections = listOf(AutomationConnection("trigger-ui", "NEXT", "tap-ui"), AutomationConnection("tap-ui", "NEXT", "end-ui"))
+        )
+        assertTrue(validator.validate(valid).valid)
+
+        val noSelector = valid.copy(nodes = listOf(trigger, tap.copy(config = mapOf("packageName" to "com.example.app")), end))
+        assertTrue("UI_ACTION_SELECTOR_MISSING" in validator.validate(noSelector).issues.map { it.code })
+
+        val noTextValue = valid.copy(nodes = listOf(trigger, tap.copy(type = AutomationBlockType.UI_SET_TEXT), end))
+        assertTrue("UI_ACTION_TEXT_VALUE_MISSING" in validator.validate(noTextValue).issues.map { it.code })
+    }
+
     @Test fun rejectsBlankBlockIdentifiers() {
         val trigger = AutomationNode(id = "", type = AutomationBlockType.TRIGGER)
         val result = validator.validate(AutomationFlow(name = "bad id", nodes = listOf(trigger)))

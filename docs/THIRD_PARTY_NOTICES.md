@@ -7,6 +7,7 @@ MAINO EVOLVE includes adapted source from [ADSFAaron/NexFlow](https://github.com
 - License: Apache License 2.0
 - Upstream revision: master snapshot `aae91d1a06f273e9dcda2f9f38144c758f93d82d` (2026-12-19)
 - Adaptation: parses `.macro` exports and `.mdr` multi-macro backups; converts the supported source subset into MAINO EVOLVE's canonical AutomationFlow; unsupported and disabled source items remain OPAQUE_IMPORTED and are not executed; rejected entries are reported. Duplicate source IDs are disambiguated and existing saved workflows are not overwritten by imports.
+- UI automation: adopts NexFlow's Apache-2.0 `UiContract`, `UiNodeDriver`, `NodeSelector`, `CoordinateMapper`, `AndroidUiNodeDriver` and `AndroidGestureDispatcher`. EVOLVE adds an approval-aware adapter; snapshots are transient, password/accessibility-sensitive nodes are excluded, ambiguous matches fail closed, and screen text is not logged or persisted.
 - Full upstream license: third_party/NexFlow-LICENSE
 
 Original copyright and license notices remain in the imported source files.

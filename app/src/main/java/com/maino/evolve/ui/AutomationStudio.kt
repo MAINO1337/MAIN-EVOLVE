@@ -217,6 +217,11 @@ fun AutomationStudio(
                                     AutomationBlockType.LOOP -> mapOf("maxIterations" to "3")
                                     AutomationBlockType.FOR_EACH -> mapOf("container" to "[]")
                                     AutomationBlockType.TIME_OF_DAY -> mapOf("repeat" to "DAILY")
+                                    AutomationBlockType.UI_TAP_NODE -> mapOf("packageName" to "", "textMode" to "EXACT", "contentDescriptionMode" to "EXACT", "allowClickableAncestor" to "false")
+                                    AutomationBlockType.UI_SET_TEXT -> mapOf("packageName" to "", "textMode" to "EXACT", "contentDescriptionMode" to "EXACT", "value" to "")
+                                    AutomationBlockType.UI_SET_CHECKED -> mapOf("packageName" to "", "textMode" to "EXACT", "contentDescriptionMode" to "EXACT", "checked" to "true")
+                                    AutomationBlockType.UI_SCROLL -> mapOf("packageName" to "", "textMode" to "EXACT", "contentDescriptionMode" to "EXACT", "direction" to "DOWN")
+                                    AutomationBlockType.UI_GLOBAL_ACTION -> mapOf("action" to "BACK")
                                     else -> emptyMap()
                                 }
                                 val added = AutomationNode(type = type, config = config)
@@ -293,6 +298,9 @@ fun AutomationStudio(
                         AutomationBlockType.FORK -> "stopWithParent"
                         AutomationBlockType.FIBER_STOP -> "fiberUri"
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> "expression"
+                        AutomationBlockType.UI_TAP_NODE, AutomationBlockType.UI_SET_TEXT,
+                        AutomationBlockType.UI_SET_CHECKED, AutomationBlockType.UI_SCROLL,
+                        AutomationBlockType.UI_GLOBAL_ACTION -> null
                         else -> "filter"
                     }
                     if (node.type == AutomationBlockType.CHECK_TIME_RANGE) {
@@ -433,6 +441,41 @@ fun AutomationStudio(
                                 fontSize = 11.sp
                             )
                         }
+                    }
+                    val uiActionTypes = setOf(
+                        AutomationBlockType.UI_TAP_NODE,
+                        AutomationBlockType.UI_SET_TEXT,
+                        AutomationBlockType.UI_SET_CHECKED,
+                        AutomationBlockType.UI_SCROLL,
+                        AutomationBlockType.UI_GLOBAL_ACTION
+                    )
+                    if (node.type in uiActionTypes) {
+                        val updateUiConfig: (String, String) -> Unit = { key, value ->
+                            nodes = nodes.map { if (it.id == node.id) it.copy(config = it.config + (key to value)) else it }
+                        }
+                        if (node.type != AutomationBlockType.UI_GLOBAL_ACTION) {
+                            NodeConfigField(node.config["packageName"].orEmpty(), "Target package name") { updateUiConfig("packageName", it) }
+                            NodeConfigField(node.config["resourceId"].orEmpty(), "View resource ID") { updateUiConfig("resourceId", it) }
+                            NodeConfigField(node.config["text"].orEmpty(), "Visible text selector") { updateUiConfig("text", it) }
+                            NodeConfigField(node.config["contentDescription"].orEmpty(), "Content description selector") { updateUiConfig("contentDescription", it) }
+                            NodeConfigField(node.config["className"].orEmpty(), "View class selector") { updateUiConfig("className", it) }
+                            NodeConfigField(node.config["textMode"] ?: "EXACT", "Text mode: EXACT / CONTAINS / STARTS_WITH") { updateUiConfig("textMode", it.uppercase()) }
+                            NodeConfigField(node.config["contentDescriptionMode"] ?: "EXACT", "Description mode: EXACT / CONTAINS / STARTS_WITH") { updateUiConfig("contentDescriptionMode", it.uppercase()) }
+                            NodeConfigField(node.config["occurrence"].orEmpty(), "Occurrence (zero-based; blank means unique only)") { updateUiConfig("occurrence", it) }
+                        }
+                        when (node.type) {
+                            AutomationBlockType.UI_TAP_NODE -> NodeConfigField(node.config["allowClickableAncestor"] ?: "false", "Allow clickable ancestor: true / false") { updateUiConfig("allowClickableAncestor", it.lowercase()) }
+                            AutomationBlockType.UI_SET_TEXT -> NodeConfigField(node.config["value"].orEmpty(), "Text value to enter") { updateUiConfig("value", it) }
+                            AutomationBlockType.UI_SET_CHECKED -> NodeConfigField(node.config["checked"] ?: "true", "Checked state: true / false") { updateUiConfig("checked", it.lowercase()) }
+                            AutomationBlockType.UI_SCROLL -> NodeConfigField(node.config["direction"] ?: "DOWN", "Scroll direction: UP / DOWN / LEFT / RIGHT") { updateUiConfig("direction", it.uppercase()) }
+                            AutomationBlockType.UI_GLOBAL_ACTION -> NodeConfigField(node.config["action"] ?: "BACK", "Global action: BACK / HOME / RECENTS / DISMISS_NOTIFICATION_SHADE / IME_ENTER") { updateUiConfig("action", it.uppercase()) }
+                            else -> Unit
+                        }
+                        Text(
+                            "Selectors are evaluated only against the configured foreground package. Ambiguous matches fail closed; choose an occurrence only when the target is intentionally repeated.",
+                            color = Color(0xFF91A3AE),
+                            fontSize = 10.sp
+                        )
                     }
                     val ports = KotlinFlowGraphAdapter.inspectorOutputPortIds(node)
                     ports.forEach { port ->
@@ -585,4 +628,20 @@ fun AutomationStudio(
             color = Color(0xFF91A3AE), fontSize = 10.sp
         )
     }
+}
+
+
+@Composable
+private fun NodeConfigField(
+    value: String,
+    label: String,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true
+    )
 }

@@ -131,6 +131,17 @@ object ActionCapabilityRegistry {
             AutomationBlockType.HTTP_REQUEST ->
                 result(CapabilityStatus.SIMULATION_ONLY, "Network action execution is not yet admitted by the live dispatcher.")
 
+            AutomationBlockType.UI_TAP_NODE,
+            AutomationBlockType.UI_SET_TEXT,
+            AutomationBlockType.UI_SET_CHECKED,
+            AutomationBlockType.UI_SCROLL,
+            AutomationBlockType.UI_GLOBAL_ACTION ->
+                if (environment.accessibilityServiceEnabled) {
+                    result(CapabilityStatus.READY, "The user-enabled Accessibility node driver is connected; selectors are resolved against the foreground app only.")
+                } else {
+                    result(CapabilityStatus.USER_PERMISSION_REQUIRED, "UI automation requires explicit Accessibility service enablement.", "Enable MAINO EVOLVE in Android Accessibility settings.")
+                }
+
             AutomationBlockType.ACTION ->
                 if (environment.accessibilityServiceEnabled) {
                     result(CapabilityStatus.READY, "The user-enabled Accessibility provider is available; the action name and arguments are still validated at dispatch.")
