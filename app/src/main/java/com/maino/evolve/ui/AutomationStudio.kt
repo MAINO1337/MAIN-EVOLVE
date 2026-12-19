@@ -116,6 +116,7 @@ fun AutomationStudio(
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingCanvasConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
+    var nodeSearch by remember(selectedRecord?.id) { mutableStateOf("") }
     var simulationTrigger by remember { mutableStateOf("MANUAL") }
     var repeatMinutes by remember { mutableStateOf("60") }
     var dailyTime by remember { mutableStateOf("08:00") }
@@ -242,8 +243,26 @@ fun AutomationStudio(
                     }
             }
         }
+        OutlinedTextField(
+            value = nodeSearch,
+            onValueChange = { nodeSearch = it.take(80) },
+            label = { Text("Search blocks by name, type or configuration") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        val visibleNodes = nodes.withIndex().filter { (_, node) ->
+            KotlinFlowGraphAdapter.matchesNodeSearch(node, nodeSearch)
+        }
+        Text(
+            if (nodeSearch.isBlank()) "${nodes.size} BLOCKS" else "${visibleNodes.size} / ${nodes.size} MATCHING BLOCKS",
+            color = Color(0xFF91A3AE),
+            fontSize = 10.sp
+        )
         if (nodes.isEmpty()) Text("No blocks yet. Add a trigger to begin.", color = Color(0xFF91A3AE))
-        nodes.forEachIndexed { index, node ->
+        else if (visibleNodes.isEmpty()) Text("No blocks match this search.", color = Color(0xFF91A3AE))
+        visibleNodes.forEach { indexed ->
+            val index = indexed.index
+            val node = indexed.value
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
