@@ -4,6 +4,9 @@ import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationFlowValidator
 import com.maino.evolve.automation.AutomationNode
+import com.nexflow.core.flowschema.FlowExecution
+import com.nexflow.core.automation.execution.FlowRunScheduler
+import com.nexflow.core.automation.execution.ScheduledRun
 import com.nexflow.core.automation.executor.ActionExecutor
 import com.nexflow.core.automation.executor.ActionResult
 import com.nexflow.core.automation.interpreter.FlowInterpreter
@@ -27,6 +30,10 @@ import com.nexflow.core.automation.model.VariableType
 class NexFlowGraphRuntimeAdapter(
     private val validator: AutomationFlowValidator = AutomationFlowValidator()
 ) {
+    companion object {
+        // Shared across adapter instances so two workflows cannot manipulate the screen concurrently.
+        private val screenRunScheduler = FlowRunScheduler()
+    }
     private val actionTypes = mapOf(
         AutomationBlockType.OPEN_APP to ActionType.OPEN_APP,
         AutomationBlockType.OPEN_URL to ActionType.OPEN_URL,
@@ -114,18 +121,32 @@ class NexFlowGraphRuntimeAdapter(
         )
 
         val trace = mutableListOf("NEXFLOW INTERPRETER: trigger matched")
-        val result = try {
-            FlowInterpreter(executors).execute(
-                flow = engineFlow,
-                globalVariables = globalVariables,
-                onStep = { report: StepReport ->
-                    trace += buildString {
-                        append(report.actionType.name).append(": ").append(report.status.name)
-                        report.note?.let { append(" (").append(it).append(')') }
-                        report.errorMessage?.let { append(" — ").append(it) }
-                    }
-                }
+        val needsScreen = ordered.any {
+            it.type in setOf(
+                AutomationBlockType.UI_TAP_NODE,
+                AutomationBlockType.UI_SET_TEXT,
+                AutomationBlockType.UI_SET_CHECKED,
+                AutomationBlockType.UI_SCROLL,
+                AutomationBlockType.UI_GLOBAL_ACTION
             )
+        }
+        val scheduled = try {
+            screenRunScheduler.run(
+                execution = FlowExecution(),
+                needsScreen = needsScreen
+            ) {
+                FlowInterpreter(executors).execute(
+                    flow = engineFlow,
+                    globalVariables = globalVariables,
+                    onStep = { report: StepReport ->
+                        trace += buildString {
+                            append(report.actionType.name).append(": ").append(report.status.name)
+                            report.note?.let { append(" (").append(it).append(')') }
+                            report.errorMessage?.let { append(" — ").append(it) }
+                        }
+                    }
+                )
+            }
         } catch (error: Exception) {
             return WorkflowRuntimeResult(
                 completed = false,
@@ -133,6 +154,14 @@ class NexFlowGraphRuntimeAdapter(
                 variables = globalVariables.toMap(),
                 blockedReason = error.message ?: "NexFlow interpreter failed."
             )
+        }
+        val result = when (scheduled) {
+            is ScheduledRun.Finished -> scheduled.result
+            ScheduledRun.UiBusy -> return blocked(globalVariables, "Another workflow currently owns the accessibility screen session.")
+            ScheduledRun.UiQueueFull -> return blocked(globalVariables, "Accessibility screen execution queue is full.")
+            ScheduledRun.UiQueueTimedOut -> return blocked(globalVariables, "Timed out waiting for the accessibility screen session.")
+            ScheduledRun.RunTimedOut -> return blocked(globalVariables, "Workflow exceeded its bounded execution time.")
+            ScheduledRun.PauseTimedOut -> return blocked(globalVariables, "Workflow exceeded its permitted pause duration.")
         }
         return when (result) {
             InterpreterResult.Success -> WorkflowRuntimeResult(true, trace + "FLOW END", globalVariables.toMap())
