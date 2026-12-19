@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="evolve_accessibility_description">Optional user-enabled UI automation. MAINO EVOLVE reads the foreground app's accessibility tree only when an explicitly approved UI action requests it. Password and accessibility-sensitive nodes are excluded. Screen text is used transiently for the requested action and is not stored; keystrokes and notifications are not captured. Disable this service at any time in Android Accessibility settings.</string>
+    <string name="evolve_accessibility_description">Optional UI automation. When an approved UI action runs, MAINO EVOLVE reads the current foreground application accessibility tree. Password fields and sensitive nodes are excluded. Screen text is used only for that action and is not stored. The service does not capture keystrokes or notifications. Disable the service in Android Accessibility settings at any time.</string>
 </resources>
