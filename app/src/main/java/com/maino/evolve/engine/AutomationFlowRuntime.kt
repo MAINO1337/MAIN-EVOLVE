@@ -91,6 +91,11 @@ class AutomationFlowRuntime(
             val reason = validation.issues.joinToString { it.message }
             return WorkflowRuntimeResult(false, listOf("BLOCKED: $reason"), initialVariables, reason)
         }
+        if (flow.nodes.any { it.type == AutomationBlockType.SUBROUTINE ||
+                it.type == AutomationBlockType.FORK || it.type == AutomationBlockType.FIBER_STOP }) {
+            return WorkflowFiberGraphRuntime(actionDispatcher, conditionEvaluator, maxSteps)
+                .execute(flow, trigger, initialVariables)
+        }
         val entry = flow.nodes.single { it.type.family == "TRIGGER" }
         val expected = entry.config["event"] ?: entry.config["filter"] ?: entry.type.name
         if (trigger != expected && trigger != entry.type.name &&
