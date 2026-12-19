@@ -41,11 +41,13 @@ object WorkflowEventRouter {
                 val minimum = configured("minimumPercent").takeIf { it.isNotBlank() }?.toIntOrNull()
                 val maximum = configured("maximumPercent").takeIf { it.isNotBlank() }?.toIntOrNull()
                 val plugged = configured("plugged").takeIf { it.isNotBlank() }
-                val charging = configured("charging").takeIf { it.isNotBlank() }
-                if ((configured("minimumPercent").isNotBlank() && minimum == null) ||
+                // The observer emits Android's external-power "plugged" state, not
+                // BatteryManager's charging status. Reject the unsupported legacy key
+                // rather than silently creating a trigger that can never match.
+                if (configured("charging").isNotBlank() ||
+                    (configured("minimumPercent").isNotBlank() && minimum == null) ||
                     (configured("maximumPercent").isNotBlank() && maximum == null) ||
                     (plugged != null && plugged.toBooleanStrictOrNull() == null) ||
-                    (charging != null && charging.toBooleanStrictOrNull() == null) ||
                     (minimum != null && minimum !in 0..100) ||
                     (maximum != null && maximum !in 0..100) ||
                     (minimum != null && maximum != null && minimum > maximum)) return false
@@ -54,8 +56,7 @@ object WorkflowEventRouter {
                     (percent == null || percent !in 0..100 ||
                         (minimum != null && percent < minimum) ||
                         (maximum != null && percent > maximum))) return false
-                (plugged == null || fields["plugged"]?.toBooleanStrictOrNull() == plugged.toBooleanStrict()) &&
-                    (charging == null || fields["charging"]?.toBooleanStrictOrNull() == charging.toBooleanStrict())
+                plugged == null || fields["plugged"]?.toBooleanStrictOrNull() == plugged.toBooleanStrict()
             }
             AutomationBlockType.POWER_CONNECTED -> eventType == "POWER_CONNECTED"
             AutomationBlockType.SCREEN_STATE -> {
