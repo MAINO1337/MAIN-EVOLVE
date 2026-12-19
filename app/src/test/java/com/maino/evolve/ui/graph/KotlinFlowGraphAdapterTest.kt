@@ -12,6 +12,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KotlinFlowGraphAdapterTest {
+    @Test fun fiberBlocksExposeNewAndOkOutputPorts() {
+        val subroutine = AutomationNode(type = AutomationBlockType.SUBROUTINE)
+        val fork = AutomationNode(type = AutomationBlockType.FORK)
+
+        assertEquals(listOf("NEW", "OK"), KotlinFlowGraphAdapter.inspectorOutputPortIds(subroutine))
+        assertEquals(listOf("NEW", "OK"), KotlinFlowGraphAdapter.inspectorOutputPortIds(fork))
+    }
+
     @Test
     fun mapsCanonicalNodesAndConnectionsIntoEditorModels() {
         val flow = sampleFlow()
