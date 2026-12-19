@@ -10,3 +10,26 @@ MAINO EVOLVE includes adapted source from [ADSFAaron/NexFlow](https://github.com
 - Full upstream license: third_party/NexFlow-LICENSE
 
 Original copyright and license notices remain in the imported source files.
+
+## KotlinFlow graph editor
+
+MAINO EVOLVE uses the KotlinFlow Compose graph canvas through `KotlinFlowAutomationCanvas` and `KotlinFlowGraphAdapter`.
+
+- Dependency: `io.github.joaonart:kotlinflow:1.0.1`
+- Source: https://github.com/joaonart/KotlinFlow
+- License: MIT
+- Upstream revision checked: `524c8e336e2b66d2ffa801d4cdebdb0905719c00`
+- Integration: the graph canvas is interactive; EVOLVE's `AutomationFlow` remains canonical and editor state is translated through its adapter.
+
+The MIT license is retained in `third_party/KotlinFlow-LICENSE`.
+
+## Shizuku API
+
+MAINO EVOLVE uses the official Shizuku API/provider dependency for user-authorized privileged Android operations.
+
+- Dependencies: `dev.rikka.shizuku:api:13.1.5`, `dev.rikka.shizuku:provider:13.1.5`
+- Source: https://github.com/RikkaApps/Shizuku-API
+- License: MIT
+- Upstream revision checked: `5ab1d6f844ca6d24fff691bdaa3bc44c308ce1ca`
+
+The MIT license is retained in `third_party/Shizuku-API-LICENSE`.
