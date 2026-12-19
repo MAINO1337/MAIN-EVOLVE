@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import android.content.Intent
+import android.content.ComponentName
 import android.provider.Settings
 import android.net.Uri
 import android.content.Context
@@ -86,9 +87,13 @@ fun EvolveDashboard(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var usageAccessGranted by remember { mutableStateOf(UsageStatsObserver.hasUsageAccess(context)) }
+    var accessibilityServiceEnabled by remember { mutableStateOf(isEvolveAccessibilityServiceEnabled(context)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) usageAccessGranted = UsageStatsObserver.hasUsageAccess(context)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                usageAccessGranted = UsageStatsObserver.hasUsageAccess(context)
+                accessibilityServiceEnabled = isEvolveAccessibilityServiceEnabled(context)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -180,7 +185,15 @@ fun EvolveDashboard(
             }
             Switch(checked = taskCaptureEnabled, onCheckedChange = onTaskCaptureToggle)
         }
-        Text("Capture uses the currently enabled local signals. App names require optional Usage Access. No device actions are executed.", color = Color(0xFF82949F), fontSize = 10.sp)
+        Text("Capture uses local signals. UI step capture additionally requires the optional Accessibility service. During capture, only app package, view ID, view class and interaction type are stored; text, content descriptions, passwords, keystrokes and notifications are excluded.", color = Color(0xFF82949F), fontSize = 10.sp)
+        if (accessibilityServiceEnabled) {
+            Text("Accessibility service enabled. UI interaction metadata is collected only while Automate This capture is active.", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        } else {
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("ENABLE ACCESSIBILITY FOR UI TASK CAPTURE") }
+        }
         Text("AUTOMATE THIS — LEARNING INTELLIGENCE", style = MaterialTheme.typography.titleMedium)
         Text(
             when {
@@ -522,3 +535,16 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
 
 private fun formatLearningTimestamp(timestamp: Long): String =
     SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+
+private fun isEvolveAccessibilityServiceEnabled(context: Context): Boolean {
+    val enabled = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ).orEmpty()
+    val component = ComponentName(
+        context,
+        com.maino.evolve.accessibility.EvolveAccessibilityService::class.java
+    ).flattenToString()
+    return enabled.split(':').any { it.equals(component, ignoreCase = true) }
+}
