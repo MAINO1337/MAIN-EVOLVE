@@ -2,8 +2,13 @@ package com.nexflow.trigger
 
 import com.maino.evolve.engine.NexFlowTimeTriggerCalculator
 
-/** Compatibility bridge to EVOLVE's already-integrated NexFlow time-trigger calculation. */
+/** EVOLVE bridge preserving NexFlow's one-shot scheduling semantics. */
 object TimeTriggerScheduler {
-    fun computeNextFireTime(config: Map<String, String>, now: Long): Long? =
-        NexFlowTimeTriggerCalculator.computeNextFireTime(config, now)
+    fun computeNextFireTime(config: Map<String, String>, now: Long): Long? {
+        if (OnceTrigger.isOnce(config)) {
+            OnceTrigger.at(config)?.let { return it.takeIf { at -> at > now } }
+        }
+        val normalized = if (OnceTrigger.isOnce(config)) config + ("repeat" to "DAILY") else config
+        return NexFlowTimeTriggerCalculator.computeNextFireTime(normalized, now)
+    }
 }

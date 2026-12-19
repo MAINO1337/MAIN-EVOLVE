@@ -1,0 +1,85 @@
+package com.maino.evolve.automation
+
+import com.nexflow.core.flowschema.FlowCatalog
+import java.util.Base64
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NexFlowFlowImportAdapterTest {
+    private val catalog: FlowCatalog by lazy {
+        val stream = checkNotNull(javaClass.getResourceAsStream("/nexflow/flow-catalog.json"))
+        FlowCatalog.decode(stream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+    }
+
+    @Test fun importsSchemaValidatedLinearFlowAsDisabledReviewDraft() {
+        val bytes = validFlow().toByteArray()
+        val result = NexFlowFlowImportAdapter.importDocument(validFlow(), bytes, catalog)
+        val flow = (result as? AutomationImportResult.NativeFlow)?.flow
+        assertNotNull(flow)
+        flow!!
+        assertEquals("NEXFLOW_FLOW_APACHE2", flow.sourceFormat)
+        assertEquals("1", flow.sourceVersion)
+        assertTrue(flow.constraints.contains("IMPORTED_FLOW_DISABLED"))
+        assertTrue(flow.constraints.contains("USER_REVIEW_REQUIRED"))
+        assertEquals(Base64.getEncoder().encodeToString(bytes), flow.sourcePayloadBase64)
+        assertEquals(
+            listOf(
+                AutomationBlockType.APP_FOREGROUND,
+                AutomationBlockType.OPEN_APP,
+                AutomationBlockType.WAIT,
+                AutomationBlockType.END
+            ),
+            flow.nodes.map { it.type }
+        )
+        assertEquals("com.example.app", flow.nodes[0].config["packageName"])
+        assertEquals("com.example.app", flow.nodes[1].config["packageName"])
+        assertEquals("5000", flow.nodes[2].config["durationMs"])
+    }
+
+    @Test fun preservesUnsupportedKnownActionsAsOpaqueNonExecutableNodes() {
+        val text = validFlow().replace(
+            "\"type\":\"OPEN_APP\",\"config\":{\"package_name\":\"com.example.app\",\"fresh_start\":false}",
+            "\"type\":\"SEND_SMS\",\"config\":{\"number\":\"+27123456789\",\"message\":\"hello\"}"
+        )
+        val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
+        val flow = (result as? AutomationImportResult.NativeFlow)?.flow
+        assertNotNull(flow)
+        val opaque = flow!!.nodes.single { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+        assertEquals("ACTION_SEND_SMS", opaque.config["unmappedType"])
+        assertEquals("true", opaque.config["notExecutable"])
+        assertFalse(NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog) is AutomationImportResult.Unsupported)
+    }
+
+    @Test fun rejectsUnsupportedSchemaVersionsBeforeMapping() {
+        val invalid = validFlow().replace("\"schema_version\":1", "\"schema_version\":99")
+        val result = NexFlowFlowImportAdapter.importDocument(invalid, invalid.toByteArray(), catalog)
+        assertTrue(result is AutomationImportResult.Unsupported)
+    }
+
+    private fun validFlow() = """
+        {
+          "schema_version": 1,
+          "id": "550e8400-e29b-41d4-a716-446655440000",
+          "name": "Imported NexFlow test",
+          "description": "",
+          "author": null,
+          "tags": [],
+          "enabled": true,
+          "created_at": "2026-12-19T10:00:00Z",
+          "updated_at": "2026-12-19T10:00:00Z",
+          "triggers": [
+            {"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}
+          ],
+          "trigger_logic": "ANY",
+          "conditions": [],
+          "actions": [
+            {"id": "550e8400-e29b-41d4-a716-446655440002", "type": "OPEN_APP", "config": {"package_name": "com.example.app", "fresh_start": false}, "order": 0, "enabled": true},
+            {"id": "550e8400-e29b-41d4-a716-446655440003", "type": "DELAY", "config": {"duration_unit": "SEC", "duration_value": 5}, "order": 1, "enabled": true}
+          ],
+          "variables": []
+        }
+    """.trimIndent()
+}
