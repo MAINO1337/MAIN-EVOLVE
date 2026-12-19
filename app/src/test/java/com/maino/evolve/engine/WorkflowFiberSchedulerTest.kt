@@ -75,6 +75,28 @@ class WorkflowFiberSchedulerTest {
         assertEquals(WorkflowFiberStatus.COMPLETED, result.fibers.first { it.id == "detached" }.status)
     }
 
+    @Test fun forkFailureDoesNotCancelParentFiber() {
+        val coordinator = WorkflowFiberCoordinator("root")
+        var forkCreated = false
+        val result = WorkflowFiberScheduler(10).run(coordinator) { fiber, state ->
+            when (fiber.id) {
+                "root" -> {
+                    if (!forkCreated) {
+                        forkCreated = true
+                        state.startFork("root", "fork")
+                    }
+                    WorkflowFiberStep.Complete
+                }
+                "fork" -> WorkflowFiberStep.Fail("isolated fork failure")
+                else -> WorkflowFiberStep.Fail("Unexpected fiber.")
+            }
+        }
+
+        assertFalse(result.completed)
+        assertEquals(WorkflowFiberStatus.COMPLETED, result.fibers.first { it.id == "root" }.status)
+        assertEquals(WorkflowFiberStatus.FAILED, result.fibers.first { it.id == "fork" }.status)
+    }
+
     @Test fun allFibersShareOneStepBudget() {
         val coordinator = WorkflowFiberCoordinator("root")
         val result = WorkflowFiberScheduler(2).run(coordinator) { fiber, state ->
