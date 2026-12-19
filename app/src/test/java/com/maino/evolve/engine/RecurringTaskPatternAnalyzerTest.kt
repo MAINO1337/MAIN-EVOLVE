@@ -41,6 +41,23 @@ class RecurringTaskPatternAnalyzerTest {
         )).isEmpty())
     }
 
+    @Test fun rejectsThreeSessionsClusteredOnOnlyOneOrTwoDays() {
+        val hour = 60L * 60L * 1000L
+        val sameDay = analyzer.analyse(listOf(
+            session(43_200_000L),
+            session(43_200_000L + 2 * hour),
+            session(43_200_000L + 4 * hour)
+        ))
+        assertTrue(sameDay.isEmpty())
+
+        val onlyTwoDays = analyzer.analyse(listOf(
+            session(43_200_000L),
+            session(43_200_000L + 86_400_000L),
+            session(43_200_000L + 86_400_000L + 2 * hour)
+        ))
+        assertTrue(onlyTwoDays.isEmpty())
+    }
+
     @Test fun acceptsSmallTimingJitterButRejectsHighVariance() {
         val day = 86_400_000L
         val stable = analyzer.analyse(listOf(
@@ -69,6 +86,30 @@ class RecurringTaskPatternAnalyzerTest {
         assertTrue(runCatching {
             analyzer.analyse(emptyList(), minimumIntervalMillis = 0L)
         }.isFailure)
+    }
+
+    @Test fun doesNotMergeDifferentEventOrdersIntoOneRecurringPattern() {
+        val day = 86_400_000L
+        fun orderedSession(start: Long, suffix: String, types: List<String>): TaskSession {
+            val events = types.mapIndexed { index, type ->
+                DeviceEvent("$suffix-$index", type, "test", start + index, "")
+            }
+            return TaskSession(start, start + types.size, events, types, "")
+        }
+        val firstOrder = listOf("SCREEN_ON", "NETWORK_AVAILABLE", "SCREEN_OFF")
+        val secondOrder = listOf("SCREEN_ON", "SCREEN_OFF", "NETWORK_AVAILABLE")
+        val sessions = listOf(
+            orderedSession(1_000_000L, "a", firstOrder),
+            orderedSession(1_000_000L + day, "b", firstOrder),
+            orderedSession(1_000_000L + 2 * day, "c", firstOrder),
+            orderedSession(5_000_000L, "d", secondOrder),
+            orderedSession(5_000_000L + day, "e", secondOrder),
+            orderedSession(5_000_000L + 2 * day, "f", secondOrder)
+        )
+        val result = analyzer.analyse(sessions)
+        assertEquals(2, result.size)
+        assertTrue(result.any { it.eventSignature == "SCREEN_ON|NETWORK_AVAILABLE|SCREEN_OFF" })
+        assertTrue(result.any { it.eventSignature == "SCREEN_ON|SCREEN_OFF|NETWORK_AVAILABLE" })
     }
 
     @Test fun doesNotOverflowNextPrediction() {

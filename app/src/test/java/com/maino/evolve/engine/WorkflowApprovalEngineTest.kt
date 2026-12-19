@@ -37,6 +37,25 @@ class WorkflowApprovalEngineTest {
         assertFalse(engine.isCurrent(flow.copy(name = "Changed"), receipt))
     }
 
+    @Test fun approvedUiActionsCarryAnExplicitAccessibilityControlCapability() {
+        val trigger = AutomationNode(id = "ui-trigger", type = AutomationBlockType.TRIGGER)
+        val tap = AutomationNode(
+            id = "ui-tap",
+            type = AutomationBlockType.UI_TAP_NODE,
+            config = mapOf("packageName" to "com.example.app", "resourceId" to "com.example.app:id/continue")
+        )
+        val end = AutomationNode(id = "ui-end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            id = "ui-approval",
+            name = "UI approval",
+            nodes = listOf(trigger, tap, end),
+            connections = listOf(AutomationConnection("ui-trigger", "NEXT", "ui-tap"), AutomationConnection("ui-tap", "NEXT", "ui-end"))
+        )
+        val assessment = WorkflowApprovalEngine().assess(flow)
+        assertTrue(assessment.blockedReasons.toString(), assessment.approvable)
+        assertTrue("ACCESSIBILITY_CONTROL" in assessment.requiredCapabilities)
+    }
+
     @Test fun unsupportedBlocksCannotBeApproved() {
         val flow = validFlow().copy(
             nodes = validFlow().nodes + AutomationNode(

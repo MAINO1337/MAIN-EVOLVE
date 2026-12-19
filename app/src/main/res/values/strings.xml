@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="evolve_accessibility_description">Optional user-enabled automation controls. EVOLVE can perform explicitly approved taps and Back or Home actions. It does not read screen text, inspect window contents, capture keystrokes, or read notifications.</string>
+    <string name="evolve_accessibility_description">Optional UI automation and explicit Automate This capture. While task capture is active, the service records interaction metadata such as app package, view ID, view class and interaction type only. It does not record text, content descriptions, keystrokes, password values or notifications. Approved UI actions read the accessibility tree on demand; password and accessibility-sensitive nodes are excluded, and screen text is not stored. Disable the service in Android Accessibility settings at any time.</string>
 </resources>

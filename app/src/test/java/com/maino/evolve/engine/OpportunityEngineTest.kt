@@ -5,12 +5,56 @@ import org.junit.Test
 
 class OpportunityEngineTest {
     @Test fun createsSafeDraftFromKnownTrigger() {
-        val pattern = PatternSequence("NETWORK_AVAILABLE", "NETWORK_LOST", 3, 0.75)
+        val pattern = PatternSequence("WIFI_CONNECTED", "WIFI_DISCONNECTED", 3, 0.75)
         val opportunity = OpportunityEngine().suggest(listOf(pattern)).single()
-        assertEquals("NETWORK_LOST", opportunity.trigger)
-        assertEquals("TRIGGER:NETWORK_LOST", opportunity.steps.first())
+        assertEquals("WIFI_DISCONNECTED", opportunity.trigger)
+        assertEquals("TRIGGER:WIFI_DISCONNECTED", opportunity.steps.first())
         assertEquals("END", opportunity.steps.last())
         assertFalse(opportunity.steps.any { it.startsWith("EXTERNAL:") })
+    }
+
+    @Test fun onlySuggestsTriggersThatHaveARealRouterPath() {
+        val wifi = PatternSequence("WIFI_CONNECTED", "WIFI_DISCONNECTED", 4, 0.8)
+        val genericNetwork = PatternSequence("NETWORK_AVAILABLE", "NETWORK_LOST", 4, 0.8)
+        assertEquals("WIFI_DISCONNECTED", OpportunityEngine().suggest(listOf(wifi)).single().trigger)
+        assertTrue(OpportunityEngine().suggest(listOf(genericNetwork)).isEmpty())
+    }
+
+    @Test fun createsEditableUiDraftFromCompletedCaptureMetadata() {
+        val events = listOf(
+            com.maino.evolve.data.DeviceEvent("1", "UI_NODE_CLICKED", "AutomateThisAccessibility", 1_000L, "click",
+                "packageName=com.example.app;viewId=com.example.app:id/open;className=android.widget.Button;clickable=true"),
+            com.maino.evolve.data.DeviceEvent("2", "UI_NODE_FOCUSED", "AutomateThisAccessibility", 1_500L, "focus",
+                "packageName=com.example.app;viewId=com.example.app:id/search;className=android.widget.EditText;editable=true"),
+            com.maino.evolve.data.DeviceEvent("3", "UI_NODE_SCROLLED", "AutomateThisAccessibility", 2_000L, "scroll",
+                "packageName=com.example.app;viewId=com.example.app:id/list;className=android.widget.ListView;direction=DOWN")
+        )
+        val opportunity = OpportunityEngine().suggestCapturedUiTask(events)!!
+        assertEquals("APP_FOREGROUND", opportunity.trigger)
+        assertEquals(2, opportunity.uiActions.size)
+        assertEquals(UiDraftActionType.TAP, opportunity.uiActions[0].type)
+        assertEquals(UiDraftActionType.SCROLL, opportunity.uiActions[1].type)
+        assertEquals(1, opportunity.textEntryStepCount)
+        assertTrue(opportunity.rationale.contains("Text values were not recorded"))
+    }
+
+    @Test fun ignoresUnstableOrCrossPackageUiTargets() {
+        val events = listOf(
+            com.maino.evolve.data.DeviceEvent("1", "UI_NODE_CLICKED", "capture", 1_000L, "click",
+                "packageName=com.example.app;className=android.widget.Button"),
+            com.maino.evolve.data.DeviceEvent("2", "UI_NODE_CLICKED", "capture", 2_000L, "click",
+                "packageName=com.other.app;viewId=com.other.app:id/open")
+        )
+        assertTrue(OpportunityEngine().suggestCapturedUiTask(events) == null)
+    }
+
+    @Test fun rejectsNonFiniteOrOutOfRangeConfidence() {
+        val invalid = listOf(
+            PatternSequence("SCREEN_ON", "SCREEN_OFF", 3, Double.NaN),
+            PatternSequence("SCREEN_ON", "SCREEN_OFF", 3, 1.1),
+            PatternSequence("SCREEN_ON", "SCREEN_OFF", 3, -0.1)
+        )
+        assertTrue(OpportunityEngine().suggest(invalid).isEmpty())
     }
 
     @Test fun ignoresUnsupportedTriggers() {

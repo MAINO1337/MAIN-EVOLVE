@@ -21,6 +21,10 @@ class AutomationImportServiceTest {
         val imported = result as AutomationImportResult.AutomateFloRecognized
         assertEquals(1, imported.header.topLevelObjectCount)
         assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), imported.originalBase64)
+        assertEquals(114, imported.compatibility?.sourceVersion)
+        assertTrue(imported.compatibility?.originalPayloadPreserved == true)
+        assertFalse(imported.compatibility?.fullyDecoded == true)
+        assertFalse(imported.compatibility?.nativeValidationPassed == true)
     }
 
     @Test fun rejectsNativeFlowWithoutValidTriggerGraph() {

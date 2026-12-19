@@ -69,6 +69,14 @@ class AutomateThisLearningEngine(
             analysisEvents,
             minimumObservations = minimumRecurrenceObservations
         )
+        val capturedUiOpportunity = if (capture?.endedAt != null) {
+            opportunityEngine.suggestCapturedUiTask(captureEvents)
+        } else null
+        val draftOpportunities = listOfNotNull(capturedUiOpportunity) +
+            opportunityEngine.suggest(sequences, analysisEvents)
+        val timingEvents = analysisEvents.filter {
+            it.type in TriggerTimingPredictor.SUPPORTED_TIMING_EVENT_TYPES
+        }
         return AutomateThisLearningReport(
             analysedEventCount = analysisEvents.size,
             sequences = sequences,
@@ -76,12 +84,12 @@ class AutomateThisLearningEngine(
             taskSessions = sessions,
             activityHypotheses = activityHypotheses,
             recurringTaskPatterns = recurringTaskPatterns,
-            draftOpportunities = opportunityEngine.suggest(sequences, analysisEvents),
+            draftOpportunities = draftOpportunities,
             captureActive = capture?.active ?: false,
             captureEventCount = captureEvents.size,
             captureStartTimestamp = capture?.startedAt,
             captureCompleted = capture?.endedAt != null,
-            triggerTimingSuggestions = triggerTimingPredictor.suggest(analysisEvents)
+            triggerTimingSuggestions = triggerTimingPredictor.suggest(timingEvents)
         )
     }
 }

@@ -1,5 +1,7 @@
 package com.maino.evolve.automation
 
+import com.maino.evolve.engine.AutomateExpressionEvaluator
+
 data class VirtualDeviceState(
     val networkAvailable: Boolean = true,
     val batteryPercent: Int = 75,
@@ -16,6 +18,13 @@ data class AutomationSimulationResult(
     val trace: List<String>,
     val finalState: VirtualDeviceState,
     val blockedReason: String? = null
+)
+
+private data class SimulationForEachEntry(val value: Any?, val index: Int, val key: String? = null)
+private data class SimulationForEachState(
+    val entries: List<SimulationForEachEntry>,
+    var nextIndex: Int = 0,
+    var currentAssigned: Boolean = false
 )
 
 /** Runs supported flow logic against in-memory state. No Android services or external actions are invoked. */
@@ -51,6 +60,7 @@ class AutomationFlowSimulator(
         var currentId = flow.connections.firstOrNull { it.fromNodeId == start.id && it.fromPort == "NEXT" }?.toNodeId
         val trace = mutableListOf("TRIGGER MATCH: " + trigger)
         val visits = mutableMapOf<String, Int>()
+        val forEachStates = mutableMapOf<String, SimulationForEachState>()
         var steps = 0
 
         while (currentId != null && steps++ < maxSteps) {
@@ -58,7 +68,7 @@ class AutomationFlowSimulator(
                 ?: return AutomationSimulationResult(false, trace, state, "Connection points to a missing block.")
             val visitCount = (visits[node.id] ?: 0) + 1
             visits[node.id] = visitCount
-            if (visitCount > 101) {
+            if (visitCount > maxSteps) {
                 return AutomationSimulationResult(false, trace + "BLOCKED: iteration safety limit reached.", state, "Iteration safety limit reached.")
             }
 
@@ -129,6 +139,50 @@ class AutomationFlowSimulator(
                     }
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
+                }
+                AutomationBlockType.FOR_EACH -> {
+                    val iteration = try {
+                        forEachStates.getOrPut(node.id) { createForEachState(node, state) }
+                    } catch (error: Exception) {
+                        val reason = "For Each container is invalid: " + (error.message ?: "unsupported container")
+                        return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                    }
+                    val until = node.config["until"].orEmpty()
+                    val stop = if (iteration.currentAssigned && until.isNotBlank()) {
+                        try {
+                            AutomateExpressionEvaluator.truthy(
+                                AutomateExpressionEvaluator.evaluate(until, expressionVariables(state))
+                            )
+                        } catch (error: Exception) {
+                            val reason = "For Each Until expression is invalid: " + (error.message ?: "unsupported expression")
+                            return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                        }
+                    } else false
+                    if (stop || iteration.nextIndex >= iteration.entries.size) {
+                        forEachStates.remove(node.id)
+                        trace += if (stop) "SIMULATED FOR EACH STOPPED BY UNTIL" else "SIMULATED FOR EACH COMPLETE"
+                        currentId = edge(flow, node.id, "OK")
+                        if (currentId == null) {
+                            trace += "FLOW END"
+                            return AutomationSimulationResult(true, trace, state)
+                        }
+                    } else {
+                        val entry = iteration.entries[iteration.nextIndex++]
+                        iteration.currentAssigned = true
+                        node.config["valueVariable"]?.takeIf { it.isNotBlank() }?.let { name ->
+                            state = state.copy(variables = putVariable(state.variables, name,
+                                AutomateExpressionEvaluator.toExpressionSource(entry.value)))
+                        }
+                        node.config["indexVariable"]?.takeIf { it.isNotBlank() }?.let { name ->
+                            state = state.copy(variables = putVariable(state.variables, name, entry.index.toString() + ".0"))
+                        }
+                        node.config["keyVariable"]?.takeIf { it.isNotBlank() }?.let { name ->
+                            state = state.copy(variables = putVariable(state.variables, name,
+                                AutomateExpressionEvaluator.toExpressionSource(entry.key)))
+                        }
+                        trace += "SIMULATED FOR EACH ENTRY " + entry.index
+                        currentId = edge(flow, node.id, "DO")
+                    }
                 }
                 AutomationBlockType.LOOP -> {
                     val limit = (node.config["maxIterations"]?.toIntOrNull() ?: 1).coerceIn(1, 100)
@@ -249,9 +303,23 @@ class AutomationFlowSimulator(
                     trace += "LABEL: " + node.config["label"].orEmpty()
                     currentId = edge(flow, node.id, "NEXT")
                 }
+                AutomationBlockType.UI_TAP_NODE,
+                AutomationBlockType.UI_SET_TEXT,
+                AutomationBlockType.UI_SET_CHECKED,
+                AutomationBlockType.UI_SCROLL,
+                AutomationBlockType.UI_GLOBAL_ACTION -> {
+                    val reason = "UI automation is never executed in the sandbox; it requires the user-enabled Accessibility service and a separately approved live workflow."
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                }
                 AutomationBlockType.ACTION -> {
-                    trace += "SIMULATED ACTION: " + node.title
-                    currentId = edge(flow, node.id, "NEXT")
+                    val reason = "Generic action block has no concrete simulator implementation: " + node.title
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                }
+                AutomationBlockType.SUBROUTINE,
+                AutomationBlockType.FORK,
+                AutomationBlockType.FIBER_STOP -> {
+                    val reason = "Fiber control requires the cooperative graph runtime and is not simulated yet: " + node.type.name
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
                 }
                 AutomationBlockType.OPAQUE_IMPORTED -> {
                     val reason = "Imported block is not decoded: " + node.title
@@ -263,6 +331,47 @@ class AutomationFlowSimulator(
             }
         }
         return AutomationSimulationResult(false, trace + "BLOCKED: step budget exhausted.", state, "Maximum simulation steps exceeded.")
+    }
+
+    private fun expressionVariables(state: VirtualDeviceState): Map<String, String> =
+        state.variables +
+            state.arrays.mapValues { (_, values) -> AutomateExpressionEvaluator.toExpressionSource(values) } +
+            state.dictionaries.mapValues { (_, entries) -> AutomateExpressionEvaluator.toExpressionSource(entries) }
+
+    private fun putVariable(variables: Map<String, String>, name: String, value: String): Map<String, String> {
+        val existing = variables.keys.firstOrNull { it.equals(name, ignoreCase = true) } ?: name
+        return variables + (existing to value)
+    }
+
+    private fun createForEachState(node: AutomationNode, state: VirtualDeviceState): SimulationForEachState {
+        val container = AutomateExpressionEvaluator.evaluate(
+            node.config["container"].orEmpty(), expressionVariables(state)
+        )
+        val entries = when (container) {
+            is List<*> -> container.toList().mapIndexed { index, value -> SimulationForEachEntry(value, index) }
+            is Map<*, *> -> container.entries.toList().mapIndexed { index, entry ->
+                SimulationForEachEntry(entry.value, index, AutomateExpressionEvaluator.stringify(entry.key))
+            }
+            is String -> container.codePoints().toArray().mapIndexed { index, codePoint ->
+                SimulationForEachEntry(String(Character.toChars(codePoint)), index)
+            }
+            is java.math.BigInteger -> {
+                require(container.signum() >= 0 && container <= java.math.BigInteger.valueOf(maxSteps.toLong())) {
+                    "Numeric iteration count must be between 0 and $maxSteps."
+                }
+                (0 until container.toInt()).map { index -> SimulationForEachEntry(index.toDouble(), index) }
+            }
+            is Number -> {
+                val count = container.toDouble()
+                require(count.isFinite() && count >= 0.0 && count <= maxSteps && count % 1.0 == 0.0) {
+                    "Numeric iteration count must be a whole number between 0 and $maxSteps."
+                }
+                (0 until count.toInt()).map { index -> SimulationForEachEntry(index.toDouble(), index) }
+            }
+            else -> throw IllegalArgumentException("Container must be an array, dictionary, text or iteration count.")
+        }
+        require(entries.size <= maxSteps) { "Container exceeds the simulation iteration safety budget ($maxSteps)." }
+        return SimulationForEachState(entries)
     }
 
     private fun resolveValue(expression: String, state: VirtualDeviceState): String {

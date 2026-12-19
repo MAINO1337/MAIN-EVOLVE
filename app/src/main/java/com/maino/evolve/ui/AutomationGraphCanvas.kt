@@ -177,6 +177,7 @@ fun AutomationGraphCanvas(
                         com.maino.evolve.automation.AutomationBlockType.CHECK_WIFI_SSID,
                         com.maino.evolve.automation.AutomationBlockType.CHECK_TIME_RANGE -> listOf("YES", "NO")
                         com.maino.evolve.automation.AutomationBlockType.LOOP -> listOf("NEXT", "ERROR")
+                        com.maino.evolve.automation.AutomationBlockType.FOR_EACH -> listOf("DO", "OK")
                         else -> listOf("NEXT")
                     }
                     androidx.compose.foundation.layout.Row {

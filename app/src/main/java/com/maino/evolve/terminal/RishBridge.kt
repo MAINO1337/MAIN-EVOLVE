@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -122,17 +124,37 @@ object RishBridge {
         }
     }
 
-    private fun replacePrivateFile(context: Context, filename: String, bytes: ByteArray) {
-        val target = File(context.filesDir, filename)
-        val temporary = File(context.filesDir, "$filename.tmp")
-        if (temporary.exists()) check(temporary.delete()) { "Could not clear temporary Rish file." }
-        FileOutputStream(temporary).use { output ->
-            output.write(bytes)
-            output.fd.sync()
+    private fun replacePrivateFile(context: Context, filename: String, bytes: ByteArray) =
+        replacePrivateFile(context.filesDir, filename, bytes)
+
+    /**
+     * Writes and fsyncs a same-directory temporary file, then atomically replaces
+     * the target. If atomic replacement is unavailable, fail without deleting the
+     * working script/DEX; never destroy the old executable before the new one lands.
+     */
+    internal fun replacePrivateFile(directory: File, filename: String, bytes: ByteArray) {
+        require(filename.isNotBlank() && File(filename).name == filename) {
+            "Rish destination must be a simple private filename."
         }
-        if (target.exists()) check(target.setWritable(true, true))
-        if (target.exists()) check(target.delete()) { "Could not replace existing Rish file." }
-        check(temporary.renameTo(target)) { "Could not move new Rish file into place." }
+        require(bytes.isNotEmpty()) { "Rish replacement file cannot be empty." }
+        if (!directory.exists()) check(directory.mkdirs()) { "Could not create private Rish directory." }
+        val target = File(directory, filename)
+        val temporary = File(directory, "$filename.tmp")
+        if (temporary.exists()) check(temporary.delete()) { "Could not clear temporary Rish file." }
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(bytes)
+                output.fd.sync()
+            }
+            Files.move(
+                temporary.toPath(),
+                target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
     }
 }
 

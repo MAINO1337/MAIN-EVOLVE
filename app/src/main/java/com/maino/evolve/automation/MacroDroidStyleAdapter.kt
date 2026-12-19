@@ -12,25 +12,41 @@ import java.util.UUID
 object MacroDroidStyleAdapter {
     fun importMacroJson(raw: String): AutomationFlow {
         val root = JSONObject(raw)
+        // Our own v2 interchange embeds the canonical graph for lossless round-trip.
+        // Third-party MacroDroid-like JSON without this field uses the conservative mapper below.
+        root.optJSONObject("mainoFlow")?.let { return AutomationFlowCodec.decode(it.toString()) }
         val name = root.optString("name", "Imported macro")
-        val nodes = mutableListOf<AutomationNode>()
-        val trigger = root.optString("trigger", "MANUAL")
-        nodes += AutomationNode(
-            type = mapTrigger(trigger),
-            title = trigger,
-            config = mapOf("sourceTrigger" to trigger)
+        val triggerName = root.optString("trigger", "MANUAL")
+        val trigger = AutomationNode(
+            type = mapTrigger(triggerName),
+            title = triggerName,
+            config = mapOf("sourceTrigger" to triggerName)
         )
-        appendItems(root.optJSONArray("actions"), nodes, false)
-        appendItems(root.optJSONArray("constraints"), nodes, true)
-        if (nodes.none { it.type == AutomationBlockType.END }) {
-            nodes += AutomationNode(type = AutomationBlockType.END)
+        val constraints = mutableListOf<AutomationNode>()
+        val actions = mutableListOf<AutomationNode>()
+        appendItems(root.optJSONArray("constraints"), constraints)
+        appendItems(root.optJSONArray("actions"), actions)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val nodes = listOf(trigger) + constraints + actions + end
+        val connections = mutableListOf<AutomationConnection>()
+        if (constraints.isEmpty()) {
+            connections += AutomationConnection(trigger.id, "NEXT", actions.firstOrNull()?.id ?: end.id)
+        } else {
+            connections += AutomationConnection(trigger.id, "NEXT", constraints.first().id)
+            constraints.forEachIndexed { index, condition ->
+                val successTarget = constraints.getOrNull(index + 1)?.id ?: actions.firstOrNull()?.id ?: end.id
+                connections += AutomationConnection(condition.id, "YES", successTarget)
+                connections += AutomationConnection(condition.id, "NO", end.id)
+            }
         }
-        val edges = nodes.zipWithNext().map { (a, b) -> AutomationConnection(a.id, "NEXT", b.id) }
+        actions.forEachIndexed { index, action ->
+            connections += AutomationConnection(action.id, "NEXT", actions.getOrNull(index + 1)?.id ?: end.id)
+        }
         return AutomationFlow(
             id = UUID.randomUUID().toString(),
             name = name,
             nodes = nodes,
-            connections = edges,
+            connections = connections,
             sourceFormat = "MACRODROID_STYLE_JSON"
         )
     }
@@ -46,25 +62,32 @@ object MacroDroidStyleAdapter {
         }
         return JSONObject()
             .put("format", "MAINO_MACRO_INTERCHANGE")
-            .put("version", 1)
+            .put("version", 2)
             .put("name", flow.name)
             .put("trigger", trigger?.config?.get("sourceTrigger") ?: trigger?.type?.name ?: "MANUAL")
             .put("actions", actions)
             .put("constraints", constraints)
+            .put("mainoFlow", JSONObject(AutomationFlowCodec.encode(flow)))
             .toString(2)
     }
 
-    private fun appendItems(items: JSONArray?, nodes: MutableList<AutomationNode>, constraints: Boolean) {
+    private fun appendItems(items: JSONArray?, nodes: MutableList<AutomationNode>) {
         if (items == null) return
         for (index in 0 until items.length()) {
             val item = items.optJSONObject(index) ?: continue
             val typeName = item.optString("type", item.optString("name", "ACTION"))
-            val type = runCatching { AutomationBlockType.valueOf(typeName) }
-                .getOrElse { if (constraints) AutomationBlockType.CONDITION else AutomationBlockType.ACTION }
+            val parsedType = runCatching { AutomationBlockType.valueOf(typeName) }.getOrNull()
+            val type = parsedType ?: AutomationBlockType.OPAQUE_IMPORTED
             val config = item.keys().asSequence()
                 .filter { it !in setOf("type", "name") }
-                .associateWith { item.optString(it) }
-            nodes += AutomationNode(type = type, title = item.optString("name", type.displayName), config = config)
+                .associateWith { item.optString(it) } + if (parsedType == null) {
+                    mapOf("sourceMacroType" to typeName, "rawMacroItem" to item.toString())
+                } else emptyMap()
+            nodes += AutomationNode(
+                type = type,
+                title = item.optString("name", type.displayName),
+                config = config
+            )
         }
     }
 
