@@ -8,6 +8,7 @@ import io.github.kotlinflow.models.EmptyEdgeData
 import io.github.kotlinflow.models.Node
 import io.github.kotlinflow.models.XYPosition
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,6 +67,19 @@ class KotlinFlowGraphAdapterTest {
 
         assertEquals("onComplete", updated.connections.single().sourceBranch)
         assertEquals(flow.sourcePayloadBase64, updated.sourcePayloadBase64)
+    }
+
+
+    @Test
+    fun newCanvasEdgesDoNotInheritAnUnrelatedImportedConnectorLabel() {
+        val flow = sampleFlow().copy(
+            connections = listOf(AutomationConnection("trigger", "TRUE", "action", "onComplete"))
+        )
+        val graph = KotlinFlowGraphAdapter.toEditorGraph(flow)
+        val replacementEdge = graph.edges.single().copy(target = "missing-target")
+        val updated = KotlinFlowGraphAdapter.applyEditorGraph(flow, graph.nodes, listOf(replacementEdge))
+
+        assertNull(updated.connections.single().sourceBranch)
     }
 
     @Test
