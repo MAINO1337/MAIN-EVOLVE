@@ -33,6 +33,12 @@ class MotionPickupDetectorTest {
     }
 
     @Test fun rejectsInvalidSensorSamplesAndInvalidThresholds() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            MotionPickupDetector(jerkThreshold = Double.NaN)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            MotionPickupDetector(proximityWindowMs = 50L)
+        }
         val detector = MotionPickupDetector()
         detector.onProximity(Float.NaN, 5f, 1_050L)
         assertFalse(detector.onAcceleration(Float.POSITIVE_INFINITY, 0f, 9.8f, 1_100L))
