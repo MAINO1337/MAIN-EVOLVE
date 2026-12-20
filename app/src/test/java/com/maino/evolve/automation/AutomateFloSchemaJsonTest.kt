@@ -74,6 +74,32 @@ class AutomateFloSchemaJsonTest {
         }
     }
 
+    @Test fun rejectsUnknownEntryAndOperationMetadata() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"singleton","future":true}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf","future":true}]}}"""
+            )
+        }
+    }
+
+    @Test fun rejectsNonCanonicalIdsAndNonNumericDeclaredIds() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"01000":{"id":1000,"cls":"example.Bad","kind":"singleton"}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":"1000","cls":"example.Bad","kind":"singleton"}}"""
+            )
+        }
+    }
+
     @Test fun permitsLegacyPairMetadataOnlyOnVarargs() {
         assertThrows(IllegalArgumentException::class.java) {
             AutomateFloSchemaJson.parse(
