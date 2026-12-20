@@ -27,13 +27,19 @@ class WorkflowApprovalEngine(
         AutomationBlockType.TRIGGER,
         AutomationBlockType.WIFI_CONNECTED,
         AutomationBlockType.WIFI_DISCONNECTED,
+        AutomationBlockType.NETWORK_AVAILABLE,
+        AutomationBlockType.NETWORK_LOST,
+        AutomationBlockType.NETWORK_VALIDATED,
+        AutomationBlockType.NETWORK_UNVALIDATED,
         AutomationBlockType.BATTERY_CHANGED,
         AutomationBlockType.POWER_CONNECTED,
+        AutomationBlockType.POWER_DISCONNECTED,
         AutomationBlockType.SCREEN_STATE,
         AutomationBlockType.TIME_OF_DAY,
         AutomationBlockType.APP_FOREGROUND,
         AutomationBlockType.SIGNIFICANT_MOTION,
         AutomationBlockType.DEVICE_PICKUP,
+        AutomationBlockType.NOTIFICATION_RECEIVED,
         AutomationBlockType.CONDITION,
         AutomationBlockType.CHECK_NETWORK,
         AutomationBlockType.CHECK_BATTERY,
@@ -62,6 +68,9 @@ class WorkflowApprovalEngine(
         val capabilities = buildSet {
             if (flow.nodes.any { it.type == AutomationBlockType.APP_FOREGROUND }) {
                 add("ACCESSIBILITY_OBSERVATION")
+            }
+            if (flow.nodes.any { it.type == AutomationBlockType.NOTIFICATION_RECEIVED }) {
+                add("NOTIFICATION_LISTENER_ACCESS")
             }
             if (flow.nodes.any {
                     it.type == AutomationBlockType.UI_TAP_NODE ||

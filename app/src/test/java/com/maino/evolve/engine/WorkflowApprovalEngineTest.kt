@@ -25,6 +25,13 @@ class WorkflowApprovalEngineTest {
         )
     }
 
+    private fun withTrigger(type: AutomationBlockType): AutomationFlow {
+        val flow = validFlow()
+        return flow.copy(nodes = flow.nodes.map {
+            if (it.id == "trigger") it.copy(type = type) else it
+        })
+    }
+
     @Test fun explicitConfirmationIsRequired() {
         assertTrue(WorkflowApprovalEngine().approve(validFlow(), false).isFailure)
     }
@@ -56,26 +63,35 @@ class WorkflowApprovalEngineTest {
         assertTrue("ACCESSIBILITY_CONTROL" in assessment.requiredCapabilities)
     }
 
-    @Test fun significantMotionTriggerCanBeApproved() {
-        val flow = validFlow().copy(
-            nodes = validFlow().nodes.map {
-                if (it.id == "trigger") it.copy(type = AutomationBlockType.SIGNIFICANT_MOTION) else it
-            }
+    @Test fun everyImplementedEventTriggerCanPassApprovalAdmission() {
+        val supported = listOf(
+            AutomationBlockType.TRIGGER,
+            AutomationBlockType.WIFI_CONNECTED,
+            AutomationBlockType.WIFI_DISCONNECTED,
+            AutomationBlockType.NETWORK_AVAILABLE,
+            AutomationBlockType.NETWORK_LOST,
+            AutomationBlockType.NETWORK_VALIDATED,
+            AutomationBlockType.NETWORK_UNVALIDATED,
+            AutomationBlockType.BATTERY_CHANGED,
+            AutomationBlockType.POWER_CONNECTED,
+            AutomationBlockType.POWER_DISCONNECTED,
+            AutomationBlockType.SCREEN_STATE,
+            AutomationBlockType.TIME_OF_DAY,
+            AutomationBlockType.APP_FOREGROUND,
+            AutomationBlockType.SIGNIFICANT_MOTION,
+            AutomationBlockType.DEVICE_PICKUP,
+            AutomationBlockType.NOTIFICATION_RECEIVED
         )
-        val assessment = WorkflowApprovalEngine().assess(flow)
-        assertTrue(assessment.blockedReasons.toString(), assessment.approvable)
-        assertTrue(WorkflowApprovalEngine().approve(flow, true).isSuccess)
+        supported.forEach { type ->
+            val assessment = WorkflowApprovalEngine().assess(withTrigger(type))
+            assertTrue("${type.name}: ${assessment.blockedReasons}", assessment.approvable)
+        }
     }
 
-    @Test fun devicePickupTriggerCanBeApproved() {
-        val flow = validFlow().copy(
-            nodes = validFlow().nodes.map {
-                if (it.id == "trigger") it.copy(type = AutomationBlockType.DEVICE_PICKUP) else it
-            }
-        )
-        val assessment = WorkflowApprovalEngine().assess(flow)
-        assertTrue(assessment.blockedReasons.toString(), assessment.approvable)
-        assertTrue(WorkflowApprovalEngine().approve(flow, true).isSuccess)
+    @Test fun notificationTriggerCarriesItsExplicitListenerCapability() {
+        val assessment = WorkflowApprovalEngine().assess(withTrigger(AutomationBlockType.NOTIFICATION_RECEIVED))
+        assertTrue(assessment.approvable)
+        assertTrue("NOTIFICATION_LISTENER_ACCESS" in assessment.requiredCapabilities)
     }
 
     @Test fun unsupportedBlocksCannotBeApproved() {
