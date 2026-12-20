@@ -79,9 +79,10 @@ class AutomateJsonCompatibilityAdapter {
                     title = block.optString("label", mapped.first.displayName),
                     config = mapped.second
                 )
-                if (mapped.third != null) {
+                val compatibilityWarning = mapped.third
+                if (compatibilityWarning != null) {
                     diagnostics += AutomateJsonDiagnostic(
-                        AutomateJsonDiagnostic.Severity.WARNING, id, "PARTIAL_COMPAT", mapped.third
+                        AutomateJsonDiagnostic.Severity.WARNING, id, "PARTIAL_COMPAT", compatibilityWarning
                     )
                 }
             }
