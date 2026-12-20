@@ -34,6 +34,7 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.learning.data.LearningAnalysisCoordinator
+import com.maino.evolve.learning.worker.LearningWorkScheduler
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageStatsObserver
@@ -280,15 +281,23 @@ class MainActivity : ComponentActivity() {
         usageAccessEnabled = UsageStatsObserver.hasUsageAccess(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
             .getBoolean("observation_enabled", false)
-        if (observationEnabled) requestNotificationPermissionAndStart()
+        if (observationEnabled) {
+            LearningWorkScheduler.schedule(this)
+            requestNotificationPermissionAndStart()
+        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
         observationEnabled = enabled
         getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
             .putBoolean("observation_enabled", enabled).apply()
-        if (enabled) requestNotificationPermissionAndStart()
-        else stopService(Intent(this, DeviceObservationService::class.java))
+        if (enabled) {
+            LearningWorkScheduler.schedule(this)
+            requestNotificationPermissionAndStart()
+        } else {
+            LearningWorkScheduler.cancel(this)
+            stopService(Intent(this, DeviceObservationService::class.java))
+        }
     }
 
     private fun requestNotificationPermissionAndStart() {
