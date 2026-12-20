@@ -41,9 +41,20 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-LlamaLab ownership notice
--------------------------
-Automate, the Automate .flo format, and AutomateIcons are the property of
-LlamaLab. MAINO EVOLVE is an independent project and is not affiliated with,
-endorsed by, or an official product of LlamaLab. No LlamaLab APK, source code,
-or icon font is redistributed by this notice.
+LlamaLab ownership and compatibility notice
+--------------------------------------------
+LlamaLab is the developer and rights holder of its Automate application and
+associated proprietary code, branding and assets. MAINO EVOLVE does not
+redistribute LlamaLab's application code, APK, proprietary libraries, icons,
+fonts or other protected assets unless separately authorized.
+
+MAINO EVOLVE is an independent project. It is not affiliated with, endorsed
+by, sponsored by or officially supported by LlamaLab. References to Automate
+or .flo compatibility identify the external ecosystem with which MAINO EVOLVE
+seeks interoperability; they do not imply ownership of Automate or any
+official relationship with LlamaLab.
+
+The .flo compatibility work is an independent implementation based on
+permissible format research and MIT-licensed AutomateWebBuilder code where
+identified above. The MIT licence for AutomateWebBuilder does not grant
+rights to LlamaLab-owned application code, proprietary assets or branding.
