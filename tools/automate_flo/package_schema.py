@@ -127,7 +127,7 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
             if not isinstance(field, str) or not field.strip() or field in seen_fields:
                 raise SchemaError(f"Entry {key} has missing or duplicate field {field!r}.")
             seen_fields.add(field)
-            if wire_op not in OPS:
+            if not isinstance(wire_op, str) or wire_op not in OPS:
                 raise SchemaError(f"Entry {key}.{field} has unsupported wire operation {wire_op!r}.")
             minimum = op.get("min", 0)
             maximum = op.get("max", 65535)
@@ -141,8 +141,8 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
                 normalized["max"] = maximum
             if "legacy2" in op:
                 legacy = op["legacy2"]
-                if wire_op != "varargs" or type(legacy) is not int or legacy < 0:
-                    raise SchemaError(f"Entry {key}.{field}: legacy2 is only valid for varargs.")
+                if wire_op != "varargs" or type(legacy) is not int or not 0 <= legacy <= 65535:
+                    raise SchemaError(f"Entry {key}.{field}: legacy2 must be a 16-bit version on varargs.")
                 normalized["legacy2"] = legacy
             normalized_ops.append(normalized)
 
@@ -150,7 +150,7 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
             raise SchemaError(f"Entry {key} uses unsupported primitive class {class_name!r}.")
         builtin = entry.get("builtin")
         if kind == "builtin":
-            if builtin not in BUILTINS:
+            if not isinstance(builtin, str) or builtin not in BUILTINS:
                 raise SchemaError(f"Entry {key} has an unsupported or missing builtin handler.")
         elif builtin is not None:
             raise SchemaError(f"Entry {key}: builtin handler is only valid for kind=builtin.")
