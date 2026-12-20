@@ -76,21 +76,19 @@ class NexFlowGraphRuntimeAdapter(
                 node.config.values.any { value -> value.trimStart().startsWith("=") }
             }
         ) return false
-        val trigger = flow.nodes.singleOrNull { it.type.family == "TRIGGER" } ?: return false
-        val ordered = linearActionNodes(flow, trigger.id).getOrNull() ?: return false
-        val firstActionIndex = ordered.indexOfFirst {
-            it.type == AutomationBlockType.SET_VARIABLE || actionTypes.containsKey(it.type)
-        }.let { if (it < 0) Int.MAX_VALUE else it }
-        if (ordered.withIndex().any { (index, node) ->
+        val triggers = flow.nodes.filter { it.type.family == "TRIGGER" }
+        return triggers.any { triggerNode ->
+            val ordered = linearActionNodes(flow, triggerNode.id).getOrNull() ?: return@any false
+            val firstActionIndex = ordered.indexOfFirst {
+                it.type == AutomationBlockType.SET_VARIABLE || actionTypes.containsKey(it.type)
+            }.let { if (it < 0) Int.MAX_VALUE else it }
+            !ordered.withIndex().any { (index, node) ->
                 node.type in conditionTypes && index > firstActionIndex
+            } && ordered.all {
+                it.type == AutomationBlockType.END || it.type == AutomationBlockType.LABEL ||
+                    it.type == AutomationBlockType.SET_VARIABLE || conditionTypes.containsKey(it.type) ||
+                    actionTypes.containsKey(it.type)
             }
-        ) return false
-        return ordered.all {
-            it.type == AutomationBlockType.END ||
-                it.type == AutomationBlockType.LABEL ||
-                it.type == AutomationBlockType.SET_VARIABLE ||
-                conditionTypes.containsKey(it.type) ||
-                actionTypes.containsKey(it.type)
         }
     }
 
@@ -107,10 +105,11 @@ class NexFlowGraphRuntimeAdapter(
             val reason = validation.issues.joinToString("; ") { it.message }
             return WorkflowRuntimeResult(false, listOf("BLOCKED: $reason"), globalVariables, reason)
         }
-        val triggerNode = flow.nodes.singleOrNull { it.type.family == "TRIGGER" }
-            ?: return blocked(globalVariables, "NexFlow adapter requires exactly one trigger node.")
+        val triggerNode = flow.nodes.firstOrNull { it.type.family == "TRIGGER" && it.id == trigger }
+            ?: flow.nodes.singleOrNull { it.type.family == "TRIGGER" }
+            ?: return blocked(globalVariables, "NexFlow adapter requires a resolvable trigger entry.")
         val expected = triggerNode.config["event"] ?: triggerNode.config["filter"] ?: triggerNode.type.name
-        if (trigger != expected && trigger != triggerNode.type.name &&
+        if (trigger != triggerNode.id && trigger != expected && trigger != triggerNode.type.name &&
             !(triggerNode.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
         ) return blocked(globalVariables, "Trigger mismatch: expected $expected, received $trigger.")
 
