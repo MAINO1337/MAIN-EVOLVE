@@ -39,4 +39,46 @@ class FrequencySequenceMinerTest {
         val patterns = FrequencySequenceMiner(minSupport = 2).mine(listOf(session))
         assertTrue(patterns.isEmpty())
     }
+    @Test fun repeatedSessionsOnOneDateDoNotInflateRoutineSupport() = runBlocking {
+        val base = Instant.parse("2026-01-01T08:00:00Z")
+        val sessions = List(5) { index ->
+            val start = base.plusSeconds(index * 900L)
+            ActivitySession(
+                sessionId = "same-day-$index",
+                start = start,
+                end = start.plusSeconds(10),
+                events = listOf(
+                    ActivityEvent(timestamp = start, type = EventType.APP_FOREGROUND, packageName = "com.example.mail"),
+                    ActivityEvent(timestamp = start.plusSeconds(2), type = EventType.UI_CLICK, packageName = "com.example.mail", viewIdResourceName = "compose")
+                ),
+                primaryPackage = "com.example.mail",
+                durationMs = 10_000
+            )
+        }
+
+        val patterns = FrequencySequenceMiner(minSupport = 3).mine(sessions)
+        assertTrue("One calendar date must not satisfy recurring-pattern support", patterns.isEmpty())
+    }
+
+    @Test fun countsOneOccurrencePerDateAcrossDifferentSessions() = runBlocking {
+        val base = Instant.parse("2026-01-01T08:00:00Z")
+        val sessions = List(4) { index ->
+            val start = base.plusSeconds(index * 86_400L)
+            ActivitySession(
+                sessionId = "daily-$index",
+                start = start,
+                end = start.plusSeconds(10),
+                events = listOf(
+                    ActivityEvent(timestamp = start, type = EventType.APP_FOREGROUND, packageName = "com.example.mail"),
+                    ActivityEvent(timestamp = start.plusSeconds(2), type = EventType.UI_CLICK, packageName = "com.example.mail", viewIdResourceName = "compose")
+                ),
+                primaryPackage = "com.example.mail",
+                durationMs = 10_000
+            )
+        }
+
+        val patterns = FrequencySequenceMiner(minSupport = 3).mine(sessions)
+        assertTrue(patterns.any { it.support == 4 })
+    }
+
 }
