@@ -35,7 +35,7 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
     }
     private val registered = AtomicBoolean(false)
     private val wifiNetworks = ConcurrentHashMap.newKeySet<Network>()
-    @Volatile private var lastValidated = false
+    private val validationTracker = NetworkValidationTransitionTracker()
     @Volatile private var initialDefaultNetwork: Network? = null
 
     private val defaultNetworkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -47,13 +47,9 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
 
         override fun onLost(network: Network) {
             record("NETWORK_LOST", "The default network was lost.")
-            val wasValidated = lastValidated
             val current = manager.activeNetwork?.let(manager::getNetworkCapabilities)
             val validated = current?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-            // Keep a false baseline when a new validated route is already active so its
-            // onCapabilitiesChanged callback can still emit the recovery transition.
-            lastValidated = wasValidated && validated
-            if (wasValidated && !validated) {
+            if (validationTracker.onDefaultNetworkLost(validated) == false) {
                 record(
                     "NETWORK_UNVALIDATED",
                     "The default network lost validated internet access.",
@@ -65,13 +61,11 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             val attributes = capabilityAttributes(capabilities)
-            val previousValidated = lastValidated
-            lastValidated = validated
             record("NETWORK_CAPABILITIES", "Default network capabilities changed.", attributes)
-            if (previousValidated != validated) {
+            validationTracker.onCapabilitiesChanged(validated)?.let { nowValidated ->
                 record(
-                    if (validated) "NETWORK_VALIDATED" else "NETWORK_UNVALIDATED",
-                    if (validated) "Android validated internet access." else "Android no longer validates internet access.",
+                    if (nowValidated) "NETWORK_VALIDATED" else "NETWORK_UNVALIDATED",
+                    if (nowValidated) "Android validated internet access." else "Android no longer validates internet access.",
                     attributes
                 )
             }
@@ -96,7 +90,7 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
         if (!registered.compareAndSet(false, true)) return
         initialDefaultNetwork = manager.activeNetwork
         val initial = initialDefaultNetwork?.let(manager::getNetworkCapabilities)
-        lastValidated = initial?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        validationTracker.reset(initial?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
         wifiNetworks.clear()
         manager.allNetworks.forEach { network ->
             val capabilities = manager.getNetworkCapabilities(network)
