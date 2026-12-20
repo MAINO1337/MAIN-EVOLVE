@@ -87,7 +87,8 @@ class TemporalRoutineDetector(
                         timeOfDayHint = TimeWindow(hour, (hour + 1) % 24, days),
                         locationHint = null,
                         firstSeen = first,
-                        lastSeen = last
+                        lastSeen = last,
+                        evidenceQuality = EvidenceQuality.APP_TRANSITION_ONLY
                     )
                 )
             }

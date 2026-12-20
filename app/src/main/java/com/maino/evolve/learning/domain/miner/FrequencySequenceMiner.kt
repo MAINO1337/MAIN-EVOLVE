@@ -82,6 +82,13 @@ class FrequencySequenceMiner(
                     "${it.type.name}:${it.packageName.orEmpty()}:${it.semanticLabel}"
                 }).toByteArray(Charsets.UTF_8)
             ).toString()
+            val evidenceQuality = when {
+                sequence.any { it.type == EventType.UI_CLICK || it.type == EventType.NOTIFICATION_ACTION } ->
+                    EvidenceQuality.UI_INTERACTION
+                sequence.all { it.type == EventType.APP_FOREGROUND || it.type == EventType.APP_BACKGROUND } ->
+                    EvidenceQuality.APP_TRANSITION_ONLY
+                else -> EvidenceQuality.MIXED
+            }
             CandidatePattern(
                 id = stablePatternId,
                 sequence = sequence,
@@ -95,7 +102,8 @@ class FrequencySequenceMiner(
                 timeOfDayHint = window,
                 locationHint = null,
                 firstSeen = times.minOrNull() ?: Instant.EPOCH,
-                lastSeen = times.maxOrNull() ?: Instant.EPOCH
+                lastSeen = times.maxOrNull() ?: Instant.EPOCH,
+                evidenceQuality = evidenceQuality
             )
         }.sortedWith(compareByDescending<CandidatePattern> { it.confidence }.thenByDescending { it.support })
     }

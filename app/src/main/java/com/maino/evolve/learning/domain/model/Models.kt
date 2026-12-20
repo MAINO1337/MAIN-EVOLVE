@@ -71,6 +71,12 @@ data class GeoFenceHint(
     val radiusMeters: Float
 )
 
+enum class EvidenceQuality {
+    APP_TRANSITION_ONLY,
+    UI_INTERACTION,
+    MIXED
+}
+
 data class CandidatePattern(
     val id: String = UUID.randomUUID().toString(),
     val sequence: List<NormalisedAction>,
@@ -81,7 +87,8 @@ data class CandidatePattern(
     val timeOfDayHint: TimeWindow?,
     val locationHint: GeoFenceHint?,
     val firstSeen: Instant,
-    val lastSeen: Instant
+    val lastSeen: Instant,
+    val evidenceQuality: EvidenceQuality = EvidenceQuality.MIXED
 )
 
 enum class RiskLevel { LOW, MEDIUM, HIGH }

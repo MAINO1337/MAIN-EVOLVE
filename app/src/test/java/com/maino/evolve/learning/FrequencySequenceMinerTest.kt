@@ -23,7 +23,7 @@ class FrequencySequenceMinerTest {
             )
         }
         val patterns = FrequencySequenceMiner(minSupport = 3).mine(sessions)
-        assertTrue(patterns.any { it.support == 4 })
+        assertTrue(patterns.any { it.support == 4 && it.evidenceQuality == EvidenceQuality.UI_INTERACTION })
     }
 
     @Test fun repeatedSequenceInsideOneSessionCountsOnlyOnce() = runBlocking {
@@ -130,6 +130,7 @@ class FrequencySequenceMinerTest {
             .first { it.support == 3 }
         assertTrue(pattern.inferredPurpose.orEmpty().contains("app-switch pattern"))
         assertTrue(pattern.inferredPurpose.orEmpty().contains("no UI interaction evidence"))
+        assertEquals(EvidenceQuality.APP_TRANSITION_ONLY, pattern.evidenceQuality)
     }
 
 }

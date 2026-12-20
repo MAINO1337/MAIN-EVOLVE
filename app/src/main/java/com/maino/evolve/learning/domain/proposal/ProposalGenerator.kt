@@ -29,6 +29,11 @@ class ProposalGenerator {
             )
         }
         val risk = actions.maxByOrNull { it.risk.ordinal }?.risk ?: RiskLevel.LOW
+        val proposalConfidence = when (pattern.evidenceQuality) {
+            EvidenceQuality.APP_TRANSITION_ONLY -> minOf(pattern.confidence, 0.55f)
+            EvidenceQuality.UI_INTERACTION -> minOf(pattern.confidence, 0.85f)
+            EvidenceQuality.MIXED -> pattern.confidence
+        }
         val permissions = buildSet {
             if (actions.any { it.type == "StartActivity" }) add("PACKAGE_VISIBILITY")
             if (actions.any { it.type == "NotificationAction" }) add("NOTIFICATION_LISTENER_USER_ENABLEMENT")
@@ -52,12 +57,14 @@ class ProposalGenerator {
             title = title,
             explanation = buildString {
                 append("Observed in ${pattern.support} separate sessions. ")
-                append("Estimated confidence: ${(pattern.confidence * 100).toInt()}%. ")
+                append("Estimated confidence: ${(proposalConfidence * 100).toInt()}%. ")
                 pattern.inferredPurpose?.let { append(it) }
-                if (pattern.sequence.isNotEmpty() && pattern.sequence.all {
-                    it.type == EventType.APP_FOREGROUND || it.type == EventType.APP_BACKGROUND
-                }) {
-                    append(" Only app-switch transitions were observed; this may be ordinary app switching rather than a repeatable task.")
+                when (pattern.evidenceQuality) {
+                    EvidenceQuality.APP_TRANSITION_ONLY ->
+                        append(" Only app foreground/background transitions were observed; this may be ordinary app switching rather than a repeatable task.")
+                    EvidenceQuality.UI_INTERACTION ->
+                        append(" Interaction metadata was observed, but no screen text or typed content was collected.")
+                    EvidenceQuality.MIXED -> Unit
                 }
                 pattern.timeOfDayHint?.let {
                     append(" Usually around ${it.startHour}:00–${it.endHour}:00.")
@@ -68,7 +75,7 @@ class ProposalGenerator {
             conditions = emptyList(),
             actions = actions,
             requiredPermissions = permissions,
-            confidence = pattern.confidence,
+            confidence = proposalConfidence,
             riskLevel = risk,
             editable = true
         )

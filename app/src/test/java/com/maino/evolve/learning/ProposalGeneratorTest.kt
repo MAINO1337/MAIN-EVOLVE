@@ -50,12 +50,14 @@ class ProposalGeneratorTest {
             timeOfDayHint = null,
             locationHint = null,
             firstSeen = Instant.EPOCH,
-            lastSeen = Instant.EPOCH
+            lastSeen = Instant.EPOCH,
+            evidenceQuality = EvidenceQuality.APP_TRANSITION_ONLY
         )
 
         val proposal = ProposalGenerator().generate(pattern)
 
         assertTrue(proposal.explanation.contains("ordinary app switching rather than a repeatable task"))
+        assertEquals(0.55f, proposal.confidence)
         assertTrue(proposal.editable)
         assertEquals(RiskLevel.LOW, proposal.riskLevel)
     }
