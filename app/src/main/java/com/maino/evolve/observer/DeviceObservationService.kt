@@ -90,7 +90,7 @@ class DeviceObservationService : Service() {
     }
 
     override fun onDestroy() {
-        if (::networkObserver.isInitialized) networkObserver.stop()
+        if (::networkObserver.isInitialized) networkObserver.close()
         if (::systemSignalObserver.isInitialized) systemSignalObserver.stop()
         if (::usageStatsObserver.isInitialized) usageStatsObserver.close()
         serviceScope.cancel()

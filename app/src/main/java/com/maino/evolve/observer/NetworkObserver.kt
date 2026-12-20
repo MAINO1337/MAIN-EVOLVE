@@ -9,7 +9,9 @@ import com.maino.evolve.data.EventRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -20,6 +22,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 class NetworkObserver(context: Context, private val repository: EventRepository) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingEvents = Channel<ObservedEvent>(Channel.UNLIMITED)
+    private val eventWriter = scope.launch {
+        for (event in pendingEvents) {
+            runCatching {
+                repository.record(event.type, "ConnectivityManager", event.summary, event.attributes)
+            }
+        }
+    }
     private val registered = AtomicBoolean(false)
     private val wifiNetworks = ConcurrentHashMap.newKeySet<Network>()
     @Volatile private var lastValidated = false
@@ -113,7 +123,23 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
         initialDefaultNetwork = null
     }
 
-    private fun record(type: String, summary: String, attributes: String = "") {
-        scope.launch { repository.record(type, "ConnectivityManager", summary, attributes) }
+    /**
+     * Stop callbacks, drain already-observed events in order, then release the
+     * writer scope. This avoids losing a burst of network transitions on teardown.
+     */
+    fun close() {
+        stop()
+        pendingEvents.close()
+        eventWriter.invokeOnCompletion { scope.cancel() }
     }
+
+    private fun record(type: String, summary: String, attributes: String = "") {
+        pendingEvents.trySend(ObservedEvent(type, summary, attributes))
+    }
+
+    private data class ObservedEvent(
+        val type: String,
+        val summary: String,
+        val attributes: String
+    )
 }
