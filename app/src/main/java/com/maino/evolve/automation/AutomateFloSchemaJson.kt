@@ -52,7 +52,6 @@ internal object AutomateFloSchemaJson {
                 declaredIdValue.toDouble() == typeId.toDouble())) {
                 "Schema key does not match declared type ID: " + key
             }
-            val declaredId = declaredIdValue?.let { (it as Number).toInt() } ?: typeId
             require(declaredId == typeId) { "Schema key does not match declared type ID: " + key }
             val className = record.optString("cls")
             require(className.isNotBlank()) { "Schema entry has no class name: " + key }
