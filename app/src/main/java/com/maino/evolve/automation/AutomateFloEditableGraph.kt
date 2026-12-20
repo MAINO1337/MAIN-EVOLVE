@@ -75,9 +75,11 @@ internal class AutomateFloEditableGraph private constructor(
             statementIds.toSet() == topLevelStatementIds.toSet()) {
             "Top-level reordering must contain every original statement exactly once."
         }
+        val statementNodeSet = Collections.newSetFromMap(IdentityHashMap<FloObjectNode, Boolean>())
+        statementNodeSet.addAll(nodesById.values)
         val statementSlots = decoded.statements.indices.filter { index ->
             val node = decoded.statements[index] as? FloObjectNode
-            node != null && nodesById.values.any { it === node }
+            node != null && statementNodeSet.contains(node)
         }
         require(statementSlots.size == statementIds.size) {
             "Top-level statement slots changed since the editable graph was projected."
