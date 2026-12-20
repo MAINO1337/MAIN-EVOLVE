@@ -103,12 +103,12 @@ class NexFlowFlowImportAdapterTest {
     }
 
     @Test fun preservesUnsupportedKnownActionsAsOpaqueNonExecutableNodes() {
-        val text = validFlow().replace("\"type\": \"OPEN_APP\"", "\"type\": \"MEDIA_PLAY_PAUSE\"")
+        val text = validFlow().replace("\"type\": \"OPEN_APP\"", "\"type\": \"LAUNCH_SHORTCUT\"")
         val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
         val flow = (result as? AutomationImportResult.NativeFlow)?.flow
         assertNotNull(flow)
         val opaque = flow!!.nodes.single { it.type == AutomationBlockType.OPAQUE_IMPORTED }
-        assertEquals("ACTION_MEDIA_PLAY_PAUSE", opaque.config["unmappedType"])
+        assertEquals("ACTION_LAUNCH_SHORTCUT", opaque.config["unmappedType"])
         assertEquals("true", opaque.config["notExecutable"])
         assertFalse(NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog) is AutomationImportResult.Unsupported)
     }
