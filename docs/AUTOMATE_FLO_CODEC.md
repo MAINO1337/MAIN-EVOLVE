@@ -11,16 +11,19 @@ MAINO EVOLVE now has:
 - A schema-driven object-graph decoder with nulls, object back-references,
   version-gated fields, arrays, varargs, key/value pairs, primitive values,
   built-ins, plug-in payloads, and strict resource limits.
-- A JSON schema loader that rejects unknown operations and entries whose
-  serialization layout is marked manual.
 - A schema-driven graph encoder that preserves object identity and decoded
   back-references, with synthetic byte-exact round-trip tests.
-- Unit tests for primitive round trips, malformed encodings, version gates,
-  graph references, unknown types, and trailing bytes.
+- Strict schema-loader checks for duplicate fields, unsupported primitive and
+  builtin handlers, invalid operation placement, invalid legacy-varargs
+  metadata, unknown wire operations, unresolved/manual layouts, and malformed
+  version ranges.
+- Optional importer integration that accepts a schema decode only when
+  re-encoding reproduces the exact original byte stream. Failed or incomplete
+  decoding falls back to the original opaque payload.
 
-The decoder is deliberately not wired into normal .flo import yet. It requires
-a complete, version-matched schema. The JSON importer remains a separate
-interchange path; it is not a binary decoder.
+The JSON interchange importer is a separate path; it is not a binary decoder.
+A schema asset is optional and must not be treated as proof of compatibility
+merely because it parses.
 
 ## Schema provenance and release upgrades
 
