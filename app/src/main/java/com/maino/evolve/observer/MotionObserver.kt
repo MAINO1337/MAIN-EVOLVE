@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Cue-derived sensor provider adapted to EVOLVE's opt-in observation lifecycle.
- * Uses the hardware one-shot significant-motion sensor and a proximity +
+ * EVOLVE's opt-in motion observer built on Android SensorManager.
+ * Uses the hardware one-shot significant-motion sensor and the local proximity +
  * accelerometer pickup heuristic. No GPS, polling, or screen-content capture.
  */
 class MotionObserver(context: Context, private val repository: EventRepository) {
@@ -73,7 +73,10 @@ class MotionObserver(context: Context, private val repository: EventRepository) 
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
-        val manager = sensorManager ?: return
+        val manager = sensorManager ?: run {
+            started.set(false)
+            return
+        }
         significantSensor = manager.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
         armSignificantMotion()
 
@@ -134,6 +137,6 @@ class MotionObserver(context: Context, private val repository: EventRepository) 
 
     companion object {
         private const val TAG = "MotionObserver"
-        private const val SOURCE = "CueMotionProvider"
+        private const val SOURCE = "AndroidMotionObserver"
     }
 }

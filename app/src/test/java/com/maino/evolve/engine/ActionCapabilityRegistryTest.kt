@@ -124,7 +124,12 @@ class ActionCapabilityRegistryTest {
 
     @Test fun motionSensorTriggersRespectTheOptInObservationGate() {
         val paused = CapabilityEnvironment(apiLevel = 35, observationEnabled = false)
-        val enabled = CapabilityEnvironment(apiLevel = 35, observationEnabled = true)
+        val enabled = CapabilityEnvironment(
+            apiLevel = 35,
+            observationEnabled = true,
+            significantMotionSensorAvailable = true,
+            pickupSensorsAvailable = true
+        )
         listOf(
             AutomationBlockType.SIGNIFICANT_MOTION,
             AutomationBlockType.DEVICE_PICKUP
@@ -132,6 +137,18 @@ class ActionCapabilityRegistryTest {
             assertEquals(CapabilityStatus.USER_PERMISSION_REQUIRED, ActionCapabilityRegistry.resolve(type, paused).status)
             assertEquals(CapabilityStatus.READY, ActionCapabilityRegistry.resolve(type, enabled).status)
         }
+    }
+
+    @Test fun motionTriggersAreUnsupportedWhenRequiredHardwareIsAbsent() {
+        val environment = CapabilityEnvironment(apiLevel = 35, observationEnabled = true)
+        assertEquals(
+            CapabilityStatus.UNSUPPORTED_BY_ANDROID,
+            ActionCapabilityRegistry.resolve(AutomationBlockType.SIGNIFICANT_MOTION, environment).status
+        )
+        assertEquals(
+            CapabilityStatus.UNSUPPORTED_BY_ANDROID,
+            ActionCapabilityRegistry.resolve(AutomationBlockType.DEVICE_PICKUP, environment).status
+        )
     }
 
     @Test fun unknownImportedBlocksRemainInert() {

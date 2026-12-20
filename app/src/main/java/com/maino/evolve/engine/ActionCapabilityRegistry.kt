@@ -28,7 +28,9 @@ data class CapabilityEnvironment(
     val writeSettingsGranted: Boolean = false,
     val shizukuSupported: Boolean = true,
     val shizukuBinderAvailable: Boolean = false,
-    val shizukuPermissionGranted: Boolean = false
+    val shizukuPermissionGranted: Boolean = false,
+    val significantMotionSensorAvailable: Boolean = false,
+    val pickupSensorsAvailable: Boolean = false
 )
 
 data class ActionCapability(
@@ -58,11 +60,40 @@ object ActionCapabilityRegistry {
             AutomationBlockType.POWER_CONNECTED,
             AutomationBlockType.POWER_DISCONNECTED,
             AutomationBlockType.SCREEN_STATE,
-            AutomationBlockType.TIME_OF_DAY,
-            AutomationBlockType.SIGNIFICANT_MOTION,
+            AutomationBlockType.TIME_OF_DAY ->
+                result(CapabilityStatus.READY, "Time-of-day triggers are scheduled by the local event engine.")
+
+            AutomationBlockType.SIGNIFICANT_MOTION ->
+                when {
+                    !environment.observationEnabled ->
+                        result(CapabilityStatus.USER_PERMISSION_REQUIRED, "Background observation is paused.", "Enable device observation.")
+                    !environment.significantMotionSensorAvailable ->
+                        result(CapabilityStatus.UNSUPPORTED_BY_ANDROID, "This device does not expose the hardware significant-motion sensor.")
+                    else -> result(CapabilityStatus.READY, "The hardware significant-motion sensor is available.")
+                }
+
             AutomationBlockType.DEVICE_PICKUP ->
-                if (environment.observationEnabled || type == AutomationBlockType.TIME_OF_DAY) {
-                    result(CapabilityStatus.READY, "Trigger can be observed or scheduled by the local event engine.")
+                when {
+                    !environment.observationEnabled ->
+                        result(CapabilityStatus.USER_PERMISSION_REQUIRED, "Background observation is paused.", "Enable device observation.")
+                    !environment.pickupSensorsAvailable ->
+                        result(CapabilityStatus.UNSUPPORTED_BY_ANDROID, "Device pickup detection requires both proximity and accelerometer sensors.")
+                    else -> result(CapabilityStatus.READY, "Proximity and accelerometer sensors are available for pickup detection.")
+                }
+
+            AutomationBlockType.TRIGGER,
+            AutomationBlockType.WIFI_CONNECTED,
+            AutomationBlockType.WIFI_DISCONNECTED,
+            AutomationBlockType.NETWORK_AVAILABLE,
+            AutomationBlockType.NETWORK_LOST,
+            AutomationBlockType.NETWORK_VALIDATED,
+            AutomationBlockType.NETWORK_UNVALIDATED,
+            AutomationBlockType.BATTERY_CHANGED,
+            AutomationBlockType.POWER_CONNECTED,
+            AutomationBlockType.POWER_DISCONNECTED,
+            AutomationBlockType.SCREEN_STATE ->
+                if (environment.observationEnabled) {
+                    result(CapabilityStatus.READY, "Trigger can be observed by the local event engine.")
                 } else {
                     result(CapabilityStatus.USER_PERMISSION_REQUIRED, "Background observation is paused.", "Enable device observation.")
                 }

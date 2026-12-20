@@ -7,6 +7,8 @@ import android.view.accessibility.AccessibilityManager
 import android.content.Intent
 import android.net.Uri
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,7 +78,13 @@ fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermissio
             shizukuSupported = shizukuState != ShizukuState.UNSUPPORTED,
             shizukuBinderAvailable = shizukuState == ShizukuState.READY ||
                 shizukuState == ShizukuState.PERMISSION_REQUIRED,
-            shizukuPermissionGranted = shizukuState == ShizukuState.READY
+            shizukuPermissionGranted = shizukuState == ShizukuState.READY,
+            significantMotionSensorAvailable = sensorManager(context)
+                ?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) != null,
+            pickupSensorsAvailable = sensorManager(context)?.let { manager ->
+                manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null &&
+                    manager.getDefaultSensor(Sensor.TYPE_PROXIMITY) != null
+            } == true
         )
     }
     val capabilities = remember(environment) { ActionCapabilityRegistry.resolveAll(environment) }
@@ -171,6 +179,9 @@ fun ActionCapabilityPanel(observationEnabled: Boolean, onRequestShizukuPermissio
         }
     }
 }
+
+private fun sensorManager(context: Context): SensorManager? =
+    context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
 private fun isAccessibilityServiceEnabled(context: Context): Boolean =
     runCatching {
