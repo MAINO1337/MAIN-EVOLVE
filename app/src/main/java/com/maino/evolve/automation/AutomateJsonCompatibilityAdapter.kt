@@ -70,9 +70,12 @@ class AutomateJsonCompatibilityAdapter {
             val label = optionalString(block, "label", sourceType)
             val mapped = mapBlock(sourceType, config)
             if (mapped == null) {
+                val knownReason = knownButUnverifiedReason(sourceType)
                 diagnostics += AutomateJsonDiagnostic(
-                    AutomateJsonDiagnostic.Severity.BLOCKING, id, "UNSUPPORTED_BLOCK",
-                    "No verified MAINO EVOLVE mapping exists for '$sourceType'. The block is retained as opaque data."
+                    AutomateJsonDiagnostic.Severity.BLOCKING,
+                    id,
+                    if (knownReason == null) "UNSUPPORTED_BLOCK" else "KNOWN_BLOCK_SEMANTICS_UNVERIFIED",
+                    knownReason ?: "No verified MAINO EVOLVE mapping exists for '$sourceType'. The block is retained as opaque data."
                 )
                 nodes += AutomationNode(
                     id = id,
@@ -187,11 +190,19 @@ class AutomateJsonCompatibilityAdapter {
         return when (type) {
             "flowBegin" -> Triple(AutomationBlockType.TRIGGER, values + ("event" to "MANUAL"), null)
             "delay" -> Triple(AutomationBlockType.WAIT, values + ("durationMs" to durationMillis(config)), null)
-            "toastShow" -> Triple(AutomationBlockType.SHOW_NOTIFICATION, values + ("message" to config.optString("message")), "Toast presentation is mapped to a notification-style sandbox action; visual equivalence is not guaranteed.")
-            "appStart" -> Triple(AutomationBlockType.OPEN_APP, values, "Android package visibility and background-launch restrictions may prevent execution.")
+            // Toast and app-start have similar native actions, but their source
+            // intent, display/launch flags and platform behaviour are not yet
+            // translated exactly. Keep them opaque until a semantic adapter exists.
             // Wi-Fi state mutation is intentionally not mapped to an executable action.
             else -> null
         }
+    }
+
+    private fun knownButUnverifiedReason(type: String): String? = when (type) {
+        "toastShow" -> "Automate Toast Show is recognized, but toast timing, gravity and presentation semantics are not yet translated exactly. The block remains opaque and non-executable."
+        "appStart" -> "Automate App Start is recognized, but launch intent, flags and Android background-launch semantics are not yet translated exactly. The block remains opaque and non-executable."
+        "wifiSetState" -> "Automate Wi-Fi state mutation is recognized, but Android-version and device-policy restrictions prevent a verified equivalent action. The block remains opaque and non-executable."
+        else -> null
     }
 
     private fun durationMillis(config: JSONObject): String {
