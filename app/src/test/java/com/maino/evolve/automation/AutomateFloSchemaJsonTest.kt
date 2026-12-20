@@ -178,4 +178,12 @@ class AutomateFloSchemaJsonTest {
             )
         }
     }
+
+    @Test fun rejectsNonArrayOperationsMetadata() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"singleton","ops":"not-an-array"}}"""
+            )
+        }
+    }
 }
