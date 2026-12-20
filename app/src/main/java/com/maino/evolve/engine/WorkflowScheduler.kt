@@ -319,7 +319,7 @@ class WorkflowExecutionWorker(
         )
         val nexFlowAdapter = NexFlowGraphRuntimeAdapter()
         val result = runCatching {
-            if (nexFlowAdapter.supports(flow)) {
+            if (nexFlowAdapter.supports(flow, runtimeTrigger)) {
                 nexFlowAdapter.execute(
                     flow = flow,
                     trigger = runtimeTrigger,
