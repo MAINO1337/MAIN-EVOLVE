@@ -114,9 +114,17 @@ class MainActivity : ComponentActivity() {
                             // The adapter creates review-only opaque nodes and retains the
                             // original binary payload. No LlamaLab action becomes executable.
                             workflowRepository.saveFlow(result.flow)
+                            val importMessage = when {
+                                result.graph.blocks.isEmpty() ->
+                                    "Automate binary decoded and preserved; the verified schema exposed no editable statement blocks."
+                                result.graph.blocks.size > AutomationFlowCodec.MAX_BLOCKS ->
+                                    "Decoded ${result.graph.blocks.size} Automate statements. Canvas preview is limited to ${AutomationFlowCodec.MAX_BLOCKS}; original bytes are preserved."
+                                else ->
+                                    "Decoded ${result.graph.blocks.size} Automate statements into a review-only graph. Original bytes preserved; no actions are executable."
+                            }
                             Toast.makeText(
                                 this@MainActivity,
-                                "Decoded ${result.graph.blocks.size} Automate statements into a review-only graph. Original bytes preserved; no actions are executable.",
+                                importMessage,
                                 Toast.LENGTH_LONG
                             ).show()
                         }
