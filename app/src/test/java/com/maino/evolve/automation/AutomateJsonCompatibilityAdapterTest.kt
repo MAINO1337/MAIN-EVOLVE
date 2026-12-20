@@ -55,4 +55,20 @@ class AutomateJsonCompatibilityAdapterTest {
     fun rejectsEmptyBlockList() {
         AutomateJsonCompatibilityAdapter().import("""{"blocks":[]}""")
     }
+
+    @Test fun rejectsMissingOrInvalidDelayDurationsInsteadOfDefaultingToZero() {
+        val invalidConfigs = listOf(
+            "{}",
+            """{"duration":"not-a-number"}""",
+            """{"duration":-1}""",
+            """{"duration":1e309}""",
+            """{"duration":1e100}"""
+        )
+        invalidConfigs.forEach { config ->
+            val invalid = """{"blocks":[{"id":"start","type":"flowBegin"},{"id":"wait","type":"delay","config":$config}],"connections":[{"fromBlockId":"start","toBlockId":"wait"}]}"""
+            assertThrows(IllegalArgumentException::class.java) {
+                AutomateJsonCompatibilityAdapter().import(invalid)
+            }
+        }
+    }
 }
