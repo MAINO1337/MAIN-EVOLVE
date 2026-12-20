@@ -40,6 +40,28 @@ class NexFlowFlowImportAdapterTest {
         assertEquals("com.example.app", flow.variables["g:imported_app"])
     }
 
+    @Test fun mapsAnyTriggerLogicToIndependentNativeEntryBranches() {
+        val originalTrigger = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}"""
+        val twoTriggers = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}, {"id": "550e8400-e29b-41d4-a716-446655440004", "type": "WIFI", "config": {"event": "DISCONNECTED"}}"""
+        val text = validFlow().replace(originalTrigger, twoTriggers)
+        val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
+        val flow = (result as? AutomationImportResult.NativeFlow)?.flow
+        assertNotNull(flow)
+        flow!!
+
+        val entries = flow.nodes.filter { it.type.family == "TRIGGER" }
+        assertEquals(
+            listOf(AutomationBlockType.APP_FOREGROUND, AutomationBlockType.WIFI_DISCONNECTED),
+            entries.map { it.type }
+        )
+        val firstBody = flow.nodes.first { it.type.family != "TRIGGER" }
+        val entryEdges = flow.connections.filter { edge -> entries.any { it.id == edge.fromNodeId } }
+        assertEquals(2, entryEdges.size)
+        assertTrue(entryEdges.all { it.toNodeId == firstBody.id })
+        assertTrue(flow.constraints.contains("IMPORTED_FLOW_DISABLED"))
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
     @Test fun preservesUnsupportedKnownActionsAsOpaqueNonExecutableNodes() {
         val text = validFlow().replace("\"type\": \"OPEN_APP\"", "\"type\": \"MEDIA_PLAY_PAUSE\"")
         val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
