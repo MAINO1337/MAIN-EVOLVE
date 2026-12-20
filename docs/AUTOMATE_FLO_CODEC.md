@@ -13,6 +13,8 @@ MAINO EVOLVE now has:
   built-ins, plug-in payloads, and strict resource limits.
 - A JSON schema loader that rejects unknown operations and entries whose
   serialization layout is marked manual.
+- A schema-driven graph encoder that preserves object identity and decoded
+  back-references, with synthetic byte-exact round-trip tests.
 - Unit tests for primitive round trips, malformed encodings, version gates,
   graph references, unknown types, and trailing bytes.
 
@@ -38,10 +40,11 @@ For each schema update:
 5. Verify edited-file preservation separately from untouched round trips.
 6. Keep unknown types and unsupported payloads non-executable.
 
-A successful parse alone is not proof that the schema is complete. The next
-required component is a graph encoder, followed by byte-identical round-trip
-verification. Only after that should decoded statements be projected into the
-MAINO flow editor.
+A successful parse alone is not proof that the schema is complete. The encoder
+currently has synthetic-fixture round-trip coverage only. Next, supply a
+verified schema generated from an authorized APK and run byte-identical
+round-trip tests against real Automate files across multiple format versions.
+Only after that should decoded statements be projected into the MAINO flow editor.
 
 ## Safety boundary
 
