@@ -40,6 +40,31 @@ class AutomateFloSchemaJsonTest {
         }
     }
 
+    @Test fun retainsStatementCastMetadataForEditableGraphPorts() {
+        val schema = AutomateFloSchemaJson.parse(
+            """{"1000":{"id":1000,"cls":"example.Statement","kind":"struct","ops":[{"f":"onComplete","op":"obj","cast":"statement"},{"f":"label","op":"utf"}]}}"""
+        )
+        val operations = schema.entries.getValue(1000).operations
+        assertEquals("statement", operations.first().cast)
+        assertNull(operations.last().cast)
+    }
+
+    @Test fun rejectsStatementCastOnNonObjectWireOperation() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"label","op":"utf","cast":"statement"}]}}"""
+            )
+        }
+    }
+
+    @Test fun rejectsNonStringCastMetadata() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"next","op":"obj","cast":12}]}}"""
+            )
+        }
+    }
+
     @Test fun rejectsDuplicateStructFieldsAndStructsWithoutOperations() {
         assertThrows(IllegalArgumentException::class.java) {
             AutomateFloSchemaJson.parse(
