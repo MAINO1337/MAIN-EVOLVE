@@ -139,7 +139,7 @@ class OpportunityEngine {
             .filter { it.value.actions.size >= 2 }
             .maxWithOrNull(
                 compareBy<IndexedValue<Session>> { it.value.actions.size }
-                    .thenByDescending { -it.index }
+                    .thenByDescending { it.index }
             )?.value ?: return null
 
         val selectedActions = selected.actions.take(MAX_CAPTURED_UI_ACTIONS).map { it.action }

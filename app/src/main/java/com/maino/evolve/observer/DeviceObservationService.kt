@@ -128,9 +128,9 @@ class DeviceObservationService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("MAINO EVOLVE observation active")
-            .setContentText("Local device and optional app-usage signals. Tap Stop to pause.")
+            .setContentText("Local device, motion-sensor and optional app-usage signals. Tap Stop to pause.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "MAINO EVOLVE records permitted device-state signals and, only with Usage Access, package-level app foreground transitions locally. It does not capture screen content, keystrokes, notifications or messages."
+                "MAINO EVOLVE records permitted device-state and motion-sensor signals and, only with Usage Access, package-level app foreground transitions locally. It does not capture screen content, keystrokes, notifications or messages."
             ))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
