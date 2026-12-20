@@ -56,7 +56,11 @@ class AutomateJsonCompatibilityAdapter {
             require(ids.add(id)) { "Duplicate block ID: $id" }
             val sourceType = block.optString("type").takeIf { it.isNotBlank() }
                 ?: throw IllegalArgumentException("Block '$id' has no type.")
-            val config = block.optJSONObject("config") ?: JSONObject()
+            val configValue = block.opt("config")
+            require(!block.has("config") || configValue is JSONObject) {
+                "Block '$id' config must be a JSON object."
+            }
+            val config = configValue as? JSONObject ?: JSONObject()
             val mapped = mapBlock(sourceType, config)
             if (mapped == null) {
                 diagnostics += AutomateJsonDiagnostic(
