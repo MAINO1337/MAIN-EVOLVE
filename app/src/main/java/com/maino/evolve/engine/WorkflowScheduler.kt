@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import androidx.work.Data
+import androidx.room.withTransaction
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
@@ -237,21 +238,67 @@ class WorkflowExecutionWorker(
                 WorkflowScheduler.cancel(applicationContext, record.id)
             }
         }
+        val dao = database.workflowExecutionDao()
+        val reservedAt = System.currentTimeMillis()
+        val reservationId = UUID.randomUUID().toString()
+        val reservation = database.withTransaction {
+            val throttleReason = if (trigger == "MANUAL") {
+                null
+            } else {
+                val windowStart = reservedAt - WorkflowExecutionAdmission.AUTOMATIC_WINDOW_MILLIS
+                val perWorkflow = dao.countAutomaticAttemptsForWorkflowSince(record.id, windowStart)
+                val global = dao.countAutomaticAttemptsSince(windowStart)
+                WorkflowExecutionAdmission.automaticThrottleReason(perWorkflow, global)
+            }
+            if (throttleReason != null) {
+                dao.insert(
+                    WorkflowExecutionRecord(
+                        id = reservationId,
+                        workflowId = record.id,
+                        workflowName = record.name,
+                        trigger = trigger,
+                        startedAt = reservedAt,
+                        finishedAt = reservedAt,
+                        completed = false,
+                        trace = "THROTTLED: $throttleReason",
+                        blockedReason = "THROTTLED"
+                    )
+                )
+                throttleReason
+            } else {
+                // Reserve inside the same transaction as the count. Parallel workers
+                // therefore see this attempt before admitting another automatic run.
+                dao.insert(
+                    WorkflowExecutionRecord(
+                        id = reservationId,
+                        workflowId = record.id,
+                        workflowName = record.name,
+                        trigger = trigger,
+                        startedAt = reservedAt,
+                        finishedAt = reservedAt,
+                        completed = false,
+                        trace = "RUNNING",
+                        blockedReason = "RUNNING"
+                    )
+                )
+                null
+            }
+        }
+        if (reservation != null) return@withContext Result.failure()
+
         val admissionBlock = WorkflowExecutionAdmission.denialReason(
             liveExecutionEnabled = false,
             explicitlyApproved = explicitlyApproved
         )
         if (admissionBlock != null) {
-            val blockedAt = System.currentTimeMillis()
-            val executionId = UUID.randomUUID().toString()
-            database.workflowExecutionDao().insert(
+            dao.insert(
                 WorkflowExecutionRecord(
-                    id = executionId,
+                    id = reservationId,
                     workflowId = record.id,
                     workflowName = record.name,
                     trigger = trigger,
-                    startedAt = blockedAt,
-                    finishedAt = blockedAt,
+                    startedAt = reservedAt,
+                    finishedAt = System.currentTimeMillis(),
                     completed = false,
                     trace = "BLOCKED: $admissionBlock",
                     blockedReason = admissionBlock
@@ -260,7 +307,10 @@ class WorkflowExecutionWorker(
             return@withContext Result.failure()
         }
 
-        executePersisted(record, trigger, database, approvalRepository, inputData.getString(KEY_TIME_TRIGGER_ID))
+        executePersisted(
+            record, trigger, database, approvalRepository,
+            inputData.getString(KEY_TIME_TRIGGER_ID), reservationId, reservedAt
+        )
     }
 
     private suspend fun executePersisted(
@@ -268,10 +318,11 @@ class WorkflowExecutionWorker(
         trigger: String,
         database: EvolveDatabase,
         approvalRepository: WorkflowApprovalRepository,
-        triggerNodeId: String? = null
+        triggerNodeId: String? = null,
+        executionId: String,
+        startedAt: Long
     ): Result {
         val runtimeTrigger = triggerNodeId ?: trigger
-        val startedAt = System.currentTimeMillis()
         val dao = database.workflowExecutionDao()
         val recoveredAt = System.currentTimeMillis()
         dao.findRunning().filter {
@@ -283,18 +334,6 @@ class WorkflowExecutionWorker(
                 blockedReason = "Interrupted before completion; execution recovered."
             ))
         }
-        val executionId = UUID.randomUUID().toString()
-        dao.insert(WorkflowExecutionRecord(
-            id = executionId,
-            workflowId = record.id,
-            workflowName = record.name,
-            trigger = trigger,
-            startedAt = startedAt,
-            finishedAt = startedAt,
-            completed = false,
-            trace = "RUNNING",
-            blockedReason = "RUNNING"
-        ))
         val flow = runCatching { AutomationFlowCodec.decode(record.steps) }.getOrElse { error ->
             persistFailure(record, trigger, startedAt, executionId,
                 "Saved workflow could not be decoded: ${error.message}", database)
