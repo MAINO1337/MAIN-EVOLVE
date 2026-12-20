@@ -103,7 +103,9 @@ class NexFlowFlowImportAdapterTest {
     }
 
     @Test fun preservesUnsupportedKnownActionsAsOpaqueNonExecutableNodes() {
-        val text = validFlow().replace("\"type\": \"OPEN_APP\"", "\"type\": \"LAUNCH_SHORTCUT\"")
+        val text = validFlow()
+            .replace("\"type\": \"OPEN_APP\"", "\"type\": \"LAUNCH_SHORTCUT\"")
+            .replace(", \"fresh_start\": false", "")
         val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
         val flow = (result as? AutomationImportResult.NativeFlow)?.flow
         assertTrue("Import result: $result", flow != null)
