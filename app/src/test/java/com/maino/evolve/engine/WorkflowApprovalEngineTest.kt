@@ -28,7 +28,14 @@ class WorkflowApprovalEngineTest {
     private fun withTrigger(type: AutomationBlockType): AutomationFlow {
         val flow = validFlow()
         return flow.copy(nodes = flow.nodes.map {
-            if (it.id == "trigger") it.copy(type = type) else it
+            if (it.id == "trigger") {
+                val config = if (type == AutomationBlockType.TIME_OF_DAY) {
+                    it.config + ("time" to "08:30") + ("repeat" to "DAILY")
+                } else {
+                    it.config
+                }
+                it.copy(type = type, config = config)
+            } else it
         })
     }
 
