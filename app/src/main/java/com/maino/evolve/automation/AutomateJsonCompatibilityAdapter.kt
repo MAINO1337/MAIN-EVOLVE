@@ -159,10 +159,15 @@ class AutomateJsonCompatibilityAdapter {
         val raw = config.opt("duration")
         val seconds = when (raw) {
             is Number -> raw.toDouble()
-            is String -> raw.toDoubleOrNull() ?: 0.0
-            else -> 0.0
+            is String -> raw.toDoubleOrNull()
+                ?: throw IllegalArgumentException("Automate delay duration must be a valid number of seconds.")
+            else -> throw IllegalArgumentException("Automate delay block is missing its duration in seconds.")
         }
-        return (seconds.coerceAtLeast(0.0) * 1000.0).toLong().toString()
+        require(seconds.isFinite() && seconds >= 0.0 &&
+            seconds <= Long.MAX_VALUE.toDouble() / 1000.0) {
+            "Automate delay duration must be finite, non-negative, and representable in milliseconds."
+        }
+        return (seconds * 1000.0).toLong().toString()
     }
 
     private fun jsonObjectToStrings(obj: JSONObject): Map<String, String> =
