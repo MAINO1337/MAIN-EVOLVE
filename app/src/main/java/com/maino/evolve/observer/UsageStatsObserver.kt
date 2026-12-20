@@ -70,10 +70,8 @@ class UsageStatsObserver(
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val type = when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED,
-                UsageEvents.Event.MOVE_TO_FOREGROUND -> "APP_FOREGROUND"
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.MOVE_TO_BACKGROUND -> "APP_BACKGROUND"
+                UsageEvents.Event.ACTIVITY_RESUMED -> "APP_FOREGROUND"
+                UsageEvents.Event.ACTIVITY_PAUSED -> "APP_BACKGROUND"
                 else -> null
             } ?: continue
             val packageName = event.packageName?.takeIf {
