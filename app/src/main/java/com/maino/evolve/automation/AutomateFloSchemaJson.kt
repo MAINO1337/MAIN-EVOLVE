@@ -4,7 +4,13 @@ import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Loads versioned wire metadata generated from an authorized Automate APK. */
+/**
+ * Loads versioned wire metadata generated from an authorized Automate APK.
+ *
+ * The sidecar digest verifies schema/sidecar consistency; it does not
+ * cryptographically authenticate the APK, generator, or schema publisher.
+ * Bundled assets are trusted only through the signed MAINO EVOLVE release.
+ */
 internal object AutomateFloSchemaJson {
     private const val MAX_SCHEMA_BYTES = 10 * 1024 * 1024
     private const val MAX_SCHEMA_ENTRIES = 20_000

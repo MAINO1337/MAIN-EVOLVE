@@ -105,8 +105,11 @@ Review both outputs before committing them. The schema digest in the
 provenance sidecar must match the packaged schema. The app loads the schema
 only when both assets are present and the runtime verifies the schema SHA-256,
 APK SHA-256 syntax, source/app metadata, format-version range, and entry count.
-If the sidecar is absent or does not match, schema loading fails closed and
-the importer preserves the original .flo bytes without attempting a decode.
+The digest binds the sidecar to the schema JSON; it does not cryptographically
+authenticate the APK, generator, or publisher. In-app trust comes from the
+signed MAINO EVOLVE release containing those assets. If the sidecar is absent
+or does not match, schema loading fails closed and the importer preserves the
+original .flo bytes without attempting a decode.
 Retain the sidecar with every schema release. A packaged schema is not
 automatically trusted: it must still pass the app's Kotlin loader and
 real-file round-trip tests.
