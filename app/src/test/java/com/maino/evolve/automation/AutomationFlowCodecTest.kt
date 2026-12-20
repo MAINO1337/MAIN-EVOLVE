@@ -52,7 +52,9 @@ class AutomationFlowCodecTest {
             """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER","config":[]}]}""",
             """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"connections":[{"from":12,"to":"start"}]}""",
             """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"variables":[]}""",
-            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"constraints":"bad"}"""
+            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"constraints":"bad"}""",
+            """{"format":"MAINO_FLOW","version":1,"id":99,"nodes":[{"id":"start","type":"TRIGGER"}]}""",
+            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"connections":[{"from":"start","to":"start","sourceBranch":99}]}"""
         )
         invalidFlows.forEach { raw ->
             assertNotNull(raw, runCatching { AutomationFlowCodec.decode(raw) }.exceptionOrNull())
