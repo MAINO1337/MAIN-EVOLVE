@@ -89,15 +89,13 @@ class AutomationImportServiceTest {
     }
 
     @Test fun preservesFloBytesWhenProvidedSchemaCannotDecodePayload() {
-        val bytes = ByteArrayOutputStream().also { buffer ->
-            DataOutputStream(buffer).use { out ->
-                out.writeInt(0x4C41466C)
-                out.writeShort(114)
-                out.writeByte(10)
-                out.writeByte(1)
-                out.writeByte(0)
-            }
-        }.toByteArray()
+        val writer = FloBinaryWriter()
+        writer.writeI32(0x4c41466c)
+        writer.writeU16(114)
+        writer.writeSVar64(5)
+        writer.writeUVarInt(1)
+        writer.writeSVar32(9999)
+        val bytes = writer.toByteArray()
         val emptySchema = FloWireSchema(emptyMap())
         val result = AutomationImportService.importWithFloSchema("unknown.flo", bytes, emptySchema)
         assertTrue(result is AutomationImportResult.AutomateFloRecognized)
