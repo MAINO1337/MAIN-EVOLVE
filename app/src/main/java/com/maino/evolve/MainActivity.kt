@@ -208,10 +208,19 @@ class MainActivity : ComponentActivity() {
                     },
                     onDecideProposal = { proposalId, approved ->
                         lifecycleScope.launch {
-                            val changed = learningCoordinator.decideProposal(proposalId, approved)
-                            Toast.makeText(this@MainActivity,
-                                if (changed) (if (approved) "Proposal accepted as a draft. Nothing has been executed." else "Proposal rejected.") else "Proposal is no longer pending.",
-                                Toast.LENGTH_SHORT).show()
+                            val result = runCatching {
+                                learningCoordinator.decideProposal(proposalId, approved)
+                            }
+                            val message = result.fold(
+                                onSuccess = { changed ->
+                                    if (changed) {
+                                        if (approved) "Proposal accepted and saved as an editable draft. Nothing has been executed."
+                                        else "Proposal rejected."
+                                    } else "Proposal is no longer pending."
+                                },
+                                onFailure = { "Decision was not saved: ${it.message ?: "database error"}" }
+                            )
+                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                         }
                     },
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
