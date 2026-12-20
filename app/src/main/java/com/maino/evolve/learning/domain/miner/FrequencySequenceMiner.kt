@@ -132,18 +132,35 @@ class FrequencySequenceMiner(
     private fun dominantTimeWindow(times: List<Instant>): TimeWindow? {
         if (times.size < minSupport) return null
         val local = times.map { it.atZone(zoneId) }
-        val hourCounts = local.groupingBy { it.hour }.eachCount()
-        val hour = hourCounts.maxWithOrNull(
-            compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }
-        )?.key ?: return null
-        val days = local.filter { it.hour == hour }.map { it.dayOfWeek.value }.toSet()
+        val hour = dominantHour(local.map { it.hour }) ?: return null
+        // Treat observations immediately either side of an hour boundary as
+        // one routine instead of splitting (for example) 08:55 and 09:05.
+        val days = local.filter { circularHourDistance(it.hour, hour) <= 1 }
+            .map { it.dayOfWeek.value }.toSet()
         return TimeWindow(hour, (hour + 1) % 24, days.ifEmpty { (1..7).toSet() })
     }
 
     private fun temporalRegularity(times: List<Instant>): Float {
         if (times.size < 2) return 0f
-        val hours = times.map { it.atZone(zoneId).hour }
-        val dominantCount = hours.groupingBy { it }.eachCount().values.maxOrNull() ?: 0
-        return dominantCount.toFloat() / times.size.toFloat()
+        val hour = dominantHour(times.map { it.atZone(zoneId).hour }) ?: return 0f
+        val matching = times.count { circularHourDistance(it.atZone(zoneId).hour, hour) <= 1 }
+        return matching.toFloat() / times.size.toFloat()
+    }
+
+    private fun dominantHour(hours: List<Int>): Int? {
+        if (hours.isEmpty()) return null
+        return (0..23).map { candidate ->
+            val distances = hours.map { circularHourDistance(it, candidate) }
+            Triple(candidate, distances.count { it <= 1 }, distances.sum())
+        }.minWithOrNull(
+            compareByDescending<Triple<Int, Int, Int>> { it.second }
+                .thenBy { it.third }
+                .thenBy { it.first }
+        )?.first
+    }
+
+    private fun circularHourDistance(first: Int, second: Int): Int {
+        val direct = kotlin.math.abs(first - second)
+        return minOf(direct, 24 - direct)
     }
 }
