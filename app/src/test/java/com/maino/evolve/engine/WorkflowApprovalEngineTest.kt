@@ -56,6 +56,28 @@ class WorkflowApprovalEngineTest {
         assertTrue("ACCESSIBILITY_CONTROL" in assessment.requiredCapabilities)
     }
 
+    @Test fun significantMotionTriggerCanBeApproved() {
+        val flow = validFlow().copy(
+            nodes = validFlow().nodes.map {
+                if (it.id == "trigger") it.copy(type = AutomationBlockType.SIGNIFICANT_MOTION) else it
+            }
+        )
+        val assessment = WorkflowApprovalEngine().assess(flow)
+        assertTrue(assessment.blockedReasons.toString(), assessment.approvable)
+        assertTrue(WorkflowApprovalEngine().approve(flow, true).isSuccess)
+    }
+
+    @Test fun devicePickupTriggerCanBeApproved() {
+        val flow = validFlow().copy(
+            nodes = validFlow().nodes.map {
+                if (it.id == "trigger") it.copy(type = AutomationBlockType.DEVICE_PICKUP) else it
+            }
+        )
+        val assessment = WorkflowApprovalEngine().assess(flow)
+        assertTrue(assessment.blockedReasons.toString(), assessment.approvable)
+        assertTrue(WorkflowApprovalEngine().approve(flow, true).isSuccess)
+    }
+
     @Test fun unsupportedBlocksCannotBeApproved() {
         val flow = validFlow().copy(
             nodes = validFlow().nodes + AutomationNode(
