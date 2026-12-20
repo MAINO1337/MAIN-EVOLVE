@@ -1,19 +1,26 @@
 package com.maino.evolve.observer
 
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Pure, low-power pickup heuristic adapted from Cue's MIT-licensed MotionProvider.
- * A pickup is emitted only after a near-proximity sample followed by sufficient
- * accelerometer change within a short time window.
+ * EVOLVE-local proximity-gated acceleration heuristic.
+ *
+ * This small class uses scalar samples from Android SensorManager; it has no
+ * external runtime dependency and does not retain a motion history.
  */
 class MotionPickupDetector(
     private val jerkThreshold: Double = DEFAULT_JERK_THRESHOLD,
     private val proximityWindowMs: Long = DEFAULT_PROXIMITY_WINDOW_MS
 ) {
     private var lastNearAt = 0L
-    private var lastAcceleration: FloatArray? = null
+    private var lastMagnitude: Double? = null
     private var lastAccelerationAt = 0L
+
+    init {
+        require(jerkThreshold > 0.0 && jerkThreshold.isFinite())
+        require(proximityWindowMs in 100L..10_000L)
+    }
 
     @Synchronized
     fun onProximity(distance: Float, maximumRange: Float, elapsedRealtimeMs: Long) {
@@ -24,38 +31,48 @@ class MotionPickupDetector(
     @Synchronized
     fun onAcceleration(x: Float, y: Float, z: Float, elapsedRealtimeMs: Long): Boolean {
         if (!x.isFinite() || !y.isFinite() || !z.isFinite() || elapsedRealtimeMs <= 0L) return false
-        val previous = lastAcceleration
-        val previousAt = lastAccelerationAt
-        lastAcceleration = floatArrayOf(x, y, z)
-        lastAccelerationAt = elapsedRealtimeMs
-        if (previous == null || elapsedRealtimeMs <= previousAt) return false
 
-        val delta = sqrt(
-            ((x - previous[0]) * (x - previous[0]) +
-                (y - previous[1]) * (y - previous[1]) +
-                (z - previous[2]) * (z - previous[2])).toDouble()
-        )
-        val jerk = delta / (elapsedRealtimeMs - previousAt).coerceAtLeast(1L) * 1_000.0
+        val magnitude = sqrt(x.toDouble() * x + y.toDouble() * y + z.toDouble() * z)
+        val previousMagnitude = lastMagnitude
+        val previousAt = lastAccelerationAt
+        lastMagnitude = magnitude
+        lastAccelerationAt = elapsedRealtimeMs
+        if (previousMagnitude == null || elapsedRealtimeMs <= previousAt) return false
+
+        val elapsedMs = elapsedRealtimeMs - previousAt
+        if (elapsedMs > MAX_SAMPLE_GAP_MS) {
+            expireProximity(elapsedRealtimeMs)
+            return false
+        }
+
+        val accelerationImpulsePerSecond = abs(magnitude - previousMagnitude) * 1_000.0 / elapsedMs
         val nearRecently = lastNearAt > 0L &&
             elapsedRealtimeMs >= lastNearAt &&
             elapsedRealtimeMs - lastNearAt <= proximityWindowMs
-        if (nearRecently && jerk > jerkThreshold) {
+        if (nearRecently && accelerationImpulsePerSecond > jerkThreshold) {
             lastNearAt = 0L
             return true
         }
-        if (lastNearAt > 0L && elapsedRealtimeMs - lastNearAt > proximityWindowMs) lastNearAt = 0L
+        expireProximity(elapsedRealtimeMs)
         return false
     }
 
     @Synchronized
     fun reset() {
         lastNearAt = 0L
-        lastAcceleration = null
+        lastMagnitude = null
         lastAccelerationAt = 0L
+    }
+
+    private fun expireProximity(nowMs: Long) {
+        if (lastNearAt > 0L && nowMs >= lastNearAt && nowMs - lastNearAt > proximityWindowMs) {
+            lastNearAt = 0L
+        }
     }
 
     companion object {
         const val DEFAULT_JERK_THRESHOLD = 28.0
         const val DEFAULT_PROXIMITY_WINDOW_MS = 2_000L
+        private const val MAX_SAMPLE_GAP_MS = 1_000L
     }
 }

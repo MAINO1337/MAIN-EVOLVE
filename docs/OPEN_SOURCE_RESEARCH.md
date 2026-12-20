@@ -77,3 +77,8 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 5. Preserve unknown .flo blocks byte-for-byte; never silently drop unsupported nodes.
 6. Keep all evolution and replay inside the sandbox until a separate deployment gate exists.
 7. Test on the target HONOR GFY-LX2 Android 14 device; emulator success is not proof of OEM background reliability.
+
+
+### Motion observation provenance
+
+The pickup detector in `app/src/main/java/com/maino/evolve/observer/MotionPickupDetector.kt` is a small EVOLVE-local heuristic using Android `SensorManager` samples. It is not a vendored Cue runtime or a third-party dependency. The implementation uses a bounded proximity window and acceleration-magnitude change; no raw sensor stream is persisted.

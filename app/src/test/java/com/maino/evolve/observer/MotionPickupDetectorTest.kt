@@ -32,6 +32,20 @@ class MotionPickupDetectorTest {
         assertFalse(detector.onAcceleration(0f, 0f, 15f, 1_150L))
     }
 
+    @Test fun rejectsInvalidSensorSamplesAndInvalidThresholds() {
+        val detector = MotionPickupDetector()
+        detector.onProximity(Float.NaN, 5f, 1_050L)
+        assertFalse(detector.onAcceleration(Float.POSITIVE_INFINITY, 0f, 9.8f, 1_100L))
+        assertFalse(detector.onAcceleration(0f, 0f, 9.8f, 1_000L))
+    }
+
+    @Test fun ignoresAccelerationSamplesSeparatedByAnExcessiveGap() {
+        val detector = MotionPickupDetector()
+        detector.onAcceleration(0f, 0f, 9.8f, 1_000L)
+        detector.onProximity(0f, 5f, 1_050L)
+        assertFalse(detector.onAcceleration(0f, 0f, 15f, 2_500L))
+    }
+
     @Test fun pickupSignalIsOneShotUntilProximityIsObservedAgain() {
         val detector = MotionPickupDetector()
         detector.onAcceleration(0f, 0f, 9.8f, 1_000L)
