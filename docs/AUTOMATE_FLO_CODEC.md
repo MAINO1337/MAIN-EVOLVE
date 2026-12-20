@@ -20,17 +20,66 @@ MAINO EVOLVE now has:
 - Optional importer integration that accepts a schema decode only when
   re-encoding reproduces the exact original byte stream. Failed or incomplete
   decoding falls back to the original opaque payload.
+- A provenance-aware schema packager at
+  `tools/automate_flo/package_schema.py`, with Python regression tests. It
+  validates an extracted schema, requires an APK SHA-256 and app/format
+  version, rejects unresolved entries, and emits deterministic schema and
+  provenance JSON.
 
 The JSON interchange importer is a separate path; it is not a binary decoder.
 A schema asset is optional and must not be treated as proof of compatibility
 merely because it parses.
 
-## Schema provenance and release upgrades
+## Building a versioned schema from an authorized APK
 
-Do not invent or hand-maintain a partial schema. Generate it from an authorized
-copy of the relevant Automate APK, using a reproducible extraction process
-based on the MIT-licensed AutomateWebBuilder generation approach. The APK itself
-must not be committed or redistributed.
+The packager deliberately does not decompile an APK or guess serializer
+layouts. First use the MIT-licensed AutomateWebBuilder extraction/generation
+approach against an Automate APK you are authorized to inspect. Review the
+extracted field order and version gates against the decompiled serializer
+methods; resolve every manual entry. Do not commit the APK, decompiled app
+assets, or LlamaLab-owned branding.
+
+Prepare two local JSON inputs:
+
+- `generated-schema.json`: the type registry emitted by the extraction
+  workflow, keyed by numeric type ID.
+- `provenance.json`: the exact Automate app version, .flo format version,
+  SHA-256 of the inspected APK, and the extraction/generator source.
+
+Example provenance structure:
+
+```json
+{
+  "automate_version": "version-from-the-installed-apk",
+  "format_version": 35,
+  "apk_sha256": "64-character-lowercase-sha256",
+  "generator_source": "AutomateWebBuilder generation tools plus reviewed extraction"
+}
+```
+
+Run:
+
+```bash
+python3 tools/automate_flo/package_schema.py \
+  --schema generated-schema.json \
+  --provenance provenance.json \
+  --out-schema app/src/main/assets/automate_flo_schema.json \
+  --out-provenance app/src/main/assets/automate_flo_schema.provenance.json
+```
+
+Run the packager regression tests:
+
+```bash
+python3 -m unittest discover -s tools/automate_flo -p 'test_*.py' -v
+```
+
+Review both outputs before committing them. The schema digest in the
+provenance sidecar must match the packaged schema. The app currently consumes
+the schema JSON; the sidecar is an audit record and must be retained with the
+source/schema release. A packaged schema is not automatically trusted: it must
+still pass the app's Kotlin loader and real-file round-trip tests.
+
+## Schema provenance and release upgrades
 
 For each schema update:
 
