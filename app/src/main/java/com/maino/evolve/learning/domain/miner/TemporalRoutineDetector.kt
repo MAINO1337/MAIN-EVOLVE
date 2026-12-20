@@ -12,20 +12,27 @@ class TemporalRoutineDetector(
 
     override suspend fun mine(sessions: List<ActivitySession>): List<CandidatePattern> {
         if (sessions.isEmpty()) return emptyList()
+        // A routine is an app-entry time pattern across days, not a single
+        // weekday repeated four weeks in a row. Keep weekdays as evidence on
+        // the resulting trigger rather than splitting support by weekday.
         val buckets = sessions.groupBy { session ->
             val local = session.start.atZone(zoneId)
-            Triple(local.hour, local.dayOfWeek.value, session.primaryPackage)
+            local.hour to session.primaryPackage
         }
         return buckets.mapNotNull { (key, group) ->
             if (group.size < minSupport) return@mapNotNull null
-            val (hour, day, _) = key
-            val packageName = key.third ?: return@mapNotNull null
+            val (hour, _) = key
+            val packageName = key.second ?: return@mapNotNull null
+            val days = group.map { it.start.atZone(zoneId).dayOfWeek.value }.toSet()
+            val dayNames = days.sorted().joinToString(", ") { day ->
+                java.time.DayOfWeek.of(day).name.lowercase().replaceFirstChar { it.uppercase() }
+            }
             val first = group.minOf { it.start }
             val last = group.maxOf { it.start }
             val supportRatio = (group.size.toFloat() / sessions.size).coerceIn(0f, 1f)
             val confidence = (0.55f + supportRatio * 0.35f).coerceIn(0f, 0.95f)
             val stableId = java.util.UUID.nameUUIDFromBytes(
-                "maino-evolve-routine:$hour:$day:$packageName".toByteArray(Charsets.UTF_8)
+                "maino-evolve-routine:$hour:$packageName".toByteArray(Charsets.UTF_8)
             ).toString()
             CandidatePattern(
                 id = stableId,
@@ -41,17 +48,17 @@ class TemporalRoutineDetector(
                 possibleTriggers = listOf(
                     TriggerCandidate(
                         TriggerKind.TIME_OF_DAY,
-                        "Around $hour:00 on weekday $day",
+                        "Around $hour:00",
                         0.75f
                     ),
                     TriggerCandidate(
                         TriggerKind.DAY_OF_WEEK,
-                        "On weekday $day",
+                        "On $dayNames",
                         0.65f
                     )
                 ),
                 inferredPurpose = "Repeated app routine involving ${packageName.substringAfterLast('.')}",
-                timeOfDayHint = TimeWindow(hour, (hour + 1) % 24, setOf(day)),
+                timeOfDayHint = TimeWindow(hour, (hour + 1) % 24, days),
                 locationHint = null,
                 firstSeen = first,
                 lastSeen = last

@@ -20,4 +20,25 @@ class TemporalRoutineDetectorTest {
         assertEquals(setOf(1), patterns.single().timeOfDayHint?.daysOfWeek)
         assertEquals(4, patterns.single().support)
     }
+
+    @Test fun routineAggregatesSupportAcrossDifferentWeekdays() = runBlocking {
+        val starts = listOf(
+            "2026-01-05T08:05:00Z", // Monday
+            "2026-01-06T08:10:00Z", // Tuesday
+            "2026-01-07T08:15:00Z", // Wednesday
+            "2026-01-08T08:20:00Z"  // Thursday
+        )
+        val sessions = starts.mapIndexed { index, value ->
+            val start = Instant.parse(value)
+            ActivitySession("weekday-$index", start, start.plusSeconds(30), emptyList(), "com.example.mail", 30_000)
+        }
+        val patterns = TemporalRoutineDetector(minSupport = 4, zoneId = ZoneOffset.UTC).mine(sessions)
+        assertEquals(1, patterns.size)
+        assertEquals(setOf(1, 2, 3, 4), patterns.single().timeOfDayHint?.daysOfWeek)
+        assertEquals("maino-evolve-routine:8:com.example.mail", patterns.single().id.let {
+            java.util.UUID.nameUUIDFromBytes("maino-evolve-routine:8:com.example.mail".toByteArray(Charsets.UTF_8)).toString()
+        })
+        assertEquals(4, patterns.single().support)
+        assertTrue(patterns.single().possibleTriggers.last().description.contains("Monday"))
+    }
 }
