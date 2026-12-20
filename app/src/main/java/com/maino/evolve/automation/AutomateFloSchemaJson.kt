@@ -37,9 +37,22 @@ internal object AutomateFloSchemaJson {
             val typeId = key.toIntOrNull()
                 ?: throw IllegalArgumentException("Invalid .flo schema type ID: " + key)
             require(typeId > 0) { "Automate .flo schema type IDs must be positive." }
+            require(typeId > 0 && typeId.toString() == key) {
+                "Automate .flo schema type IDs must be canonical positive integers: " + key
+            }
             val record = root.optJSONObject(key)
                 ?: throw IllegalArgumentException("Schema entry is not an object: " + key)
-            val declaredId = record.optInt("id", typeId)
+            val allowedEntryKeys = setOf("id", "cls", "kind", "ops", "builtin")
+            val unknownEntryKeys = record.keys().asSequence().filterNot { it in allowedEntryKeys }.toList()
+            require(unknownEntryKeys.isEmpty()) {
+                "Unknown schema entry fields for type $typeId: " + unknownEntryKeys.joinToString()
+            }
+            val declaredIdValue = record.opt("id")
+            require(declaredIdValue == null || (declaredIdValue is Number && declaredIdValue.toInt() == typeId &&
+                declaredIdValue.toDouble() == typeId.toDouble())) {
+                "Schema key does not match declared type ID: " + key
+            }
+            val declaredId = declaredIdValue?.let { (it as Number).toInt() } ?: typeId
             require(declaredId == typeId) { "Schema key does not match declared type ID: " + key }
             val className = record.optString("cls")
             require(className.isNotBlank()) { "Schema entry has no class name: " + key }
@@ -62,6 +75,12 @@ internal object AutomateFloSchemaJson {
             for (index in 0 until opsJson.length()) {
                 val op = opsJson.optJSONObject(index)
                     ?: throw IllegalArgumentException("Invalid schema operation at index " + index)
+                val allowedOperationKeys = setOf("f", "op", "min", "max", "legacy2")
+                val unknownOperationKeys = op.keys().asSequence()
+                    .filterNot { it in allowedOperationKeys }.toList()
+                require(unknownOperationKeys.isEmpty()) {
+                    "Unknown schema operation fields: " + unknownOperationKeys.joinToString()
+                }
                 val field = op.optString("f")
                 require(field.isNotBlank()) { "Schema operation has no field name." }
                 require(fieldNames.add(field)) {
