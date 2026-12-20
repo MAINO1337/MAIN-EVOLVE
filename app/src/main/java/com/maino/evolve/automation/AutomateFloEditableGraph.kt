@@ -166,7 +166,7 @@ internal class AutomateFloEditableGraph private constructor(
                 }
             }
 
-            decoded.objectTable.forEach(resolveNode)
+            decoded.objectTable.forEach { resolveNode(it) }
             val statements = decoded.statements.map(resolveValue)
             val materialized = decoded.copy(statements = statements)
             val statementNodes = decoded.objectTable.filter { it.typeId >= FIRST_STATEMENT_TYPE }
@@ -196,9 +196,9 @@ internal class AutomateFloEditableGraph private constructor(
                 schema = schema,
                 decoded = materialized,
                 nodesById = nodesById,
-                blocks = emptyList(),
-                connections = emptyList(),
-                topLevelStatementIds = topLevelIds
+                initialBlocks = emptyList(),
+                initialConnections = emptyList(),
+                initialTopLevelStatementIds = topLevelIds
             )
             graph.refreshBlocks()
             graph.refreshConnections()
