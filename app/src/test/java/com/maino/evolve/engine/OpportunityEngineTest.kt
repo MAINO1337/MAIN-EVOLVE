@@ -1,6 +1,7 @@
 package com.maino.evolve.engine
 
 import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.data.DeviceEvent
 import org.junit.Assert.*
 import org.junit.Test
 
