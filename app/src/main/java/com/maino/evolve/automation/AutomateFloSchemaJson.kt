@@ -49,11 +49,10 @@ internal object AutomateFloSchemaJson {
             }
             val declaredIdValue = record.opt("id")
             require(
-                declaredIdValue == null ||
-                    ((declaredIdValue is Int || declaredIdValue is Long) &&
-                        (declaredIdValue as Number).toLong() == typeId.toLong())
+                (declaredIdValue is Int || declaredIdValue is Long) &&
+                    (declaredIdValue as Number).toLong() == typeId.toLong()
             ) {
-                "Schema key does not match declared integer type ID: " + key
+                "Schema key must match a declared integer type ID: " + key
             }
             val className = record.opt("cls") as? String
                 ?: throw IllegalArgumentException("Schema entry has no string class name: " + key)
@@ -101,17 +100,22 @@ internal object AutomateFloSchemaJson {
                 require(maxValue == null || maxValue is Int || maxValue is Long) {
                     "Schema maximum version must be an integer: " + field
                 }
-                val minVersion = (minValue as? Number)?.toInt() ?: 0
-                val maxVersion = (maxValue as? Number)?.toInt() ?: Int.MAX_VALUE
-                require(minVersion >= 0 && maxVersion >= minVersion &&
-                    minVersion <= 0xffff && maxVersion <= 0xffff) {
+                val minLong = (minValue as? Number)?.toLong() ?: 0L
+                val maxLong = (maxValue as? Number)?.toLong() ?: 0xffffL
+                require(minLong in 0L..0xffffL && maxLong in minLong..0xffffL) {
                     "Invalid version gates for schema field: " + field
                 }
+                val minVersion = minLong.toInt()
+                val maxVersion = maxLong.toInt()
                 val legacyValue = op.opt("legacy2")
                 require(!op.has("legacy2") || legacyValue is Int || legacyValue is Long) {
                     "Legacy pair version must be an integer: " + field
                 }
-                val legacyPair = (legacyValue as? Number)?.toInt()
+                val legacyLong = (legacyValue as? Number)?.toLong()
+                require(legacyLong == null || legacyLong in 0L..0xffffL) {
+                    "Legacy pair version is outside the supported range: " + field
+                }
+                val legacyPair = legacyLong?.toInt()
                 if (legacyPair != null) {
                     require(wireKind == FloWireOp.Kind.VARARGS && legacyPair >= 0) {
                         "Legacy pair metadata is valid only for varargs fields."
