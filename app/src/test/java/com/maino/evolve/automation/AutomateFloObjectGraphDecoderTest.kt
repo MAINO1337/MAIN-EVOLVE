@@ -71,9 +71,36 @@ class AutomateFloObjectGraphDecoderTest {
         writer.writeSVar64(0)
         writer.writeUVarInt(1)
         writer.writeSVar32(1999)
-        assertThrows(IllegalArgumentException::class.java) {
+        val failure = assertThrows(FloDecodeException::class.java) {
             AutomateFloObjectGraphDecoder(schema).decode(writer.toByteArray())
         }
+        assertEquals(1, failure.formatVersion)
+        assertEquals(1999, failure.trail.single().typeId)
+        assertEquals("<unknown>", failure.trail.single().className)
+        assertEquals(8, failure.trail.single().byteOffset)
+        assertTrue(failure.message.orEmpty().contains("Unknown Automate .flo object type ID 1999"))
+    }
+
+    @Test fun includesRecentObjectTrailWhenAFieldPayloadIsTruncated() {
+        val schema = FloWireSchema(
+            mapOf(1000 to FloWireSchemaEntry(
+                1000, "TestStatement", FloWireSchemaEntry.Kind.STRUCT,
+                listOf(FloWireOp("label", FloWireOp.Kind.UTF))
+            ))
+        )
+        val writer = FloBinaryWriter()
+        writer.writeI32(0x4c41466c)
+        writer.writeU16(1)
+        writer.writeSVar64(0)
+        writer.writeUVarInt(1)
+        writer.writeSVar32(1000) // Deliberately omit the string length and payload.
+
+        val failure = assertThrows(FloDecodeException::class.java) {
+            AutomateFloObjectGraphDecoder(schema).decode(writer.toByteArray())
+        }
+        assertEquals("TestStatement", failure.trail.single().className)
+        assertEquals(8, failure.trail.single().byteOffset)
+        assertTrue(failure.message.orEmpty().contains("last objects read"))
     }
 
     @Test fun rejectsDanglingBackReferences() {
