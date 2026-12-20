@@ -129,4 +129,35 @@ class AutomateFloSchemaJsonTest {
         )
         assertEquals(35, schema.entries.getValue(1000).operations.single().legacyPairBefore)
     }
+
+    @Test fun rejectsFloatingPointAndCoercedNumericMetadata() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000.0,"cls":"example.Bad","kind":"singleton"}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf","min":"5"}]}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf","max":5.5}]}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"varargs","legacy2":"35"}]}}"""
+            )
+        }
+    }
+
+    @Test fun rejectsVersionGatesOutsideAutomateFormatRange() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf","min":65536}]}}"""
+            )
+        }
+    }
 }
