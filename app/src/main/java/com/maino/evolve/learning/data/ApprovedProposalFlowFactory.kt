@@ -28,6 +28,23 @@ object ApprovedProposalFlowFactory {
         val triggerJson = root.optJSONObject("trigger")
             ?: throw IllegalArgumentException("Approved proposal has no trigger.")
         val triggerKind = triggerJson.optString("kind", "MANUAL")
+        val triggerParameters = triggerJson.optJSONObject("parameters") ?: JSONObject()
+        val timeTriggerConfig = if (triggerKind == "TIME_OF_DAY") {
+            val hour = triggerParameters.optString("startHour").toIntOrNull()
+                ?.takeIf { it in 0..23 }
+                ?: throw IllegalArgumentException("Time-of-day proposal requires a valid startHour.")
+            val dayNumbers = triggerParameters.optString("daysOfWeek")
+                .split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+            require(dayNumbers.isNotEmpty() && dayNumbers.all { it in 1..7 }) {
+                "Time-of-day proposal requires valid ISO weekday numbers (1–7)."
+            }
+            val dayNames = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+            mapOf(
+                "time" to "${hour.toString().padStart(2, '0')}:00",
+                "repeat" to if (dayNumbers.size == 7) "DAILY" else "CUSTOM",
+                "days" to dayNumbers.sorted().joinToString(",") { dayNames[it - 1] }
+            )
+        } else emptyMap()
         val triggerType = when (triggerKind) {
             "TIME_OF_DAY" -> AutomationBlockType.TIME_OF_DAY
             "APP_TRANSITION" -> AutomationBlockType.APP_FOREGROUND
@@ -48,7 +65,7 @@ object ApprovedProposalFlowFactory {
                 put("source", "approved_learning_proposal")
                 put("proposalId", proposal.id)
                 put("observedTriggerKind", triggerKind)
-                val parameters = triggerJson.optJSONObject("parameters") ?: JSONObject()
+                val parameters = triggerParameters
                 parameters.keys().forEach { key ->
                     val configKey = when {
                         triggerType == AutomationBlockType.APP_FOREGROUND && key == "package" -> "packageName"
@@ -57,6 +74,7 @@ object ApprovedProposalFlowFactory {
                     }
                     put(configKey, parameters.optString(key).take(128))
                 }
+                putAll(timeTriggerConfig)
             }
         )
 
