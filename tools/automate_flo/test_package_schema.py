@@ -110,5 +110,20 @@ class PackageSchemaTests(unittest.TestCase):
             }, provenance())
 
 
+    def test_rejects_unknown_entry_fields_instead_of_dropping_them(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "singleton", "future_wire_field": 1}
+            }, provenance())
+
+    def test_rejects_unknown_operation_fields_instead_of_dropping_them(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                    {"f": "field", "op": "utf", "unrecognized_flag": True}
+                ]}
+            }, provenance())
+
+
 if __name__ == "__main__":
     unittest.main()
