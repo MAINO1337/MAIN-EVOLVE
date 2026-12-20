@@ -21,6 +21,24 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).valid)
     }
 
+    @Test fun validatesNetworkTriggerCapabilityFilters() {
+        fun issues(config: Map<String, String>) = validator.validate(AutomationFlow(
+            name = "Network transition",
+            nodes = listOf(AutomationNode(type = AutomationBlockType.NETWORK_VALIDATED, config = config))
+        )).issues.map { it.code }
+
+        assertTrue(validator.validate(AutomationFlow(
+            name = "Validated Wi-Fi",
+            nodes = listOf(AutomationNode(
+                type = AutomationBlockType.NETWORK_VALIDATED,
+                config = mapOf("wifi" to "true", "validated" to "true", "metered" to "false")
+            ))
+        )).valid)
+        assertTrue("NETWORK_TRIGGER_FILTER_INVALID" in issues(mapOf("wifi" to "yes")))
+        assertTrue("NETWORK_TRIGGER_FILTER_INVALID" in issues(mapOf("validated" to "any")))
+        assertTrue(issues(emptyMap()).isEmpty())
+    }
+
     @Test fun acceptsValidLocalTimeTriggerSchedules() {
         val flow = AutomationFlow(
             name = "Weekday schedule",

@@ -29,6 +29,25 @@ class AutomationFlowValidator {
             issues += FlowValidationIssue("NO_TRIGGER", "Add at least one trigger block.")
         }
 
+        val networkTriggerTypes = setOf(
+            AutomationBlockType.NETWORK_AVAILABLE,
+            AutomationBlockType.NETWORK_LOST,
+            AutomationBlockType.NETWORK_VALIDATED,
+            AutomationBlockType.NETWORK_UNVALIDATED
+        )
+        flow.nodes.filter { it.type in networkTriggerTypes }.forEach { node ->
+            listOf("wifi", "validated", "metered").forEach { key ->
+                val configured = node.config[key] ?: return@forEach
+                if (configured.toBooleanStrictOrNull() == null) {
+                    issues += FlowValidationIssue(
+                        "NETWORK_TRIGGER_FILTER_INVALID",
+                        "Network $key filter must be true or false when specified.",
+                        node.id
+                    )
+                }
+            }
+        }
+
         val allowedRepeatModes = setOf("DAILY", "WEEKDAYS", "WEEKENDS", "CUSTOM", "ONCE")
         val allowedDayIds = setOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
         flow.nodes.filter { it.type == AutomationBlockType.TIME_OF_DAY }.forEach { node ->
