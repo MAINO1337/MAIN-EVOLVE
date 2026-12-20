@@ -49,17 +49,6 @@ object ActionCapabilityRegistry {
         ) = ActionCapability(type, status, reason, action)
 
         return when (type) {
-            AutomationBlockType.TRIGGER,
-            AutomationBlockType.WIFI_CONNECTED,
-            AutomationBlockType.WIFI_DISCONNECTED,
-            AutomationBlockType.NETWORK_AVAILABLE,
-            AutomationBlockType.NETWORK_LOST,
-            AutomationBlockType.NETWORK_VALIDATED,
-            AutomationBlockType.NETWORK_UNVALIDATED,
-            AutomationBlockType.BATTERY_CHANGED,
-            AutomationBlockType.POWER_CONNECTED,
-            AutomationBlockType.POWER_DISCONNECTED,
-            AutomationBlockType.SCREEN_STATE,
             AutomationBlockType.TIME_OF_DAY ->
                 result(CapabilityStatus.READY, "Time-of-day triggers are scheduled by the local event engine.")
 
