@@ -101,10 +101,17 @@ object KotlinFlowGraphAdapter {
             )
         }
         val connections = editorEdges.map { edge ->
+            val fromPort = edge.sourceHandle ?: DEFAULT_SOURCE_PORT
+            val sourceBranch = original.connections.firstOrNull { existing ->
+                existing.fromNodeId == edge.source &&
+                    existing.fromPort == fromPort &&
+                    existing.toNodeId == edge.target
+            }?.sourceBranch
             AutomationConnection(
                 fromNodeId = edge.source,
-                fromPort = edge.sourceHandle ?: DEFAULT_SOURCE_PORT,
-                toNodeId = edge.target
+                fromPort = fromPort,
+                toNodeId = edge.target,
+                sourceBranch = sourceBranch
             )
         }
         return original.copy(nodes = nodes, connections = connections)
