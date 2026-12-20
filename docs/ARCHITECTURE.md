@@ -15,6 +15,9 @@
 ## Flow execution safety
 The simulator starts from a trigger, traverses graph connectors, evaluates supported virtual conditions, applies variable/log changes only to an in-memory state, and enforces a step budget. It does not invoke Android services, launch apps, send messages, make HTTP requests, or execute shell commands. External action nodes stop simulation with an explicit blocked reason.
 
+## Durable automatic execution admission
+The WorkManager worker uses the existing Room-backed execution history to enforce a persistent automatic-trigger loop guard. In a single Room transaction it counts recent non-manual attempts and inserts a reservation, preventing concurrent workers from admitting the same burst independently. The current policy permits at most three automatic attempts per workflow and six across the device in a rolling 15-second window. Explicit manual runs are not included in automatic-trigger throttling. Throttled attempts are persisted as `THROTTLED`, excluded from subsequent counts, and surfaced separately in the dashboard execution history. This admission guard does not enable live device actions: the independent release gate still blocks real execution pending instrumentation, permission and target-device acceptance.
+
 ## Import/export
 MAINO native flows use versioned JSON. Legacy line-based workflow drafts are migrated into native nodes when opened.
 MacroDroid-inspired interchange JSON maps a trigger, action array, and constraint array to the same graph. It is not the MacroDroid proprietary encrypted full-backup format.
