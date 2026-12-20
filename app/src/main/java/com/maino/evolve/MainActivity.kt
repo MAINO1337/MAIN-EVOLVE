@@ -333,9 +333,11 @@ class MainActivity : ComponentActivity() {
 
 
     private fun loadAutomateFloSchema(): FloWireSchema? = runCatching {
-        assets.open("automate_flo_schema.json").bufferedReader(Charsets.UTF_8).use { reader ->
-            AutomateFloSchemaJson.parse(reader.readText())
-        }
+        val schemaJson = assets.open("automate_flo_schema.json")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val provenanceJson = assets.open("automate_flo_schema.provenance.json")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        AutomateFloSchemaJson.parseVerified(schemaJson, provenanceJson)
     }.getOrNull()
 
     private fun readBoundedImport(uri: Uri): ByteArray {
