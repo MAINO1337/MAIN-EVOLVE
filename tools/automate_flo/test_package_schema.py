@@ -54,6 +54,24 @@ class PackageSchemaTests(unittest.TestCase):
                 ]}
             }, provenance())
 
+    def test_allows_same_field_in_disjoint_version_windows(self):
+        schema, _ = MODULE.validate({
+            "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                {"f": "value", "op": "utf", "min": 0, "max": 34},
+                {"f": "value", "op": "obj", "min": 35, "max": 65535},
+            ]}
+        }, provenance())
+        self.assertEqual(2, len(schema["1000"]["ops"]))
+
+    def test_rejects_overlapping_version_windows_for_same_field(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                    {"f": "value", "op": "utf", "min": 0, "max": 40},
+                    {"f": "value", "op": "obj", "min": 35, "max": 65535},
+                ]}
+            }, provenance())
+
     def test_rejects_unknown_wire_operations(self):
         with self.assertRaises(MODULE.SchemaError):
             MODULE.validate({
