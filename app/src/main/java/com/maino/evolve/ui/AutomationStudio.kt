@@ -315,7 +315,7 @@ fun AutomationStudio(
                                     val normalized = value.trim().lowercase().take(5)
                                     nodes = nodes.map { current ->
                                         if (current.id == node.id) {
-                                            val updated = if (normalized.isBlank()) current.config - key
+                                            val updated = if (normalized.isBlank() || normalized == "any") current.config - key
                                                 else current.config + (key to normalized)
                                             current.copy(config = updated)
                                         } else current
