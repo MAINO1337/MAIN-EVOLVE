@@ -305,7 +305,9 @@ fun AutomationStudio(
                         AutomationBlockType.UI_GLOBAL_ACTION -> null
                         else -> "filter"
                     }
-                    if (node.type == AutomationBlockType.NETWORK_VALIDATED ||
+                    if (node.type == AutomationBlockType.NETWORK_AVAILABLE ||
+                        node.type == AutomationBlockType.NETWORK_LOST ||
+                        node.type == AutomationBlockType.NETWORK_VALIDATED ||
                         node.type == AutomationBlockType.NETWORK_UNVALIDATED
                     ) {
                         listOf("wifi", "validated", "metered").forEach { key ->
