@@ -78,4 +78,29 @@ class AutomateJsonCompatibilityAdapterTest {
             AutomateJsonCompatibilityAdapter().import(invalid)
         }
     }
+
+    @Test fun rejectsCoercedBlockIdentifiersAndTypes() {
+        listOf(
+            """{"blocks":[{"id":123,"type":"flowBegin"}]}""",
+            """{"blocks":[{"id":"start","type":42}]}"""
+        ).forEach { invalid ->
+            assertThrows(IllegalArgumentException::class.java) {
+                AutomateJsonCompatibilityAdapter().import(invalid)
+            }
+        }
+    }
+
+    @Test fun rejectsMalformedConnectionsVariablesAndVersionMetadata() {
+        listOf(
+            """{"blocks":[{"id":"start","type":"flowBegin"}],"connections":"invalid"}""",
+            """{"blocks":[{"id":"start","type":"flowBegin"}],"variables":["not","an","object"]}""",
+            """{"blocks":[{"id":"start","type":"flowBegin"}],"formatVersion":"3"}""",
+            """{"blocks":[{"id":"start","type":"flowBegin"}],"formatVersion":-1}""",
+            """{"blocks":[{"id":"start","type":"flowBegin"}],"connections":[{"fromBlockId":1,"toBlockId":"start"}]}"""
+        ).forEach { invalid ->
+            assertThrows(IllegalArgumentException::class.java) {
+                AutomateJsonCompatibilityAdapter().import(invalid)
+            }
+        }
+    }
 }
