@@ -27,6 +27,24 @@ class WorkflowEventRouterTest {
         assertFalse(WorkflowEventRouter.matches(AutomationBlockType.SCREEN_STATE, mapOf("state" to "OFF"), "SCREEN_ON", ""))
     }
 
+    @Test fun supportsMultipleOrEntryTriggersWithoutRequiringExactlyOne() {
+        val nodes = listOf(
+            com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.WIFI_CONNECTED),
+            com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.BATTERY_CHANGED)
+        )
+        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "WIFI_CONNECTED", "") == AutomationBlockType.WIFI_CONNECTED)
+        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "BATTERY_STATE", "percent=50") == AutomationBlockType.BATTERY_CHANGED)
+        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "SCREEN_ON", "") == null)
+    }
+
+    @Test fun duplicateMatchingTriggerNodesStillProduceOneAdmissionDecision() {
+        val nodes = listOf(
+            com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.WIFI_CONNECTED),
+            com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
+        )
+        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "WIFI_CONNECTED", "") == AutomationBlockType.WIFI_CONNECTED)
+    }
+
     @Test fun genericTriggerRequiresExactConfiguredEvent() {
         assertTrue(WorkflowEventRouter.matches(AutomationBlockType.TRIGGER, mapOf("event" to "CUSTOM_EVENT"), "CUSTOM_EVENT", ""))
         assertFalse(WorkflowEventRouter.matches(AutomationBlockType.TRIGGER, mapOf("event" to "CUSTOM_EVENT"), "OTHER", ""))
