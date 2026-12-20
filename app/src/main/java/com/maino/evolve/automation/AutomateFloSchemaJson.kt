@@ -73,7 +73,7 @@ internal object AutomateFloSchemaJson {
         }
         val actualHash = MessageDigest.getInstance("SHA-256")
             .digest(schemaJson.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         require(actualHash.equals(schemaHash, ignoreCase = true)) {
             "Automate .flo schema digest does not match its provenance sidecar."
         }
