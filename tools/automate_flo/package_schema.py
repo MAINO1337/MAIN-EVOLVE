@@ -130,14 +130,14 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
             if wire_op not in OPS:
                 raise SchemaError(f"Entry {key}.{field} has unsupported wire operation {wire_op!r}.")
             minimum = op.get("min", 0)
-            maximum = op.get("max", 2147483647)
+            maximum = op.get("max", 65535)
             if (type(minimum) is not int or type(maximum) is not int or minimum < 0
                     or maximum < minimum or maximum > 65535):
                 raise SchemaError(f"Entry {key}.{field} has invalid unsigned 16-bit version gates.")
             normalized = {"f": field, "op": wire_op}
             if minimum != 0:
                 normalized["min"] = minimum
-            if maximum != 2147483647:
+            if "max" in op:
                 normalized["max"] = maximum
             if "legacy2" in op:
                 legacy = op["legacy2"]
