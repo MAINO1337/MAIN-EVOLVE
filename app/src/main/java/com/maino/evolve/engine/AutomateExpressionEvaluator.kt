@@ -39,6 +39,7 @@ object AutomateExpressionEvaluator {
     fun toExpressionSource(value: Any?): String = when (value) {
         null -> "null"
         is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
+        is BigInteger -> value.toString() + "n"
         is Number -> value.toString()
         is Boolean -> if (value) "1" else "0"
         is AutomateTypedValue -> toExpressionSource(value.value) + " as " + value.conversionType
@@ -69,6 +70,8 @@ object AutomateExpressionEvaluator {
         private val tokens = tokenize(source)
         private var position = 0
         private var depth = 0
+        private var suppressEvaluation = false
+        private val nowTimestamp = System.currentTimeMillis() / 1000.0
 
         fun parse(): Any? {
             val result = conditional()
@@ -79,29 +82,38 @@ object AutomateExpressionEvaluator {
         private fun conditional(): Any? = nested {
             val condition = logicalOr()
             if (accept("?")) {
-                val yes = conditional()
+                val takeYes = truthy(condition)
+                val yes = if (takeYes && !suppressEvaluation) conditional()
+                    else withoutEvaluation { conditional() }
                 expect(":")
-                val no = conditional()
-                if (truthy(condition)) yes else no
+                val no = if (!takeYes && !suppressEvaluation) conditional()
+                    else withoutEvaluation { conditional() }
+                if (suppressEvaluation) null else if (takeYes) yes else no
             } else condition
         }
 
         private fun logicalOr(): Any? {
             var value = logicalAnd()
             while (accept("||")) {
-                val right = logicalAnd()
-                if (!truthy(value)) value = right
+                if (suppressEvaluation || truthy(value)) {
+                    withoutEvaluation { logicalAnd() }
+                } else {
+                    value = logicalAnd()
+                }
             }
-            return value
+            return if (suppressEvaluation) null else value
         }
 
         private fun logicalAnd(): Any? {
             var value = equality()
             while (accept("&&")) {
-                val right = equality()
-                if (truthy(value)) value = right
+                if (suppressEvaluation || !truthy(value)) {
+                    withoutEvaluation { equality() }
+                } else {
+                    value = equality()
+                }
             }
-            return value
+            return if (suppressEvaluation) null else value
         }
 
         private fun equality(): Any? {
@@ -109,8 +121,9 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("=", "==", "!=")) {
                 val op = take().value
                 val right = comparison()
+                if (suppressEvaluation) { value = null; continue }
                 val equal = comparable(value, right)
-                value = if (op == "!=") number(!equal) else number(equal)
+                value = number(equal != null && if (op == "!=") !equal else equal)
             }
             return value
         }
@@ -120,8 +133,9 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("<", ">", "<=", ">=")) {
                 val op = take().value
                 val right = bitwise()
+                if (suppressEvaluation) { value = null; continue }
                 val cmp = compare(value, right)
-                value = number(when (op) {
+                value = number(cmp != null && when (op) {
                     "<" -> cmp < 0
                     ">" -> cmp > 0
                     "<=" -> cmp <= 0
@@ -136,9 +150,21 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("&", "|", "^")) {
                 val op = take().value
                 val right = shift()
-                val a = asLong(value).toInt()
-                val b = asLong(right).toInt()
-                value = when (op) { "&" -> a and b; "|" -> a or b; else -> a xor b }
+                if (suppressEvaluation) { value = null; continue }
+                value = if (value is BigInteger || right is BigInteger) {
+                    require(value is BigInteger && right is BigInteger) {
+                        "Cannot mix bigint and number operands in a bitwise expression."
+                    }
+                    when (op) {
+                        "&" -> value.and(right)
+                        "|" -> value.or(right)
+                        else -> value.xor(right)
+                    }
+                } else {
+                    val a = asLong(value).toInt()
+                    val b = asLong(right).toInt()
+                    when (op) { "&" -> a and b; "|" -> a or b; else -> a xor b }
+                }
             }
             return value
         }
@@ -147,9 +173,19 @@ object AutomateExpressionEvaluator {
             var value = additive()
             while (peek().value in setOf("<<", ">>", ">>>")) {
                 val op = take().value
-                val right = asLong(additive()).toInt() and 31
-                val a = asLong(value).toInt()
-                value = when (op) { "<<" -> a shl right; ">>" -> a shr right; else -> a ushr right }
+                val rightValue = additive()
+                if (suppressEvaluation) { value = null; continue }
+                val right = asLong(rightValue).toInt() and 31
+                value = if (value is BigInteger || rightValue is BigInteger) {
+                    require(value is BigInteger && rightValue is BigInteger) {
+                        "Cannot mix bigint and number operands in a shift expression."
+                    }
+                    require(op != ">>>") { "Zero-fill right shift is not supported for bigint." }
+                    if (op == "<<") value.shiftLeft(right) else value.shiftRight(right)
+                } else {
+                    val a = asLong(value).toInt()
+                    when (op) { "<<" -> a shl right; ">>" -> a shr right; else -> a ushr right }
+                }
             }
             return value
         }
@@ -159,10 +195,21 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("+", "-", "++")) {
                 val op = take().value
                 val right = multiplicative()
+                if (suppressEvaluation) { value = null; continue }
                 value = when (op) {
                     "++" -> stringify(value) + stringify(right)
-                    "+" -> if (value is BigInteger && right is BigInteger) value.add(right) else asDouble(value) + asDouble(right)
-                    else -> if (value is BigInteger && right is BigInteger) value.subtract(right) else asDouble(value) - asDouble(right)
+                    "+" -> {
+                        require((value is BigInteger) == (right is BigInteger)) {
+                            "Cannot mix bigint and number operands in arithmetic."
+                        }
+                        if (value is BigInteger) value.add(right as BigInteger) else asDouble(value) + asDouble(right)
+                    }
+                    else -> {
+                        require((value is BigInteger) == (right is BigInteger)) {
+                            "Cannot mix bigint and number operands in arithmetic."
+                        }
+                        if (value is BigInteger) value.subtract(right as BigInteger) else asDouble(value) - asDouble(right)
+                    }
                 }
             }
             return value
@@ -173,14 +220,22 @@ object AutomateExpressionEvaluator {
             while (peek().value in setOf("*", "/", "//", "%")) {
                 val op = take().value
                 val rightValue = unary()
+                if (suppressEvaluation) {
+                    value = null
+                    continue
+                }
                 val right = asDouble(rightValue)
                 val left = asDouble(value)
-                value = if (value is BigInteger && rightValue is BigInteger) {
+                require((value is BigInteger) == (rightValue is BigInteger)) {
+                    "Cannot mix bigint and number operands in arithmetic."
+                }
+                value = if (value is BigInteger) {
+                    val bigRight = rightValue as BigInteger
                     when (op) {
-                        "*" -> value.multiply(rightValue)
-                        "/" -> value.divide(rightValue)
-                        "//" -> value.divide(rightValue)
-                        else -> value.remainder(rightValue)
+                        "*" -> value.multiply(bigRight)
+                        "/" -> value.divide(bigRight)
+                        "//" -> value.divide(bigRight)
+                        else -> value.remainder(bigRight)
                     }
                 } else when (op) {
                     "*" -> left * right
@@ -194,7 +249,10 @@ object AutomateExpressionEvaluator {
 
         private fun unary(): Any? {
             if (accept("!")) return number(!truthy(unary()))
-            if (accept("~")) return asLong(unary()).toInt().inv()
+            if (accept("~")) {
+                val value = unary()
+                return if (value is BigInteger) value.not() else asLong(value).toInt().inv()
+            }
             if (accept("-")) {
                 val value = unary()
                 return if (value is BigInteger) value.negate() else -asDouble(value)
@@ -203,7 +261,12 @@ object AutomateExpressionEvaluator {
             if (accept("++")) return stringify(unary())
             if (accept("#")) {
                 val value = unary()
-                return when (value) { is String -> value.length; is List<*> -> value.size; is Map<*, *> -> value.size; else -> 0 }
+                return when (value) {
+                    is String -> value.codePointCount(0, value.length)
+                    is List<*> -> value.size
+                    is Map<*, *> -> value.size
+                    else -> 0
+                }
             }
             return postfix(primary())
         }
@@ -213,10 +276,16 @@ object AutomateExpressionEvaluator {
             while (accept("[")) {
                 val key = conditional()
                 expect("]")
+                if (suppressEvaluation) { value = null; continue }
                 value = when (val target = value) {
                     is List<*> -> target.getOrNull(asLong(key).toInt().let { if (it < 0) target.size + it else it })
                     is Map<*, *> -> target[stringify(key)]
-                    is String -> target.getOrNull(asLong(key).toInt())?.code
+                    is String -> {
+                        val index = asLong(key).toInt()
+                        val length = target.codePointCount(0, target.length)
+                        if (index < 0 || index >= length) null
+                        else target.codePointAt(target.offsetByCodePoints(0, index))
+                    }
                     else -> null
                 }
             }
@@ -229,8 +298,6 @@ object AutomateExpressionEvaluator {
                 token.kind == Kind.NUMBER -> parseNumber(token.value)
                 token.kind == Kind.STRING -> interpolate(token.value, variables)
                 token.value == "null" -> null
-                token.value == "true" -> 1
-                token.value == "false" -> 0
                 token.value == "(" -> conditional().also { expect(")") }
                 token.value == "[" -> {
                     val result = mutableListOf<Any?>()
@@ -275,14 +342,19 @@ object AutomateExpressionEvaluator {
                             }
                         }
                         callFunction(token.value, arguments)
-                    } else if (token.value == "Now") System.currentTimeMillis() / 1000.0
+                    } else if (token.value.equals("Now", ignoreCase = true)) nowTimestamp
+                    else if (token.value.equals("Infinity", ignoreCase = true)) Double.POSITIVE_INFINITY
+                    else if (token.value.equals("NaN", ignoreCase = true)) Double.NaN
+                    else if (token.value.equals("Pi", ignoreCase = true)) Math.PI
                     else {
-                    val raw = variables[token.value]
+                    // Automate variable identifiers are case-insensitive. Preserve the
+                    // original stored key/value, but resolve by case-insensitive name.
+                    val raw = variables.entries.firstOrNull { it.key.equals(token.value, ignoreCase = true) }?.value
+                        ?: if (suppressEvaluation) null
+                        else throw IllegalArgumentException("Unknown variable '${token.value}'.")
                     when {
-                        raw == null -> throw IllegalArgumentException("Unknown variable '${token.value}'.")
+                        raw == null -> null
                         raw.startsWith("[") || raw.startsWith("{") -> Parser(raw, variables).parse()
-                        raw.equals("true", true) -> 1
-                        raw.equals("false", true) -> 0
                         raw.toDoubleOrNull() != null -> raw.toDouble()
                         else -> raw
                     }
@@ -299,6 +371,12 @@ object AutomateExpressionEvaluator {
             return try { block() } finally { depth-- }
         }
 
+        private fun <T> withoutEvaluation(block: () -> T): T {
+            val previous = suppressEvaluation
+            suppressEvaluation = true
+            return try { block() } finally { suppressEvaluation = previous }
+        }
+
         private fun peek() = tokens[position]
         private fun take() = tokens[position++]
         private fun accept(value: String): Boolean =
@@ -306,6 +384,7 @@ object AutomateExpressionEvaluator {
         private fun expect(value: String) { require(accept(value)) { "Expected '$value', found '${peek().value}'." } }
 
         private fun callFunction(name: String, args: List<Any?>): Any? {
+            if (suppressEvaluation) return null
             fun arg(index: Int): Any? = args.getOrNull(index)
             fun text(index: Int): String = stringify(arg(index))
             fun number(index: Int): Double = asDouble(arg(index))
@@ -386,18 +465,25 @@ object AutomateExpressionEvaluator {
                 }
                 "coalesce" -> args.firstOrNull { it != null }
                 "type" -> when (arg(0)) {
-                    null -> "null"; is Number -> "number"; is String -> "text"; is List<*> -> "array"; is Map<*, *> -> "dictionary"; else -> "unknown"
+                    null -> "null"
+                    is BigInteger -> "bigint"
+                    is Number -> "number"
+                    is String -> "text"
+                    is List<*> -> "array"
+                    is Map<*, *> -> "dictionary"
+                    else -> "unknown"
                 }
                 else -> throw IllegalArgumentException("Automate function '$name' is not implemented.")
             }
         }
 
         private fun interpolate(value: String, variables: Map<String, String>): String {
+            if (suppressEvaluation) return value
             val pattern = Regex("\\{([^{}]+)}")
             return pattern.replace(value) { match ->
                 val expression = match.groupValues[1].substringBefore(';').trim()
                 stringify(AutomateExpressionEvaluator.evaluate(expression, variables))
-            }
+            }.replace('\uE000', '{')
         }
 
         private fun parseNumber(raw: String): Number {
@@ -409,21 +495,34 @@ object AutomateExpressionEvaluator {
                     else -> BigInteger(value)
                 }
             }
-            if (raw.startsWith("0x", true)) return raw.drop(2).toLongOrNull(16)?.toDouble()
-                ?: BigInteger(raw.drop(2), 16)
-            if (raw.startsWith("0b", true)) return raw.drop(2).toLongOrNull(2)?.toDouble()
-                ?: BigInteger(raw.drop(2), 2)
+            if (raw.startsWith("0x", true)) return BigInteger(raw.drop(2), 16).toDouble()
+            if (raw.startsWith("0b", true)) return BigInteger(raw.drop(2), 2).toDouble()
             return raw.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid number '$raw'.")
         }
 
-        private fun compare(a: Any?, b: Any?): Int = when {
+        private fun compare(a: Any?, b: Any?): Int? = when {
+            a == null && b == null -> 0
+            a == null -> -1
+            b == null -> 1
             a is String && b is String -> a.compareTo(b)
-            a is BigInteger && b is BigInteger -> a.compareTo(b)
-            a is Number && b is Number -> BigDecimal(a.toString()).compareTo(BigDecimal(b.toString()))
-            else -> asDouble(a).compareTo(asDouble(b))
+            a is Number && b is Number -> {
+                val left = a.toDouble()
+                val right = b.toDouble()
+                when {
+                    left.isNaN() || right.isNaN() -> null
+                    !left.isFinite() || !right.isFinite() -> left.compareTo(right)
+                    else -> BigDecimal(a.toString()).compareTo(BigDecimal(b.toString()))
+                }
+            }
+            else -> null
         }
-        private fun comparable(a: Any?, b: Any?): Boolean = if (a is Number && b is Number)
-            a.toDouble() == b.toDouble() else a == b
+
+        private fun comparable(a: Any?, b: Any?): Boolean? = when {
+            a == null || b == null -> a == null && b == null
+            a is Number && b is Number -> compare(a, b) == 0
+            a is String && b is String -> a == b
+            else -> null
+        }
         private fun asDouble(value: Any?): Double = when (value) {
             null -> 0.0
             is Number -> value.toDouble()
@@ -457,7 +556,23 @@ object AutomateExpressionEvaluator {
                     if (ch == '\\') {
                         require(i < source.length) { "Incomplete string escape." }
                         value.append(when (val escaped = source[i++]) {
-                            'n' -> '\n'; 'r' -> '\r'; 't' -> '\t'; '\\' -> '\\'; '"' -> '"'; '\'' -> '\''; else -> escaped
+                            'b' -> '\b'
+                            'f' -> '\u000C'
+                            'n' -> '\n'
+                            'r' -> '\r'
+                            't' -> '\t'
+                            '\\' -> '\\'
+                            '"' -> '"'
+                            '\'' -> '\''
+                            '{' -> '\uE000'
+                            'u' -> {
+                                require(i + 4 <= source.length) { "Incomplete Unicode escape." }
+                                val code = source.substring(i, i + 4)
+                                require(code.all { it.digitToIntOrNull(16) != null }) { "Invalid Unicode escape." }
+                                i += 4
+                                code.toInt(16).toChar()
+                            }
+                            else -> escaped
                         })
                     } else value.append(ch)
                 }

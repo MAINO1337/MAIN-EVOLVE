@@ -29,4 +29,31 @@ class RishFileValidatorTest {
         assertFalse(RishFileValidator.isValidScript(withNull))
         assertFalse(RishFileValidator.isValidScript(ByteArray(8 * 1024 * 1024 + 1)))
     }
+
+    @Test fun atomicReplacementPreservesOldFileUntilNewFileIsReady() {
+        val directory = java.nio.file.Files.createTempDirectory("evolve-rish-test").toFile()
+        try {
+            val target = java.io.File(directory, "rish")
+            target.writeBytes("old-working-script".toByteArray())
+            RishBridge.replacePrivateFile(directory, "rish", "new-working-script".toByteArray())
+            assertEquals("new-working-script", target.readText())
+            assertFalse(java.io.File(directory, "rish.tmp").exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun atomicReplacementRejectsPathTraversalAndEmptyPayload() {
+        val directory = java.nio.file.Files.createTempDirectory("evolve-rish-guard").toFile()
+        try {
+            assertTrue(runCatching {
+                RishBridge.replacePrivateFile(directory, "../outside", byteArrayOf(1))
+            }.isFailure)
+            assertTrue(runCatching {
+                RishBridge.replacePrivateFile(directory, "rish", byteArrayOf())
+            }.isFailure)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 }

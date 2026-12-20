@@ -50,6 +50,14 @@ class ActivityInferenceEngineTest {
         assertTrue(result.single().explanation.contains("display"))
     }
 
+    @Test fun identifiesExplicitUiInteractionSequenceWithoutInferringPurpose() {
+        val result = inference.infer(listOf(session("UI_NODE_CLICKED", "UI_NODE_SCROLLED"))).single()
+        assertEquals("UI_INTERACTION_SEQUENCE", result.activityClass)
+        assertEquals(2, result.supportingEventCount)
+        assertFalse(result.userPurposeKnown)
+        assertTrue(result.explanation.contains("purpose are not inferred"))
+    }
+
     @Test fun heuristicScoreIsBounded() {
         val result = inference.infer(listOf(session(
             "SCREEN_ON", "SCREEN_OFF", "NETWORK_CAPABILITIES",

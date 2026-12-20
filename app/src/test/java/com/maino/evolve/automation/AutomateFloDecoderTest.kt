@@ -7,6 +7,19 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
 class AutomateFloDecoderTest {
+    @Test fun decodedImportReportsVerifiedBlockCoverageAndValidationSeparately() {
+        val result = AutomationImportService.import("coverage.flo", sampleFlowBeginningToAppKill())
+        assertTrue(result is AutomationImportResult.AutomateFloDecoded)
+        val report = (result as AutomationImportResult.AutomateFloDecoded).compatibility!!
+        assertEquals(114, report.sourceVersion)
+        assertEquals(2, report.decodedStatementCount)
+        assertEquals(listOf(1072, 1221), report.decodedBlockTypeIds)
+        assertTrue(report.unsupportedBlockTypeIds.isEmpty())
+        assertTrue(report.originalPayloadPreserved)
+        assertTrue(report.fullyDecoded)
+        assertTrue(report.nativeValidationPassed)
+    }
+
     @Test fun decodesVerifiedFlowBeginningToStopAppSubset() {
         val bytes = sampleFlowBeginningToAppKill()
         val flow = AutomateFloDecoder.decode(bytes, "Sample flow")

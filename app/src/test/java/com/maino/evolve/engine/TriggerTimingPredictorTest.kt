@@ -34,6 +34,33 @@ class TriggerTimingPredictorTest {
         assertTrue(TriggerTimingPredictor().suggest(scattered).isEmpty())
     }
 
+    @Test fun doesNotCombineHourAndWeekdayModesWhenTheyDoNotCoincide() {
+        fun localTime(day: Int, hour: Int): Long = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, day)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val events = listOf(
+            event("m8", "SCREEN_ON", localTime(Calendar.MONDAY, 8)),
+            event("m9", "SCREEN_ON", localTime(Calendar.MONDAY, 9)),
+            event("m10", "SCREEN_ON", localTime(Calendar.MONDAY, 10)),
+            event("t8", "SCREEN_ON", localTime(Calendar.TUESDAY, 8)),
+            event("w8", "SCREEN_ON", localTime(Calendar.WEDNESDAY, 8))
+        )
+        val suggestion = TriggerTimingPredictor().suggest(events).single()
+        assertTrue(suggestion.description.contains("08:00"))
+        assertTrue(!suggestion.description.contains("Mon"))
+    }
+
+    @Test fun ignoresUiCaptureEventsAsTriggerTimingEvidence() {
+        val events = (0..3).map { day ->
+            event("ui$day", "UI_NODE_CLICKED", timestamp(day, 7))
+        }
+        assertTrue(TriggerTimingPredictor().suggest(events).isEmpty())
+    }
+
     private fun timestamp(dayOffset: Int, hour: Int): Long =
         Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, dayOffset)

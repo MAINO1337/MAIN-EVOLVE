@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import android.content.Intent
+import android.content.ComponentName
 import android.provider.Settings
 import android.net.Uri
 import android.content.Context
@@ -39,6 +40,7 @@ import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
 import com.maino.evolve.engine.LearningReviewFlowFactory
+import com.maino.evolve.engine.UiDraftActionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -86,9 +88,13 @@ fun EvolveDashboard(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var usageAccessGranted by remember { mutableStateOf(UsageStatsObserver.hasUsageAccess(context)) }
+    var accessibilityServiceEnabled by remember { mutableStateOf(isEvolveAccessibilityServiceEnabled(context)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) usageAccessGranted = UsageStatsObserver.hasUsageAccess(context)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                usageAccessGranted = UsageStatsObserver.hasUsageAccess(context)
+                accessibilityServiceEnabled = isEvolveAccessibilityServiceEnabled(context)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -97,6 +103,8 @@ fun EvolveDashboard(
     if (showAutomationStudio) {
         AutomationStudio(
             workflows = workflows,
+            observationEnabled = observationEnabled,
+            onRequestShizukuPermission = onRequestShizukuPermission,
             onSave = onSaveAutomationFlow,
             onApprove = onApproveAutomationFlow,
             onRevoke = onRevokeWorkflowApproval,
@@ -178,7 +186,15 @@ fun EvolveDashboard(
             }
             Switch(checked = taskCaptureEnabled, onCheckedChange = onTaskCaptureToggle)
         }
-        Text("Capture uses the currently enabled local signals. App names require optional Usage Access. No device actions are executed.", color = Color(0xFF82949F), fontSize = 10.sp)
+        Text("Capture uses local signals. UI step capture additionally requires the optional Accessibility service. During capture, only app package, view ID, view class and interaction type are stored; text, content descriptions, passwords, keystrokes and notifications are excluded.", color = Color(0xFF82949F), fontSize = 10.sp)
+        if (accessibilityServiceEnabled) {
+            Text("Accessibility service enabled. UI interaction metadata is collected only while Automate This capture is active.", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        } else {
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("ENABLE ACCESSIBILITY FOR UI TASK CAPTURE") }
+        }
         Text("AUTOMATE THIS — LEARNING INTELLIGENCE", style = MaterialTheme.typography.titleMedium)
         Text(
             when {
@@ -240,6 +256,25 @@ fun EvolveDashboard(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        if (opportunity.uiActions.isNotEmpty()) {
+                            Text("CAPTURED UI SEQUENCE", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                            opportunity.uiActions.forEachIndexed { index, action ->
+                                val actionLabel = when (action.type) {
+                                    UiDraftActionType.TAP -> "Tap"
+                                    UiDraftActionType.SCROLL -> "Scroll ${action.direction}"
+                                }
+                                Text("${index + 1}. $actionLabel · ${action.resourceId}",
+                                    color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                            }
+                            if (opportunity.textEntryStepCount > 0) {
+                                Text(
+                                    "Text-entry focus observed ${opportunity.textEntryStepCount} time(s). Typed values were deliberately not captured; add UI_SET_TEXT steps manually.",
+                                    color = Color(0xFFE6C27A), fontSize = 10.sp
+                                )
+                            }
+                            Text("Review every selector and approve the workflow separately. Captured steps are not executed automatically.",
+                                color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        }
                         Text("Observed trigger: ${opportunity.trigger} | Heuristic confidence: ${(opportunity.confidence * 100).toInt()}%",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
                         if (timingSuggestion != null) {
@@ -520,3 +555,16 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
 
 private fun formatLearningTimestamp(timestamp: Long): String =
     SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+
+private fun isEvolveAccessibilityServiceEnabled(context: Context): Boolean {
+    val enabled = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ).orEmpty()
+    val component = ComponentName(
+        context,
+        com.maino.evolve.accessibility.EvolveAccessibilityService::class.java
+    ).flattenToString()
+    return enabled.split(':').any { it.equals(component, ignoreCase = true) }
+}

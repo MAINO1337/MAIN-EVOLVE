@@ -8,7 +8,7 @@
 - Typed AutomationFlow graph with block IDs, connectors, variables, constraints, and source-format metadata.
 - JSON codec and legacy line-list migration.
 - MacroDroid-inspired trigger/action/constraint interchange adapter.
-- Automate .flo binary signature/header recognition and opaque-source preservation.
+- Bounded version-114 Automate .flo decoder for a verified block subset; unknown layouts are rejected and original source bytes are retained for lossless source preservation.
 - Shizuku permission-state bridge and allow-listed diagnostic process runner.
 - Virtual-only AutomationFlowSimulator.
 
@@ -20,14 +20,14 @@ MAINO native flows use versioned JSON. Legacy line-based workflow drafts are mig
 MacroDroid-inspired interchange JSON maps a trigger, action array, and constraint array to the same graph. It is not the MacroDroid proprietary encrypted full-backup format.
 LlamaLab .flo uses a binary object graph with versioned block serialization and object back-references. The current reader validates the file signature and header, then preserves original bytes as an opaque attachment. Full block decoding requires a per-block registry and real Automate import validation; unsupported blocks must not be dropped or guessed.
 
-## Shizuku and terminal
+## Time-of-day scheduling\n`TIME_OF_DAY` nodes support DAILY, WEEKDAYS, WEEKENDS, CUSTOM day lists and ONCE. The next local occurrence is calculated using an adapted NexFlow algorithm. ONCE timestamps are stamped at explicit approval and preserved when the editor saves an unchanged trigger. WorkManager owns durable execution and the worker revalidates the persisted approval before scheduling the next occurrence. Revoking approval or editing the flow cancels scheduled work. WorkManager is not an exact-alarm API; Android Doze and OEM power controls can delay execution.\n\n## Shizuku and terminal
 The app declares the Shizuku provider and checks binder availability and permission state. The read-only diagnostic terminal requests Shizuku permission only after a user action and passes commands through an exact allow-list. A separate Rish path can install a shell script and DEX into app-private storage, then run user-entered commands after a per-command confirmation. Rish execution has a 15-second timeout and a 12,000-character output cap; it is not restricted to the diagnostic allow-list and can perform actions allowed by the current Shizuku privilege level. Current Rish file checks validate basic script/DEX structure, not cryptographic authenticity; only trusted official distribution files should be installed. UserService migration and real-device compatibility tests remain outstanding. Shizuku ADB privilege is not root and cannot access arbitrary app-private data.
 
 ## Outstanding work before release
 - Complete Automate .flo reader/writer with verified block registry and real-app fixture tests.
-- MacroDroid native backup compatibility, subject to documented format and licensing constraints.
+- Expand MacroDroid import coverage for additional triggers/actions/constraints and add full round-trip export only after format and licence review.
 - Interactive Rish setup/import and Shizuku UserService integration.
-- Full drag/drop canvas, branch editor, loop builder, and runtime scheduling.
+- Canvas grouping, clipboard, auto-layout, 100+ node performance tests, Compose UI instrumentation, and expanded branch/loop authoring affordances.
 - Real action adapters with explicit per-action consent, Android permission checks, audit logs, cancellation, and rollback where possible.
 - HONOR GFY-LX2 validation of the user-enabled special-use foreground observation service, notification controls, Doze behavior, and OEM battery restrictions. The special-use subtype requires Play Console review if distributed through Google Play.
 - Full device compatibility testing on HONOR GFY-LX2 / Android 14, battery and lifecycle tests, accessibility and performance profiling.

@@ -25,6 +25,20 @@ class WorkflowApprovalEngineTest {
         )
     }
 
+    private fun withTrigger(type: AutomationBlockType): AutomationFlow {
+        val flow = validFlow()
+        return flow.copy(nodes = flow.nodes.map {
+            if (it.id == "trigger") {
+                val config = if (type == AutomationBlockType.TIME_OF_DAY) {
+                    it.config + ("time" to "08:30") + ("repeat" to "DAILY")
+                } else {
+                    it.config
+                }
+                it.copy(type = type, config = config)
+            } else it
+        })
+    }
+
     @Test fun explicitConfirmationIsRequired() {
         assertTrue(WorkflowApprovalEngine().approve(validFlow(), false).isFailure)
     }
@@ -35,6 +49,56 @@ class WorkflowApprovalEngineTest {
         val receipt = engine.approve(flow, true, approvedAt = 123L).getOrThrow()
         assertTrue(engine.isCurrent(flow, receipt))
         assertFalse(engine.isCurrent(flow.copy(name = "Changed"), receipt))
+    }
+
+    @Test fun approvedUiActionsCarryAnExplicitAccessibilityControlCapability() {
+        val trigger = AutomationNode(id = "ui-trigger", type = AutomationBlockType.TRIGGER)
+        val tap = AutomationNode(
+            id = "ui-tap",
+            type = AutomationBlockType.UI_TAP_NODE,
+            config = mapOf("packageName" to "com.example.app", "resourceId" to "com.example.app:id/continue")
+        )
+        val end = AutomationNode(id = "ui-end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            id = "ui-approval",
+            name = "UI approval",
+            nodes = listOf(trigger, tap, end),
+            connections = listOf(AutomationConnection("ui-trigger", "NEXT", "ui-tap"), AutomationConnection("ui-tap", "NEXT", "ui-end"))
+        )
+        val assessment = WorkflowApprovalEngine().assess(flow)
+        assertTrue(assessment.blockedReasons.toString(), assessment.approvable)
+        assertTrue("ACCESSIBILITY_CONTROL" in assessment.requiredCapabilities)
+    }
+
+    @Test fun everyImplementedEventTriggerCanPassApprovalAdmission() {
+        val supported = listOf(
+            AutomationBlockType.TRIGGER,
+            AutomationBlockType.WIFI_CONNECTED,
+            AutomationBlockType.WIFI_DISCONNECTED,
+            AutomationBlockType.NETWORK_AVAILABLE,
+            AutomationBlockType.NETWORK_LOST,
+            AutomationBlockType.NETWORK_VALIDATED,
+            AutomationBlockType.NETWORK_UNVALIDATED,
+            AutomationBlockType.BATTERY_CHANGED,
+            AutomationBlockType.POWER_CONNECTED,
+            AutomationBlockType.POWER_DISCONNECTED,
+            AutomationBlockType.SCREEN_STATE,
+            AutomationBlockType.TIME_OF_DAY,
+            AutomationBlockType.APP_FOREGROUND,
+            AutomationBlockType.SIGNIFICANT_MOTION,
+            AutomationBlockType.DEVICE_PICKUP,
+            AutomationBlockType.NOTIFICATION_RECEIVED
+        )
+        supported.forEach { type ->
+            val assessment = WorkflowApprovalEngine().assess(withTrigger(type))
+            assertTrue("${type.name}: ${assessment.blockedReasons}", assessment.approvable)
+        }
+    }
+
+    @Test fun notificationTriggerCarriesItsExplicitListenerCapability() {
+        val assessment = WorkflowApprovalEngine().assess(withTrigger(AutomationBlockType.NOTIFICATION_RECEIVED))
+        assertTrue(assessment.approvable)
+        assertTrue("NOTIFICATION_LISTENER_ACCESS" in assessment.requiredCapabilities)
     }
 
     @Test fun unsupportedBlocksCannotBeApproved() {

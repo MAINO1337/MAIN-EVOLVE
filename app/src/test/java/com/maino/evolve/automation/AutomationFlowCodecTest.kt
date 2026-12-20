@@ -12,7 +12,7 @@ class AutomationFlowCodecTest {
             name = "Wi-Fi helper",
             nodes = listOf(start, wait, end),
             connections = listOf(
-                AutomationConnection(start.id, "NEXT", wait.id),
+                AutomationConnection(start.id, "NEXT", wait.id, "onComplete"),
                 AutomationConnection(wait.id, "NEXT", end.id)
             ),
             variables = mapOf("attempts" to "0"),

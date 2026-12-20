@@ -15,6 +15,13 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 - Verified constraints: ADB-backed Shizuku is not root; available operations depend on Android version and shell privileges. UserService runs outside a normal app process; many Context APIs do not work there. A UserService must implement its own destroy/cleanup path.
 - EVOLVE status: existing Shizuku API dependency is retained. UserService migration is a separate future task; do not replace the current Rish path until binder lifecycle, service death, cleanup, ProGuard/R8, Android 14 and device tests are covered.
 
+### NexFlow and KotlinFlow
+
+- NexFlow: https://github.com/ADSFAaron/NexFlow — Apache-2.0. Its pure-Kotlin flow model, schema validator, interpreter, MacroDroid parser/converter, run scheduler and UI node-driver foundations are vendored under `app/src/main/java/com/nexflow/` and adapted behind MAINO-owned interfaces. Imported flows remain disabled and unsupported source actions are opaque.
+- KotlinFlow: https://github.com/joaonart/KotlinFlow — MIT. Used as the Compose graph canvas; `KotlinFlowGraphAdapter` translates to and from MAINO's canonical `AutomationFlow` and does not persist library models.
+- Shizuku-API: https://github.com/RikkaApps/Shizuku-API — MIT. Used for binder and provider integration. Shizuku's separate manager app is not bundled.
+- Preserve the upstream LICENSE and NOTICE texts under `licenses/`; see `THIRD_PARTY_NOTICES.md`.
+
 ### AutoMatrix
 
 - Project: https://github.com/Shishir-ip/AutoMatrix
@@ -70,3 +77,8 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 5. Preserve unknown .flo blocks byte-for-byte; never silently drop unsupported nodes.
 6. Keep all evolution and replay inside the sandbox until a separate deployment gate exists.
 7. Test on the target HONOR GFY-LX2 Android 14 device; emulator success is not proof of OEM background reliability.
+
+
+### Motion observation provenance
+
+The pickup detector in `app/src/main/java/com/maino/evolve/observer/MotionPickupDetector.kt` adapts Cue's MIT-licensed sensor-trigger and pickup-detection approach, reimplemented for EVOLVE's bounded event lifecycle using Android `SensorManager`. No Cue runtime is vendored. The implementation uses a bounded proximity window and acceleration-magnitude change; no raw sensor stream is persisted. See `third_party/NOTICE` and `third_party/Cue-LICENSE`.

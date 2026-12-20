@@ -4,46 +4,163 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.util.Log
 import com.maino.evolve.data.EventRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Observes the default network while the user-enabled observation service is running. */
+/**
+ * Observes the default route and Wi-Fi transport independently. This matters
+ * when mobile data is the default route while Wi-Fi is connected in parallel.
+ */
 class NetworkObserver(context: Context, private val repository: EventRepository) {
- private val manager = context.getSystemService(ConnectivityManager::class.java)
- private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
- private val registered = AtomicBoolean(false)
- @Volatile private var lastWifiConnected: Boolean? = null
- private val callback = object : ConnectivityManager.NetworkCallback() {
-  override fun onAvailable(network: Network) { record("NETWORK_AVAILABLE", "A network became available.") }
-  override fun onLost(network: Network) {
-   record("NETWORK_LOST", "The default network was lost.")
-   if (lastWifiConnected == true) record("WIFI_DISCONNECTED", "Wi-Fi network disconnected.")
-   lastWifiConnected = false
-  }
-  override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-   val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-   val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-   record("NETWORK_CAPABILITIES", "Transport=" + (if (wifi) "WIFI" else "OTHER") + "; validated=" + validated, "wifi=" + wifi + ";validated=" + validated)
-   val previous = lastWifiConnected
-   lastWifiConnected = wifi
-   if (previous != null && previous != wifi) {
-    record(if (wifi) "WIFI_CONNECTED" else "WIFI_DISCONNECTED", if (wifi) "Wi-Fi connected." else "Wi-Fi disconnected.")
-   }
-  }
- }
- fun start() {
-  if (!registered.compareAndSet(false, true)) return
-  try { manager.registerDefaultNetworkCallback(callback); record("OBSERVER_STARTED", "Network observation started while app is active.") }
-  catch (_: SecurityException) { registered.set(false); record("OBSERVER_PERMISSION_ERROR", "Network observation permission unavailable.") }
-  catch (error: RuntimeException) { registered.set(false); record("OBSERVER_ERROR", "Network observer could not start: " + error.javaClass.simpleName) }
- }
- fun stop() {
-  if (!registered.compareAndSet(true, false)) return
-  try { manager.unregisterNetworkCallback(callback) } catch (_: IllegalArgumentException) { }
- }
- private fun record(type: String, summary: String, attributes: String = "") { scope.launch { repository.record(type, "ConnectivityManager", summary, attributes) } }
+    private val manager = context.getSystemService(ConnectivityManager::class.java)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingEvents = Channel<ObservedEvent>(capacity = EVENT_QUEUE_CAPACITY)
+    private val eventWriter = scope.launch {
+        for (event in pendingEvents) {
+            runCatching {
+                repository.record(event.type, "ConnectivityManager", event.summary, event.attributes)
+            }.onFailure { error ->
+                Log.w(TAG, "Could not persist network event type ${event.type}.", error)
+            }
+        }
+    }
+    private val registered = AtomicBoolean(false)
+    private val wifiNetworks = ConcurrentHashMap.newKeySet<Network>()
+    private val validationTracker = NetworkValidationTransitionTracker()
+    @Volatile private var initialDefaultNetwork: Network? = null
+
+    private val defaultNetworkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (network != initialDefaultNetwork) {
+                record("NETWORK_AVAILABLE", "A default network became available.")
+            }
+        }
+
+        override fun onLost(network: Network) {
+            record("NETWORK_LOST", "The default network was lost.")
+            val current = manager.activeNetwork?.let(manager::getNetworkCapabilities)
+            val validated = current?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            if (validationTracker.onDefaultNetworkLost(validated) == false) {
+                record(
+                    "NETWORK_UNVALIDATED",
+                    "The default network lost validated internet access.",
+                    current?.let(::capabilityAttributes) ?: "validated=false"
+                )
+            }
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val attributes = capabilityAttributes(capabilities)
+            record("NETWORK_CAPABILITIES", "Default network capabilities changed.", attributes)
+            validationTracker.onCapabilitiesChanged(validated)?.let { nowValidated ->
+                record(
+                    if (nowValidated) "NETWORK_VALIDATED" else "NETWORK_UNVALIDATED",
+                    if (nowValidated) "Android validated internet access." else "Android no longer validates internet access.",
+                    attributes
+                )
+            }
+        }
+    }
+
+    private val wifiNetworkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (wifiNetworks.add(network) && wifiNetworks.size == 1) {
+                record("WIFI_CONNECTED", "A Wi-Fi transport became available.", "wifi=true")
+            }
+        }
+
+        override fun onLost(network: Network) {
+            if (wifiNetworks.remove(network) && wifiNetworks.isEmpty()) {
+                record("WIFI_DISCONNECTED", "The last Wi-Fi transport was lost.", "wifi=false")
+            }
+        }
+    }
+
+    fun start() {
+        if (!registered.compareAndSet(false, true)) return
+        try {
+            initialDefaultNetwork = manager.activeNetwork
+            val initial = initialDefaultNetwork?.let(manager::getNetworkCapabilities)
+            validationTracker.reset(initial?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+            wifiNetworks.clear()
+            manager.allNetworks.forEach { network ->
+                val capabilities = manager.getNetworkCapabilities(network)
+                if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                    wifiNetworks.add(network)
+                }
+            }
+
+            manager.registerDefaultNetworkCallback(defaultNetworkCallback)
+            manager.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .build(),
+                wifiNetworkCallback
+            )
+            record("OBSERVER_STARTED", "Network and Wi-Fi transport observation started while app is active.")
+        } catch (_: SecurityException) {
+            runCatching { manager.unregisterNetworkCallback(defaultNetworkCallback) }
+            runCatching { manager.unregisterNetworkCallback(wifiNetworkCallback) }
+            registered.set(false)
+            record("OBSERVER_PERMISSION_ERROR", "Network observation permission unavailable.")
+        } catch (error: RuntimeException) {
+            runCatching { manager.unregisterNetworkCallback(defaultNetworkCallback) }
+            runCatching { manager.unregisterNetworkCallback(wifiNetworkCallback) }
+            registered.set(false)
+            record("OBSERVER_ERROR", "Network observer could not start: " + error.javaClass.simpleName)
+        }
+    }
+
+    fun stop() {
+        if (!registered.compareAndSet(true, false)) return
+        runCatching { manager.unregisterNetworkCallback(defaultNetworkCallback) }
+        runCatching { manager.unregisterNetworkCallback(wifiNetworkCallback) }
+        wifiNetworks.clear()
+        initialDefaultNetwork = null
+    }
+
+    /**
+     * Stop callbacks, drain already-observed events in order, then release the
+     * writer scope. This avoids losing a burst of network transitions on teardown.
+     */
+    fun close() {
+        stop()
+        pendingEvents.close()
+        eventWriter.invokeOnCompletion { scope.cancel() }
+    }
+
+    private fun capabilityAttributes(capabilities: NetworkCapabilities): String {
+        val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        return "wifi=$wifi;validated=$validated;metered=$metered"
+    }
+
+    private fun record(type: String, summary: String, attributes: String = "") {
+        val result = pendingEvents.trySend(ObservedEvent(type, summary, attributes))
+        if (result.isFailure) {
+            Log.w(TAG, "Network event queue unavailable; dropping event type $type.")
+        }
+    }
+
+    private data class ObservedEvent(
+        val type: String,
+        val summary: String,
+        val attributes: String
+    )
+
+    companion object {
+        private const val TAG = "NetworkObserver"
+        private const val EVENT_QUEUE_CAPACITY = 64
+    }
 }

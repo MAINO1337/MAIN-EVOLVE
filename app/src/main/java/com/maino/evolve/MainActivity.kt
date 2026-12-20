@@ -35,6 +35,7 @@ import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
+import com.maino.evolve.engine.NexFlowTimeTriggerCalculator
 import com.maino.evolve.engine.WorkflowScheduler
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
@@ -69,10 +70,13 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
-        val workflowApprovalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
+        val workflowApprovalRepository = WorkflowApprovalRepository(database)
         val workflowExecutionDao = database.workflowExecutionDao()
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            WorkflowScheduler.syncAllTimeTriggers(applicationContext, workflowApprovalRepository)
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             val recoveredAt = System.currentTimeMillis()
             workflowExecutionDao.findRunning().filter { recoveredAt - it.startedAt > 5 * 60 * 1000L }.forEach { interrupted ->
@@ -106,12 +110,30 @@ class MainActivity : ComponentActivity() {
                     val (filename, bytes) = imported.getOrThrow()
                     when (val result = AutomationImportService.import(filename, bytes)) {
                         is AutomationImportResult.NativeFlow -> {
-                            workflowRepository.saveFlow(result.flow)
-                            Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
+                            val savedFlow = workflowRepository.saveImportedFlow(result.flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, savedFlow.id, workflowApprovalRepository)
+                            Toast.makeText(this@MainActivity, "Imported as draft: ${savedFlow.name}", Toast.LENGTH_LONG).show()
+                        }
+                        is AutomationImportResult.MacroDroidFlows -> {
+                            val savedFlows = result.imported.map { workflowRepository.saveImportedFlow(it.flow) }
+                            savedFlows.forEach { WorkflowScheduler.syncApprovedSchedules(this@MainActivity, it.id, workflowApprovalRepository) }
+                            val warningCount = result.imported.sumOf { it.warnings.size }
+                            val rejectedSummary = result.rejected.take(2).joinToString("; ").take(180)
+                            Toast.makeText(this@MainActivity,
+                                "Imported ${result.imported.size} draft(s); ${warningCount} conversion warning(s); ${result.rejected.size} rejected. " + rejectedSummary,
+                                Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.AutomateFloDecoded -> {
-                            workflowRepository.saveFlow(result.flow)
-                            Toast.makeText(this@MainActivity, "Decoded Automate flow: " + result.flow.nodes.size + " blocks. Review and simulate before use.", Toast.LENGTH_LONG).show()
+                            val savedFlow = workflowRepository.saveImportedFlow(result.flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, savedFlow.id, workflowApprovalRepository)
+                            val report = result.compatibility
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Decoded " + (report?.decodedStatementCount ?: result.flow.nodes.size) +
+                                    " Automate statements (v" + result.header.version +
+                                    "). Review and simulate before use.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                         is AutomationImportResult.AutomateFloRecognized -> {
                             val flow = AutomationFlow(
@@ -124,7 +146,11 @@ class MainActivity : ComponentActivity() {
                                             "rawBase64" to result.originalBase64,
                                             "blockCount" to result.header.topLevelObjectCount.toString(),
                                             "automateVersion" to result.header.version.toString(),
-                                            "nextStatementId" to result.header.nextStatementId.toString()
+                                            "nextStatementId" to result.header.nextStatementId.toString(),
+                                            "unsupportedBlockTypeIds" to result.compatibility?.unsupportedBlockTypeIds.orEmpty().joinToString(","),
+                                            "decodedBlockTypeIds" to result.compatibility?.decodedBlockTypeIds.orEmpty().joinToString(","),
+                                            "fullyDecoded" to (result.compatibility?.fullyDecoded ?: false).toString(),
+                                            "nativeValidationPassed" to (result.compatibility?.nativeValidationPassed ?: false).toString()
                                         )
                                     )
                                 ),
@@ -132,8 +158,15 @@ class MainActivity : ComponentActivity() {
                                 sourceVersion = result.header.version.toString(),
                                 sourcePayloadBase64 = result.originalBase64
                             )
-                            workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                            val savedFlow = workflowRepository.saveImportedFlow(flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, savedFlow.id, workflowApprovalRepository)
+                            val unsupported = result.compatibility?.unsupportedBlockTypeIds.orEmpty()
+                            val detail = if (unsupported.isEmpty()) "unsupported layout or version not yet identified" else "unsupported block IDs: " + unsupported.joinToString(", ")
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Automate .flo preserved; not executable. " + detail,
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
@@ -212,13 +245,20 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
                     onSaveAutomationFlow = { flow ->
-                        lifecycleScope.launch { workflowRepository.saveFlow(flow) }
+                        lifecycleScope.launch {
+                            workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
+                        }
                     },
                     onApproveAutomationFlow = { flow ->
                         lifecycleScope.launch {
-                            workflowRepository.saveFlow(flow)
+                            val approvalFlow = NexFlowTimeTriggerCalculator.stampOnceTriggers(flow, System.currentTimeMillis())
+                            workflowRepository.saveFlow(approvalFlow)
                             val result = withContext(Dispatchers.IO) {
-                                workflowApprovalRepository.approve(flow.id, userConfirmed = true)
+                                workflowApprovalRepository.approve(approvalFlow.id, userConfirmed = true)
+                            }
+                            if (result.isSuccess) {
+                                WorkflowScheduler.syncApprovedSchedules(this@MainActivity, approvalFlow.id, workflowApprovalRepository)
                             }
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(
@@ -237,6 +277,7 @@ class MainActivity : ComponentActivity() {
                             val revoked = withContext(Dispatchers.IO) {
                                 workflowApprovalRepository.revoke(workflowId)
                             }
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, workflowId, workflowApprovalRepository)
                             Toast.makeText(
                                 this@MainActivity,
                                 if (revoked) "Workflow approval revoked." else "No active approval was found.",
@@ -247,6 +288,7 @@ class MainActivity : ComponentActivity() {
                     onRunAutomationFlow = { flow ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
                             WorkflowScheduler.enqueue(this@MainActivity, flow.id, "MANUAL")
                             Toast.makeText(
                                 this@MainActivity,
@@ -258,6 +300,11 @@ class MainActivity : ComponentActivity() {
                     onScheduleAutomationFlow = { flow, intervalMinutes ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
+                            if (!workflowApprovalRepository.isApprovedAndCurrent(flow.id)) {
+                                Toast.makeText(this@MainActivity, "Approve this exact workflow before scheduling it.", Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
                             runCatching {
                                 WorkflowScheduler.schedulePeriodic(this@MainActivity, flow.id, intervalMinutes)
                             }.onSuccess {
@@ -271,6 +318,11 @@ class MainActivity : ComponentActivity() {
                     onScheduleDailyAutomationFlow = { flow, timeOfDay ->
                         lifecycleScope.launch {
                             workflowRepository.saveFlow(flow)
+                            WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
+                            if (!workflowApprovalRepository.isApprovedAndCurrent(flow.id)) {
+                                Toast.makeText(this@MainActivity, "Approve this exact workflow before scheduling it.", Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
                             runCatching {
                                 WorkflowScheduler.scheduleDaily(this@MainActivity, flow.id, timeOfDay)
                             }.onSuccess {

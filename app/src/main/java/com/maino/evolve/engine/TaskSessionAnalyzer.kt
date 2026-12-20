@@ -51,7 +51,10 @@ class TaskSessionAnalyzer {
                 startTimestamp = group.first().timestamp,
                 endTimestamp = group.last().timestamp,
                 events = group.toList(),
-                eventTypes = group.map { it.type }.distinct(),
+                eventTypes = group.map { it.type }.fold(mutableListOf<String>()) { sequence, type ->
+                    if (sequence.lastOrNull() != type) sequence += type
+                    sequence
+                },
                 contextFingerprint = fingerprint(group)
             )
         }
@@ -86,7 +89,9 @@ class TaskSessionAnalyzer {
         private val RELEVANT_EVENT_TYPES = setOf(
             "NETWORK_AVAILABLE", "NETWORK_LOST", "NETWORK_CAPABILITIES",
             "BATTERY_STATE", "POWER_CONNECTED", "POWER_DISCONNECTED",
-            "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND", "APP_BACKGROUND"
+            "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND", "APP_BACKGROUND",
+            "UI_NODE_CLICKED", "UI_NODE_FOCUSED", "UI_NODE_SCROLLED",
+            "UI_NODE_SELECTED", "UI_WINDOW_CHANGED"
         )
     }
 }

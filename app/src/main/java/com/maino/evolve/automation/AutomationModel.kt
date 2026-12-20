@@ -6,11 +6,18 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     TRIGGER("TRIGGER", "Trigger"),
     WIFI_CONNECTED("TRIGGER", "Wi-Fi connected"),
     WIFI_DISCONNECTED("TRIGGER", "Wi-Fi disconnected"),
+    NETWORK_AVAILABLE("TRIGGER", "Network available"),
+    NETWORK_LOST("TRIGGER", "Network lost"),
+    NETWORK_VALIDATED("TRIGGER", "Internet access validated"),
+    NETWORK_UNVALIDATED("TRIGGER", "Internet access lost"),
     BATTERY_CHANGED("TRIGGER", "Battery changed"),
     POWER_CONNECTED("TRIGGER", "Power connected"),
+    POWER_DISCONNECTED("TRIGGER", "Power disconnected"),
     SCREEN_STATE("TRIGGER", "Screen state"),
     TIME_OF_DAY("TRIGGER", "Time of day"),
     APP_FOREGROUND("TRIGGER", "App foreground"),
+    SIGNIFICANT_MOTION("TRIGGER", "Significant motion"),
+    DEVICE_PICKUP("TRIGGER", "Device pickup"),
     NOTIFICATION_RECEIVED("TRIGGER", "Notification received"),
     CONDITION("CONDITION", "Condition"),
     CHECK_NETWORK("CONDITION", "Check network"),
@@ -40,10 +47,19 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     SHOW_TOAST("ACTION", "Show toast"),
     SET_BLUETOOTH_STATE("ACTION", "Set Bluetooth state"),
     SET_AIRPLANE_MODE_STATE("ACTION", "Set airplane mode state"),
+    UI_TAP_NODE("ACTION", "Tap UI element"),
+    UI_SET_TEXT("ACTION", "Set UI text"),
+    UI_SET_CHECKED("ACTION", "Set UI checked state"),
+    UI_SCROLL("ACTION", "Scroll UI element"),
+    UI_GLOBAL_ACTION("ACTION", "Android UI global action"),
     HTTP_REQUEST("ACTION", "HTTP request"),
     SHELL_COMMAND("PRIVILEGED", "Shizuku shell command"),
     BRANCH("CONTROL", "If / else"),
     LOOP("CONTROL", "Loop (bounded)"),
+    FOR_EACH("CONTROL", "For each"),
+    SUBROUTINE("CONTROL", "Subroutine"),
+    FORK("CONTROL", "Fork"),
+    FIBER_STOP("ACTION", "Stop another fiber"),
     DELAY_UNTIL("CONTROL", "Wait until"),
     LABEL("CONTROL", "Label"),
     END("CONTROL", "End"),
@@ -60,7 +76,9 @@ data class AutomationNode(
 data class AutomationConnection(
     val fromNodeId: String,
     val fromPort: String = "NEXT",
-    val toNodeId: String
+    val toNodeId: String,
+    /** Original connector label from an imported graph, retained as opaque metadata. */
+    val sourceBranch: String? = null
 )
 
 data class AutomationFlow(

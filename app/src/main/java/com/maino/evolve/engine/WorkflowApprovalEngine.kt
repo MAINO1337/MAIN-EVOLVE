@@ -27,11 +27,19 @@ class WorkflowApprovalEngine(
         AutomationBlockType.TRIGGER,
         AutomationBlockType.WIFI_CONNECTED,
         AutomationBlockType.WIFI_DISCONNECTED,
+        AutomationBlockType.NETWORK_AVAILABLE,
+        AutomationBlockType.NETWORK_LOST,
+        AutomationBlockType.NETWORK_VALIDATED,
+        AutomationBlockType.NETWORK_UNVALIDATED,
         AutomationBlockType.BATTERY_CHANGED,
         AutomationBlockType.POWER_CONNECTED,
+        AutomationBlockType.POWER_DISCONNECTED,
         AutomationBlockType.SCREEN_STATE,
         AutomationBlockType.TIME_OF_DAY,
         AutomationBlockType.APP_FOREGROUND,
+        AutomationBlockType.SIGNIFICANT_MOTION,
+        AutomationBlockType.DEVICE_PICKUP,
+        AutomationBlockType.NOTIFICATION_RECEIVED,
         AutomationBlockType.CONDITION,
         AutomationBlockType.CHECK_NETWORK,
         AutomationBlockType.CHECK_BATTERY,
@@ -41,6 +49,11 @@ class WorkflowApprovalEngine(
         AutomationBlockType.WAIT,
         AutomationBlockType.SET_VARIABLE,
         AutomationBlockType.LOG_EVENT,
+        AutomationBlockType.UI_TAP_NODE,
+        AutomationBlockType.UI_SET_TEXT,
+        AutomationBlockType.UI_SET_CHECKED,
+        AutomationBlockType.UI_SCROLL,
+        AutomationBlockType.UI_GLOBAL_ACTION,
         AutomationBlockType.BRANCH,
         AutomationBlockType.LOOP,
         AutomationBlockType.END
@@ -55,6 +68,18 @@ class WorkflowApprovalEngine(
         val capabilities = buildSet {
             if (flow.nodes.any { it.type == AutomationBlockType.APP_FOREGROUND }) {
                 add("ACCESSIBILITY_OBSERVATION")
+            }
+            if (flow.nodes.any { it.type == AutomationBlockType.NOTIFICATION_RECEIVED }) {
+                add("NOTIFICATION_LISTENER_ACCESS")
+            }
+            if (flow.nodes.any {
+                    it.type == AutomationBlockType.UI_TAP_NODE ||
+                    it.type == AutomationBlockType.UI_SET_TEXT ||
+                    it.type == AutomationBlockType.UI_SET_CHECKED ||
+                    it.type == AutomationBlockType.UI_SCROLL ||
+                    it.type == AutomationBlockType.UI_GLOBAL_ACTION
+                }) {
+                add("ACCESSIBILITY_CONTROL")
             }
         }
         return WorkflowApprovalAssessment(

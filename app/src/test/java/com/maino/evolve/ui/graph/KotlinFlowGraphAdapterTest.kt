@@ -8,10 +8,19 @@ import io.github.kotlinflow.models.EmptyEdgeData
 import io.github.kotlinflow.models.Node
 import io.github.kotlinflow.models.XYPosition
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KotlinFlowGraphAdapterTest {
+    @Test fun fiberBlocksExposeNewAndOkOutputPorts() {
+        val subroutine = AutomationNode(type = AutomationBlockType.SUBROUTINE)
+        val fork = AutomationNode(type = AutomationBlockType.FORK)
+
+        assertEquals(listOf("NEW", "OK"), KotlinFlowGraphAdapter.inspectorOutputPortIds(subroutine))
+        assertEquals(listOf("NEW", "OK"), KotlinFlowGraphAdapter.inspectorOutputPortIds(fork))
+    }
+
     @Test
     fun mapsCanonicalNodesAndConnectionsIntoEditorModels() {
         val flow = sampleFlow()
@@ -45,6 +54,107 @@ class KotlinFlowGraphAdapterTest {
         assertEquals("180.0", updated.nodes.last().config["canvasX"])
         assertEquals("240.0", updated.nodes.last().config["canvasY"])
         assertEquals(flow.connections, updated.connections)
+    }
+
+
+    @Test
+    fun preservesImportedSourceBranchMetadataWhenCanvasGraphIsApplied() {
+        val flow = sampleFlow().copy(
+            connections = listOf(AutomationConnection("trigger", "TRUE", "action", "onComplete"))
+        )
+        val graph = KotlinFlowGraphAdapter.toEditorGraph(flow)
+        val updated = KotlinFlowGraphAdapter.applyEditorGraph(flow, graph.nodes, graph.edges)
+
+        assertEquals("onComplete", updated.connections.single().sourceBranch)
+        assertEquals(flow.sourcePayloadBase64, updated.sourcePayloadBase64)
+    }
+
+
+    @Test
+    fun newCanvasEdgesDoNotInheritAnUnrelatedImportedConnectorLabel() {
+        val flow = sampleFlow().copy(
+            connections = listOf(AutomationConnection("trigger", "TRUE", "action", "onComplete"))
+        )
+        val graph = KotlinFlowGraphAdapter.toEditorGraph(flow)
+        val replacementEdge = graph.edges.single().copy(target = "missing-target")
+        val updated = KotlinFlowGraphAdapter.applyEditorGraph(flow, graph.nodes, listOf(replacementEdge))
+
+        assertNull(updated.connections.single().sourceBranch)
+    }
+
+    @Test
+    fun sourcePortsMirrorImportedAndNativeBranchConnections() {
+        val flow = sampleFlow()
+        assertEquals(listOf("TRUE"), KotlinFlowGraphAdapter.sourcePortIds(flow, "trigger"))
+
+        val branch = AutomationNode(id = "branch", type = AutomationBlockType.CONDITION)
+        val branchFlow = flow.copy(
+            nodes = listOf(branch),
+            connections = listOf(AutomationConnection("branch", "YES", "yes"), AutomationConnection("branch", "NO", "no"))
+        )
+        assertEquals(listOf("YES", "NO"), KotlinFlowGraphAdapter.sourcePortIds(branchFlow, "branch"))
+
+        val unconnected = flow.copy(nodes = listOf(AutomationNode(id = "new", type = AutomationBlockType.OPEN_APP)), connections = emptyList())
+        assertEquals(listOf("NEXT"), KotlinFlowGraphAdapter.sourcePortIds(unconnected, "new"))
+    }
+
+    @Test
+    fun ForEachExposesDoAndOkOutputHandlesEvenBeforeConnectionsExist() {
+        val each = AutomationNode(id = "each", type = AutomationBlockType.FOR_EACH)
+        val flow = sampleFlow().copy(nodes = listOf(each), connections = emptyList())
+        assertEquals(listOf("DO", "OK"), KotlinFlowGraphAdapter.sourcePortIds(flow, "each"))
+    }
+
+    @Test
+    fun typedDecisionAndForEachNodesExposeTheirRequiredOutputHandles() {
+        val battery = AutomationNode(id = "battery", type = AutomationBlockType.CHECK_BATTERY)
+        val each = AutomationNode(id = "each", type = AutomationBlockType.FOR_EACH)
+        val flow = sampleFlow().copy(nodes = listOf(battery, each), connections = emptyList())
+        assertEquals(listOf("YES", "NO"), KotlinFlowGraphAdapter.sourcePortIds(flow, "battery"))
+        assertEquals(listOf("DO", "OK"), KotlinFlowGraphAdapter.sourcePortIds(flow, "each"))
+    }
+
+    @Test
+    fun blockSearchMatchesTitlesTypesAndConfigurationCaseInsensitively() {
+        val node = AutomationNode(
+            id = "wifi",
+            type = AutomationBlockType.WIFI_CONNECTED,
+            title = "Hotel Wi-Fi connected",
+            config = mapOf("ssid" to "THE CAPITAL - CONNECT")
+        )
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "hotel"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "wifi_connected"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "the capital"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "SSID"))
+        assertTrue(KotlinFlowGraphAdapter.matchesNodeSearch(node, "  "))
+        assertTrue(!KotlinFlowGraphAdapter.matchesNodeSearch(node, "bluetooth"))
+    }
+
+    @Test
+    fun inspectorPortsMatchEachControlBlockContract() {
+        assertEquals(
+            listOf("DO", "OK"),
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "each", type = AutomationBlockType.FOR_EACH)
+            )
+        )
+        assertEquals(
+            listOf("NEXT", "ERROR"),
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "loop", type = AutomationBlockType.LOOP)
+            )
+        )
+        assertEquals(
+            listOf("YES", "NO"),
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "branch", type = AutomationBlockType.CONDITION)
+            )
+        )
+        assertTrue(
+            KotlinFlowGraphAdapter.inspectorOutputPortIds(
+                AutomationNode(id = "end", type = AutomationBlockType.END)
+            ).isEmpty()
+        )
     }
 
     @Test

@@ -101,8 +101,27 @@ class TaskSessionAnalyzerTest {
         assertTrue(runCatching { analyzer.analyse(emptyList(), maximumSessionDurationMillis = 0L) }.isFailure)
     }
 
+    @Test fun includesOnlyExplicitlyCapturedUiMetadataInTaskSessions() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "UI_NODE_CLICKED", 1_000L, "AutomateThisAccessibility", "packageName=com.example.app;viewId=com.example.app:id/open"),
+            event("2", "UI_NODE_SCROLLED", 2_000L, "AutomateThisAccessibility", "packageName=com.example.app;viewId=com.example.app:id/list;direction=DOWN")
+        ))
+        assertEquals(1, sessions.size)
+        assertEquals(listOf("UI_NODE_CLICKED", "UI_NODE_SCROLLED"), sessions.single().eventTypes)
+        assertTrue(sessions.single().contextFingerprint.contains("app=com.example.app"))
+    }
+
     @Test fun omitsSingleSignalFragmentsByDefault() {
         assertTrue(analyzer.analyse(listOf(event("1", "SCREEN_ON", 1_000L))).isEmpty())
+    }
+
+    @Test fun preservesRepeatedEventCyclesInTaskSequence() {
+        val sessions = analyzer.analyse(listOf(
+            event("1", "SCREEN_ON", 1_000L),
+            event("2", "SCREEN_OFF", 2_000L),
+            event("3", "SCREEN_ON", 3_000L)
+        ))
+        assertEquals(listOf("SCREEN_ON", "SCREEN_OFF", "SCREEN_ON"), sessions.single().eventTypes)
     }
 
     @Test fun enforcesInputBounds() {

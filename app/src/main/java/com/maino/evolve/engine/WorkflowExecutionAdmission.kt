@@ -28,6 +28,14 @@ internal object WorkflowExecutionAdmission {
  * This is a second boundary after worker admission: revocation or graph edits
  * during a run stop subsequent actions instead of allowing the rest of the flow.
  */
+interface ApprovalAwareWorkflowActionDispatcher {
+    fun dispatch(
+        node: AutomationNode,
+        variables: Map<String, String>,
+        isApprovalCurrent: () -> Boolean
+    ): WorkflowActionOutcome
+}
+
 internal class ApprovalRevalidatingActionDispatcher(
     private val isApprovalCurrent: () -> Boolean,
     private val delegate: ContextualWorkflowActionDispatcher
@@ -42,6 +50,10 @@ internal class ApprovalRevalidatingActionDispatcher(
                 message = "Workflow approval was revoked or invalidated before this action."
             )
         }
-        return delegate.dispatch(node, variables)
+        return if (delegate is ApprovalAwareWorkflowActionDispatcher) {
+            delegate.dispatch(node, variables, isApprovalCurrent)
+        } else {
+            delegate.dispatch(node, variables)
+        }
     }
 }
