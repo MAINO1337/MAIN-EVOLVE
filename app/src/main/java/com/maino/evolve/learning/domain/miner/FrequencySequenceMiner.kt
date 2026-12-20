@@ -28,7 +28,7 @@ class FrequencySequenceMiner(
 
     override suspend fun mine(sessions: List<ActivitySession>): List<CandidatePattern> {
         if (sessions.isEmpty()) return emptyList()
-        val occurrences = linkedMapOf<List<NormalisedAction>, MutableList<Instant>>()
+        val occurrences = linkedMapOf<List<NormalisedAction>, MutableMap<java.time.LocalDate, Instant>>()
 
         sessions.forEach { session ->
             val actions = session.events.sortedBy { it.timestamp }.mapNotNull(::normalise)
@@ -44,17 +44,21 @@ class FrequencySequenceMiner(
                     if (!withinGap) continue
                     val sequence = slice.map { it.first }
                     if (seenInSession.add(sequence)) {
-                        occurrences.getOrPut(sequence) { mutableListOf() }
-                            .add(slice.first().second)
+                        val firstOccurrence = slice.first().second
+                        val date = firstOccurrence.atZone(zoneId).toLocalDate()
+                        occurrences.getOrPut(sequence) { linkedMapOf() }
+                            .putIfAbsent(date, firstOccurrence)
                     }
                 }
             }
         }
 
-        return occurrences.mapNotNull { (sequence, times) ->
+        val distinctObservationDates = sessions.map { it.start.atZone(zoneId).toLocalDate() }.distinct().size
+        return occurrences.mapNotNull { (sequence, byDate) ->
+            val times = byDate.values.toList()
             if (times.size < minSupport) return@mapNotNull null
             val window = dominantTimeWindow(times)
-            val supportRatio = (times.size.toFloat() / sessions.size).coerceIn(0f, 1f)
+            val supportRatio = (times.size.toFloat() / distinctObservationDates.coerceAtLeast(1)).coerceIn(0f, 1f)
             val temporalRegularity = temporalRegularity(times)
             val confidence = (supportRatio * 0.7f + temporalRegularity * 0.3f).coerceIn(0f, 1f)
             val triggers = buildList {
