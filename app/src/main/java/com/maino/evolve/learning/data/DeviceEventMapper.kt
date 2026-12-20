@@ -32,7 +32,7 @@ object DeviceEventMapper {
 
         val safeExtras = buildMap {
             put("signal_type", event.type)
-            attributes.filterKeys { it != "package" }.forEach { (key, value) -> put(key, value) }
+            attributes.filterKeys { it != "package" && it != "view_id" }.forEach { (key, value) -> put(key, value) }
         }
         return ActivityEvent(
             timestamp = Instant.ofEpochMilli(event.timestamp),
