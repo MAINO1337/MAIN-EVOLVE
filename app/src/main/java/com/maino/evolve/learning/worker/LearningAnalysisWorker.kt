@@ -11,17 +11,19 @@ class LearningAnalysisWorker(
     context: Context,
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = runCatching {
-        val database = EvolveDatabase.getInstance(applicationContext)
-        val coordinator = LearningAnalysisCoordinator(
-            database.eventDao(),
-            database.learningProposalDao()
-        )
-        coordinator.analyseSince()
-        coordinator.enforceRetention()
-        Result.success()
-    }.getOrElse {
-        if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+    override suspend fun doWork(): Result {
+        return try {
+            val database = EvolveDatabase.getInstance(applicationContext)
+            val coordinator = LearningAnalysisCoordinator(
+                database.eventDao(),
+                database.learningProposalDao()
+            )
+            coordinator.analyseSince()
+            coordinator.enforceRetention()
+            Result.success()
+        } catch (_: Exception) {
+            if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+        }
     }
 
     companion object {
