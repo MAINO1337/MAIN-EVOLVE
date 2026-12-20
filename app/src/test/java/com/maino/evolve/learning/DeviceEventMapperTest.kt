@@ -22,6 +22,14 @@ class DeviceEventMapperTest {
         assertFalse(mapped.extras.values.any { it.contains("text must not enter") })
     }
 
+    @Test fun mapsForegroundPackageTransitionsWithoutActivityContent() {
+        val source = DeviceEvent("4", "APP_FOREGROUND", "UsageStatsManager", 1_700_000_000_000L, "generic", "package=com.example.mail")
+        val mapped = requireNotNull(DeviceEventMapper.map(source))
+        assertEquals(EventType.APP_FOREGROUND, mapped.type)
+        assertEquals("com.example.mail", mapped.packageName)
+        assertTrue(mapped.className == null)
+    }
+
     @Test fun rejectsUnrecognisedEventsAndFiltersAttributes() {
         val ignored = DeviceEvent("2", "OBSERVER_STARTED", "service", 1L, "summary", "token=secret")
         assertNull(DeviceEventMapper.map(ignored))
