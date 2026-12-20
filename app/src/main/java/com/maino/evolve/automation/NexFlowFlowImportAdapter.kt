@@ -62,9 +62,9 @@ object NexFlowFlowImportAdapter {
                 val mappedType = triggerType(item.type.name, item.config) ?: return@mapNotNull null
                 val config = normalizeTrigger(item.type.name, mappedType, item.config)
                 AutomationNode(
-                    id = "nexflow-trigger-\${item.id}",
+                    id = "nexflow-trigger-${item.id}",
                     type = mappedType,
-                    title = "NexFlow trigger: \${item.type.name}",
+                    title = "NexFlow trigger: ${item.type.name}",
                     config = config + mapOf("sourceType" to item.type.name, "sourceItemId" to item.id)
                 )
             }
@@ -76,7 +76,7 @@ object NexFlowFlowImportAdapter {
         }
         val entryTriggers = if (mappedTriggers.isNotEmpty()) mappedTriggers else listOf(
             AutomationNode(
-                id = "nexflow-trigger-manual-\${source.id}",
+                id = "nexflow-trigger-manual-${source.id}",
                 type = AutomationBlockType.TRIGGER,
                 title = "Manual trigger — original trigger logic needs review",
                 config = mapOf(
@@ -92,13 +92,13 @@ object NexFlowFlowImportAdapter {
         nodes += entryTriggers
         reviewTriggers.forEach { item ->
             nodes += AutomationNode(
-                id = "nexflow-extra-trigger-\${item.id}",
+                id = "nexflow-extra-trigger-${item.id}",
                 type = AutomationBlockType.OPAQUE_IMPORTED,
-                title = "Review unsupported NexFlow trigger: \${item.type.name}",
+                title = "Review unsupported NexFlow trigger: ${item.type.name}",
                 config = item.config + mapOf(
                     "sourceType" to item.type.name,
                     "sourceItemId" to item.id,
-                    "unmappedType" to "TRIGGER_\${item.type.name}",
+                    "unmappedType" to "TRIGGER_${item.type.name}",
                     "notExecutable" to "true",
                     "sourceWarning" to if (source.triggerLogic == TriggerLogic.ALL) {
                         "Original ALL trigger logic is preserved but cannot be executed as an OR entry graph."
