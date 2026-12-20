@@ -1,0 +1,85 @@
+import importlib.util
+import unittest
+from pathlib import Path
+
+MODULE_PATH = Path(__file__).with_name("package_schema.py")
+SPEC = importlib.util.spec_from_file_location("package_schema", MODULE_PATH)
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(MODULE)
+
+
+def provenance():
+    return {
+        "automate_version": "authorized-source-build",
+        "format_version": 35,
+        "apk_sha256": "a" * 64,
+        "generator_source": "AutomateWebBuilder-compatible extraction, reviewed locally",
+    }
+
+
+class PackageSchemaTests(unittest.TestCase):
+    def test_normalizes_valid_schema_and_provenance(self):
+        schema, meta = MODULE.validate({
+            "1000": {
+                "id": 1000, "cls": "example.Block", "kind": "struct",
+                "ops": [
+                    {"f": "_id", "op": "svar64"},
+                    {"f": "label", "op": "utf", "min": 35},
+                ],
+            },
+            "1001": {"id": 1001, "cls": "example.Start", "kind": "singleton"},
+        }, provenance())
+        self.assertEqual(["1000", "1001"], list(schema))
+        self.assertEqual(2, meta["schema_entries"])
+        self.assertEqual({"f": "label", "op": "utf", "min": 35}, schema["1000"]["ops"][1])
+
+    def test_rejects_manual_unresolved_layout(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({"1000": {"id": 1000, "cls": "x", "kind": "manual"}}, provenance())
+
+    def test_rejects_duplicate_fields(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                    {"f": "same", "op": "utf"}, {"f": "same", "op": "svar32"}
+                ]}
+            }, provenance())
+
+    def test_rejects_unknown_wire_operations(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                    {"f": "field", "op": "guess"}
+                ]}
+            }, provenance())
+
+    def test_rejects_invalid_version_gate_and_legacy_metadata(self):
+        for operation in (
+            {"f": "field", "op": "utf", "min": 9, "max": 3},
+            {"f": "field", "op": "utf", "legacy2": 35},
+            {"f": "field", "op": "varargs", "legacy2": -1},
+        ):
+            with self.subTest(operation=operation):
+                with self.assertRaises(MODULE.SchemaError):
+                    MODULE.validate({
+                        "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [operation]}
+                    }, provenance())
+
+    def test_requires_apk_provenance(self):
+        metadata = provenance()
+        metadata["apk_sha256"] = "not-a-hash"
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({"1000": {"id": 1000, "cls": "x", "kind": "singleton"}}, metadata)
+
+    def test_rejects_operations_on_non_structs(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "singleton", "ops": [
+                    {"f": "field", "op": "utf"}
+                ]}
+            }, provenance())
+
+
+if __name__ == "__main__":
+    unittest.main()
