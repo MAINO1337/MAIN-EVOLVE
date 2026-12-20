@@ -3,10 +3,15 @@ Third-party notices
 AutomateWebBuilder binary primitives
 ------------------------------------
 Selected low-level binary serialization concepts and implementation code in
-FloBinaryReader.kt and FloBinaryWriter.kt are adapted from:
+FloBinaryReader.kt and FloBinaryWriter.kt, together with the version-aware
+schema read-window validation approach, are adapted from:
 
 AutomateWebBuilder contributors
 https://github.com/SMUsamaShah/AutomateWebBuilder
+Reviewed upstream reference for read-window hardening:
+https://github.com/SMUsamaShah/AutomateWebBuilder/commit/7f47ef8f0b6ea6a64275dd82d743b1017de25f86
+Relevant upstream files: src/flo/binary.ts, src/flo/codec.ts,
+src/flo/model.ts, tools/generate_schema.py
 Copyright (c) 2026 Automate Web Builder contributors
 Licence: MIT
 
