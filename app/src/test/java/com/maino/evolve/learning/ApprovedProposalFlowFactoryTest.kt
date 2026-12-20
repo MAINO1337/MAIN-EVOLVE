@@ -75,6 +75,23 @@ class ApprovedProposalFlowFactoryTest {
         assertTrue(AutomationFlowValidator().validate(flow).valid)
     }
 
+
+    @Test(expected = IllegalArgumentException::class)
+    fun malformedLearnedWeekdayCannotBecomeAValidSchedule() {
+        val malformed = approvedProposal().copy(
+            proposalJson = approvedProposal().proposalJson.replace("1,2,3,4,5", "1,invalid")
+        )
+        ApprovedProposalFlowFactory.create(malformed)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun outOfRangeLearnedHourCannotBecomeAValidSchedule() {
+        val malformed = approvedProposal().copy(
+            proposalJson = approvedProposal().proposalJson.replace("\"startHour\": \"8\"", "\"startHour\": \"27\"")
+        )
+        ApprovedProposalFlowFactory.create(malformed)
+    }
+
     @Test fun proposalDraftIdentityIsStableAcrossRetries() {
         val first = ApprovedProposalFlowFactory.create(approvedProposal("same-id"))
         val second = ApprovedProposalFlowFactory.create(approvedProposal("same-id"))
