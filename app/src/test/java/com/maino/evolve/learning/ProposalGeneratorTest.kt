@@ -20,4 +20,21 @@ class ProposalGeneratorTest {
         assertEquals("ObservedUiInteraction", proposal.actions.single().type)
         assertFalse(proposal.requiredPermissions.contains("BIND_ACCESSIBILITY_SERVICE"))
     }
+    @Test fun proposalRetainsTemporalTriggerParameters() {
+        val pattern = CandidatePattern(
+            sequence = listOf(NormalisedAction(EventType.APP_FOREGROUND, "com.example.mail", "Open:mail")),
+            support = 4, confidence = 0.9f,
+            possibleTriggers = listOf(TriggerCandidate(TriggerKind.TIME_OF_DAY, "Around 08:00", 0.75f)),
+            inferredPurpose = "Morning mail routine",
+            timeOfDayHint = TimeWindow(8, 9, setOf(1, 2, 3, 4, 5)),
+            locationHint = null,
+            firstSeen = Instant.EPOCH,
+            lastSeen = Instant.EPOCH
+        )
+        val proposal = ProposalGenerator().generate(pattern)
+        assertEquals("8", proposal.trigger.parameters["startHour"])
+        assertEquals("9", proposal.trigger.parameters["endHour"])
+        assertEquals("1,2,3,4,5", proposal.trigger.parameters["daysOfWeek"])
+    }
+
 }
