@@ -97,7 +97,7 @@ internal object AutomateFloSchemaJson {
             }
             val builtin = record.optString("builtin").takeIf { it.isNotBlank() }
             if (kind == FloWireSchemaEntry.Kind.BUILTIN) {
-                require(builtin in builtinNames) {
+                require(builtin != null && builtin in builtinNames) {
                     "Unsupported or unverified .flo builtin: " + (builtin ?: "<missing>")
                 }
             } else {
