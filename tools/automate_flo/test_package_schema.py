@@ -72,6 +72,28 @@ class PackageSchemaTests(unittest.TestCase):
                 ]}
             }, provenance())
 
+    def test_preserves_cast_metadata_from_upstream_schema(self):
+        schema, _ = MODULE.validate({
+            "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                {"f": "next", "op": "obj", "cast": "statement"},
+                {"f": "value", "op": "obj", "cast": "expression"},
+            ]}
+        }, provenance())
+        self.assertEqual("statement", schema["1000"]["ops"][0]["cast"])
+        self.assertEqual("expression", schema["1000"]["ops"][1]["cast"])
+
+    def test_rejects_invalid_cast_metadata(self):
+        for operation in (
+            {"f": "next", "op": "obj", "cast": 12},
+            {"f": "next", "op": "obj", "cast": " "},
+            {"f": "next", "op": "utf", "cast": "statement"},
+        ):
+            with self.subTest(operation=operation):
+                with self.assertRaises(MODULE.SchemaError):
+                    MODULE.validate({
+                        "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [operation]}
+                    }, provenance())
+
     def test_rejects_unknown_wire_operations(self):
         with self.assertRaises(MODULE.SchemaError):
             MODULE.validate({
