@@ -68,7 +68,11 @@ internal object AutomateFloSchemaJson {
                 "MANUAL" -> throw IllegalArgumentException("Schema entry has no verified wire layout: " + key)
                 else -> throw IllegalArgumentException("Unsupported .flo schema kind: " + kindName)
             }
-            val opsJson = record.optJSONArray("ops") ?: JSONArray()
+            val opsValue = record.opt("ops")
+            require(!record.has("ops") || opsValue is JSONArray) {
+                "Schema operations must be an array: " + key
+            }
+            val opsJson = opsValue as? JSONArray ?: JSONArray()
             require(opsJson.length() <= MAX_OPS_PER_ENTRY) {
                 "Schema entry exceeds the operation limit: " + key
             }
