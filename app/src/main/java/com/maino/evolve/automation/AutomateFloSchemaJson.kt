@@ -10,7 +10,7 @@ internal object AutomateFloSchemaJson {
     private const val MAX_SCHEMA_ENTRIES = 20_000
     private const val MAX_OPS_PER_ENTRY = 2_000
     private const val MAX_PROVENANCE_BYTES = 64 * 1024
-    private const val SHA256 = "[0-9a-fA-F]{64}".toRegex()
+    private val SHA256 = "[0-9a-fA-F]{64}".toRegex()
 
     private val primitiveClasses = setOf(
         "java.lang.Boolean", "java.lang.Byte", "java.lang.Character",
