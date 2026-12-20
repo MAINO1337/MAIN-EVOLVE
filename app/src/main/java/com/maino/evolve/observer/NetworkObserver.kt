@@ -50,7 +50,9 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
             val wasValidated = lastValidated
             val current = manager.activeNetwork?.let(manager::getNetworkCapabilities)
             val validated = current?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-            lastValidated = validated
+            // Keep a false baseline when a new validated route is already active so its
+            // onCapabilitiesChanged callback can still emit the recovery transition.
+            lastValidated = wasValidated && validated
             if (wasValidated && !validated) {
                 record(
                     "NETWORK_UNVALIDATED",
