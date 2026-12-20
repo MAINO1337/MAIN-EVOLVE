@@ -73,7 +73,13 @@ class FrequencySequenceMiner(
                     )
                 )
             }
+            val stablePatternId = UUID.nameUUIDFromBytes(
+                ("maino-evolve-pattern:" + sequence.joinToString("|") {
+                    "${it.type.name}:${it.packageName.orEmpty()}:${it.semanticLabel}"
+                }).toByteArray(Charsets.UTF_8)
+            ).toString()
             CandidatePattern(
+                id = stablePatternId,
                 sequence = sequence,
                 support = times.size,
                 confidence = confidence,
@@ -100,6 +106,16 @@ class FrequencySequenceMiner(
                 val safeTarget = event.viewIdResourceName ?: return null
                 NormalisedAction(event.type, event.packageName, "Click:$safeTarget")
             }
+            EventType.SCREEN_ON,
+            EventType.SCREEN_OFF,
+            EventType.CONNECTIVITY_CHANGE,
+            EventType.BATTERY_LEVEL,
+            EventType.CUSTOM -> NormalisedAction(
+                event.type,
+                null,
+                "DeviceSignal:${event.extras["signal_type"] ?: event.type.name}",
+                event.extras.filterKeys { it in setOf("wifi", "validated", "percent", "plugged") }
+            )
             else -> return null
         }
         return action to event.timestamp
