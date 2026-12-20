@@ -8,6 +8,7 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     WIFI_DISCONNECTED("TRIGGER", "Wi-Fi disconnected"),
     BATTERY_CHANGED("TRIGGER", "Battery changed"),
     POWER_CONNECTED("TRIGGER", "Power connected"),
+    POWER_DISCONNECTED("TRIGGER", "Power disconnected"),
     SCREEN_STATE("TRIGGER", "Screen state"),
     TIME_OF_DAY("TRIGGER", "Time of day"),
     APP_FOREGROUND("TRIGGER", "App foreground"),
