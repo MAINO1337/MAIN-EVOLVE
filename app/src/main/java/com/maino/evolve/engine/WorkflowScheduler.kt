@@ -213,10 +213,7 @@ class WorkflowExecutionWorker(
         // Revalidate persisted approval against the current saved graph on every
         // worker invocation. Live execution remains release-disabled until the
         // runtime's full instrumentation and permission audit is complete.
-        val approvalRepository = WorkflowApprovalRepository(
-            database.workflowDao(),
-            database.workflowApprovalDao()
-        )
+        val approvalRepository = WorkflowApprovalRepository(database)
         val explicitlyApproved = approvalRepository.isApprovedAndCurrent(record.id)
         if (trigger == "TIME_OF_DAY") {
             val timeTriggerId = inputData.getString(KEY_TIME_TRIGGER_ID)

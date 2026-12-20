@@ -199,10 +199,7 @@ class EvolveDatabaseInstrumentedTest {
 
     @Test fun approvalRepositoryPersistsApprovalRevalidatesEditsAndRevokes() = runBlocking {
         val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
-        val approvalRepository = WorkflowApprovalRepository(
-            database.workflowDao(),
-            database.workflowApprovalDao()
-        )
+        val approvalRepository = WorkflowApprovalRepository(database)
         val flow = AutomationFlow(
             id = "approval-repository-integration",
             name = "Approval repository integration",
@@ -261,7 +258,7 @@ class EvolveDatabaseInstrumentedTest {
 
     @Test fun deletingWorkflowRevokesItsPersistedApproval() = runBlocking {
         val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
-        val approvalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
+        val approvalRepository = WorkflowApprovalRepository(database)
         val flow = AutomationFlow(
             id = "delete-approved-workflow",
             name = "Delete approved workflow",

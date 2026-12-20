@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao(), database.workflowApprovalDao())
-        val workflowApprovalRepository = WorkflowApprovalRepository(database.workflowDao(), database.workflowApprovalDao())
+        val workflowApprovalRepository = WorkflowApprovalRepository(database)
         val workflowExecutionDao = database.workflowExecutionDao()
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
