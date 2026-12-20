@@ -1,5 +1,6 @@
 package com.maino.evolve.automation
 
+import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -8,6 +9,8 @@ internal object AutomateFloSchemaJson {
     private const val MAX_SCHEMA_BYTES = 10 * 1024 * 1024
     private const val MAX_SCHEMA_ENTRIES = 20_000
     private const val MAX_OPS_PER_ENTRY = 2_000
+    private const val MAX_PROVENANCE_BYTES = 64 * 1024
+    private const val SHA256 = "[0-9a-fA-F]{64}".toRegex()
 
     private val primitiveClasses = setOf(
         "java.lang.Boolean", "java.lang.Byte", "java.lang.Character",
@@ -21,6 +24,65 @@ internal object AutomateFloSchemaJson {
         "interp_string", "samples_u8", "samples_f32", "PLUGIN_DECISION",
         "PLUGIN_ACTION", "PLUGIN_ACTION_CONTINUITY", "STMT_X"
     )
+
+    fun parseVerified(schemaJson: String, provenanceJson: String): FloWireSchema {
+        require(provenanceJson.toByteArray(Charsets.UTF_8).size <= MAX_PROVENANCE_BYTES) {
+            "Automate .flo schema provenance exceeds the 64 KB limit."
+        }
+        val provenance = JSONObject(provenanceJson)
+        val allowed = setOf(
+            "automate_version", "format_version", "apk_sha256", "generator_source",
+            "generator_version", "schema_entries", "schema_sha256"
+        )
+        val unknown = provenance.keys().asSequence().filterNot { it in allowed }.toList()
+        require(unknown.isEmpty()) {
+            "Unknown schema provenance fields: " + unknown.joinToString()
+        }
+        fun requiredString(key: String): String {
+            val value = provenance.opt(key)
+            require(value is String && value.isNotBlank()) {
+                "Schema provenance field '$key' must be a non-empty string."
+            }
+            return value
+        }
+        val automateVersion = requiredString("automate_version")
+        val generatorSource = requiredString("generator_source")
+        val generatorVersion = requiredString("generator_version")
+        require(automateVersion.length <= 128 && generatorSource.length <= 2048 && generatorVersion.length <= 64) {
+            "Schema provenance string metadata exceeds its size limit."
+        }
+        val formatValue = provenance.opt("format_version")
+        require(formatValue is Int || formatValue is Long) {
+            "Schema provenance format_version must be an integer."
+        }
+        require((formatValue as Number).toLong() in 0L..0xffffL) {
+            "Schema provenance format_version is outside the unsigned 16-bit range."
+        }
+        val entryCountValue = provenance.opt("schema_entries")
+        require(entryCountValue is Int || entryCountValue is Long) {
+            "Schema provenance schema_entries must be an integer."
+        }
+        val entryCount = (entryCountValue as Number).toLong()
+        require(entryCount in 1L..MAX_SCHEMA_ENTRIES.toLong()) {
+            "Schema provenance schema_entries is outside the supported range."
+        }
+        val apkHash = requiredString("apk_sha256")
+        val schemaHash = requiredString("schema_sha256")
+        require(SHA256.matches(apkHash) && SHA256.matches(schemaHash)) {
+            "Schema provenance hashes must be 64-character hexadecimal SHA-256 values."
+        }
+        val actualHash = MessageDigest.getInstance("SHA-256")
+            .digest(schemaJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        require(actualHash.equals(schemaHash, ignoreCase = true)) {
+            "Automate .flo schema digest does not match its provenance sidecar."
+        }
+        val schema = parse(schemaJson)
+        require(schema.entries.size.toLong() == entryCount) {
+            "Automate .flo schema entry count does not match its provenance sidecar."
+        }
+        return schema
+    }
 
     fun parse(json: String): FloWireSchema {
         require(json.toByteArray(Charsets.UTF_8).size <= MAX_SCHEMA_BYTES) {
