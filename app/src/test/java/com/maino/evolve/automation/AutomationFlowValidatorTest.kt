@@ -97,6 +97,22 @@ class AutomationFlowValidatorTest {
         assertTrue(result.issues.any { it.code == "TOO_MANY_CONNECTIONS" })
     }
 
+    @Test fun acceptsMultipleIndependentTriggerEntryPoints() {
+        val wifi = AutomationNode(id = "wifi-entry", type = AutomationBlockType.WIFI_CONNECTED)
+        val battery = AutomationNode(id = "battery-entry", type = AutomationBlockType.BATTERY_CHANGED)
+        val wifiEnd = AutomationNode(id = "wifi-end", type = AutomationBlockType.END)
+        val batteryEnd = AutomationNode(id = "battery-end", type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Multiple entry points",
+            nodes = listOf(wifi, battery, wifiEnd, batteryEnd),
+            connections = listOf(
+                AutomationConnection(wifi.id, toNodeId = wifiEnd.id),
+                AutomationConnection(battery.id, toNodeId = batteryEnd.id)
+            )
+        )
+        assertTrue(validator.validate(flow).issues.toString(), validator.validate(flow).valid)
+    }
+
     @Test fun rejectsFlowWithoutTrigger() {
         val flow = AutomationFlow(name = "No trigger", nodes = listOf(AutomationNode(type = AutomationBlockType.LOG_EVENT)))
         assertTrue(validator.validate(flow).issues.any { it.code == "NO_TRIGGER" })
