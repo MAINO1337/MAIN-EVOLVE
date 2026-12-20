@@ -1,0 +1,42 @@
+package com.maino.evolve.automation
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class AutomateFloSchemaJsonTest {
+    @Test fun loadsGeneratedSchemaOperationsAndVersionGates() {
+        val schema = AutomateFloSchemaJson.parse(
+            """{"1000":{"id":1000,"cls":"example.Statement","kind":"struct","ops":[{"f":"id","op":"svar64"},{"f":"label","op":"utf","min":35}]}}"""
+        )
+        val entry = schema.entries.getValue(1000)
+        assertEquals(FloWireSchemaEntry.Kind.STRUCT, entry.kind)
+        assertEquals(FloWireOp.Kind.SVAR64, entry.operations[0].kind)
+        assertEquals(35, entry.operations[1].minVersion)
+    }
+
+    @Test fun refusesManualOrUnknownLayouts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Unknown","kind":"manual"}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Unknown","kind":"struct","ops":[{"f":"x","op":"guess"}]}}"""
+            )
+        }
+    }
+
+    @Test fun rejectsMismatchedSchemaIdsAndVersionRanges() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1001,"cls":"example.Bad","kind":"singleton"}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf","min":5,"max":2}]}}"""
+            )
+        }
+    }
+}
