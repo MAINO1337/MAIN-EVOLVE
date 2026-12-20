@@ -278,6 +278,8 @@ fun AutomationStudio(
                     }
                     Text(node.title, color = Color(0xFFD7E2E8))
                     val parameterKey = when (node.type) {
+                        AutomationBlockType.NETWORK_AVAILABLE, AutomationBlockType.NETWORK_LOST,
+                        AutomationBlockType.NETWORK_VALIDATED, AutomationBlockType.NETWORK_UNVALIDATED -> null
                         AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
                         AutomationBlockType.CHECK_WIFI_SSID -> "ssid"
                         AutomationBlockType.BATTERY_CHANGED, AutomationBlockType.CHECK_BATTERY -> "thresholdPercent"
@@ -302,6 +304,28 @@ fun AutomationStudio(
                         AutomationBlockType.UI_SET_CHECKED, AutomationBlockType.UI_SCROLL,
                         AutomationBlockType.UI_GLOBAL_ACTION -> null
                         else -> "filter"
+                    }
+                    if (node.type == AutomationBlockType.NETWORK_VALIDATED ||
+                        node.type == AutomationBlockType.NETWORK_UNVALIDATED
+                    ) {
+                        listOf("wifi", "validated", "metered").forEach { key ->
+                            OutlinedTextField(
+                                value = node.config[key] ?: "",
+                                onValueChange = { value ->
+                                    val normalized = value.trim().lowercase().take(5)
+                                    nodes = nodes.map { current ->
+                                        if (current.id == node.id) {
+                                            val updated = if (normalized.isBlank()) current.config - key
+                                                else current.config + (key to normalized)
+                                            current.copy(config = updated)
+                                        } else current
+                                    }
+                                },
+                                label = { Text("$key filter: any / true / false") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
                     }
                     if (node.type == AutomationBlockType.CHECK_TIME_RANGE) {
                         listOf("startTime", "endTime").forEach { key ->
