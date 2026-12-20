@@ -41,10 +41,7 @@ class NexFlowFlowImportAdapterTest {
     }
 
     @Test fun preservesUnsupportedKnownActionsAsOpaqueNonExecutableNodes() {
-        val text = validFlow().replace(
-            "\"type\":\"OPEN_APP\",\"config\":{\"package_name\":\"com.example.app\",\"fresh_start\":false}",
-            "\"type\":\"MEDIA_PLAY_PAUSE\",\"config\":{\"action\":\"TOGGLE\"}"
-        )
+        val text = validFlow().replace("\"type\": \"OPEN_APP\"", "\"type\": \"MEDIA_PLAY_PAUSE\"")
         val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
         val flow = (result as? AutomationImportResult.NativeFlow)?.flow
         assertNotNull(flow)
@@ -55,7 +52,7 @@ class NexFlowFlowImportAdapterTest {
     }
 
     @Test fun rejectsUnsupportedSchemaVersionsBeforeMapping() {
-        val invalid = validFlow().replace("\"schema_version\":1", "\"schema_version\":99")
+        val invalid = validFlow().replace("\"schema_version\": 1", "\"schema_version\": 2")
         val result = NexFlowFlowImportAdapter.importDocument(invalid, invalid.toByteArray(), catalog)
         assertTrue(result is AutomationImportResult.Unsupported)
     }
