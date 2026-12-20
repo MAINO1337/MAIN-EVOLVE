@@ -67,6 +67,7 @@ internal class AutomateFloObjectGraphDecoder(
     private var version = 0
     private var variableLengthUtf = false
     private var depth = 0
+    private var nextStatementId = 0L
 
     fun decode(bytes: ByteArray): FloDecodedFlow {
         require(bytes.size <= maxInputBytes) { "Automate .flo file exceeds the configured import limit." }
@@ -78,6 +79,7 @@ internal class AutomateFloObjectGraphDecoder(
         version = reader.readU16()
         variableLengthUtf = version >= VARLEN_UTF_SINCE
         val nextId = reader.readSVar64()
+        nextStatementId = nextId
         val statementCount = reader.readUVarInt(maxCollectionItems)
         require(statementCount > 0) { "Automate .flo file contains no top-level statements." }
 
@@ -115,6 +117,7 @@ internal class AutomateFloObjectGraphDecoder(
                             node.fields[op.field] = readValue(op)
                         }
                     }
+                    validateStatementHeader(typeId, node)
                 }
                 FloWireSchemaEntry.Kind.SINGLETON -> Unit
                 FloWireSchemaEntry.Kind.OBJECT_ARRAY ->
@@ -143,7 +146,7 @@ internal class AutomateFloObjectGraphDecoder(
         FloWireOp.Kind.I32 -> reader.readI32()
         FloWireOp.Kind.I64 -> reader.readI64()
         FloWireOp.Kind.U8 -> reader.readU8()
-        FloWireOp.Kind.PARCEL -> FloParcel(readHex(reader.readBytes(readCount())))
+        FloWireOp.Kind.PARCEL -> FloParcel(readHex(reader.readBytes(readByteLength())))
         FloWireOp.Kind.CONVTYPE -> FloConversionType(reader.readSVar32())
         FloWireOp.Kind.OBJECT_ARRAY -> readObjectList(readCount())
         FloWireOp.Kind.VARARGS -> {
@@ -164,6 +167,18 @@ internal class AutomateFloObjectGraphDecoder(
     private fun readObjectList(count: Int): List<Any?> = List(count) { readObject() }
 
     private fun readCount(): Int = reader.readUVarInt(maxCollectionItems)
+
+    private fun readByteLength(): Int = reader.readUVarInt(maxFieldBytes)
+
+    private fun validateStatementHeader(typeId: Int, node: FloObjectNode) {
+        if (typeId < FIRST_STATEMENT_TYPE) return
+        val id = node.fields["_id"] as? Long ?: return
+        val x = (node.fields["_x"] as? Number)?.toDouble() ?: return
+        val y = (node.fields["_y"] as? Number)?.toDouble() ?: return
+        require(id >= 0L && id <= nextStatementId && kotlin.math.abs(x) <= MAX_CELL && kotlin.math.abs(y) <= MAX_CELL) {
+            "Implausible Automate block header for type $typeId (id=$id, cell=$x,$y, nextId=$nextStatementId); stream may be misaligned."
+        }
+    }
 
     private fun readPrimitive(className: String): Any? {
         return when (className) {
@@ -235,8 +250,8 @@ internal class AutomateFloObjectGraphDecoder(
                 val count = readCount()
                 node.fields["count"] = count
                 if (count > 0) {
-                    node.fields["intents"] = readHex(reader.readBytes(readCount()))
-                    node.fields["bundles"] = readHex(reader.readBytes(readCount()))
+                    node.fields["intents"] = readHex(reader.readBytes(readByteLength()))
+                    node.fields["bundles"] = readHex(reader.readBytes(readByteLength()))
                 }
             }
             else -> throw IllegalArgumentException("Unsupported Automate .flo builtin '$name'.")
@@ -260,7 +275,7 @@ internal class AutomateFloObjectGraphDecoder(
         }
         node.fields["package"] = reader.readModifiedUtf8(variableLengthUtf)
         node.fields["pluginClass"] = reader.readModifiedUtf8(variableLengthUtf)
-        node.fields["bundle"] = readHex(reader.readBytes(readCount()))
+        node.fields["bundle"] = readHex(reader.readBytes(readByteLength()))
         node.fields["blurb"] = reader.readModifiedUtf8(variableLengthUtf)
         node.fields["variableNames"] = List(readCount()) { reader.readModifiedUtf8(variableLengthUtf) }
         node.fields["bindings"] = List(readCount()) {
@@ -280,6 +295,8 @@ internal class AutomateFloObjectGraphDecoder(
     companion object {
         private const val MAGIC = 0x4c41466c
         private const val VARLEN_UTF_SINCE = 35
+        private const val FIRST_STATEMENT_TYPE = 1000
+        private const val MAX_CELL = 1_000_000.0
         private const val HEX = "0123456789abcdef"
     }
 }
