@@ -8,6 +8,7 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,6 +36,7 @@ import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.learning.data.LearningAnalysisCoordinator
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
+import com.maino.evolve.observer.UsageStatsObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -45,6 +47,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var usageAccessEnabled by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -62,6 +65,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
+        usageAccessEnabled = UsageStatsObserver.hasUsageAccess(this)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -180,6 +184,8 @@ class MainActivity : ComponentActivity() {
                     workflows = workflows,
                     genomes = genomes,
                     pendingLearningProposals = pendingLearningProposals,
+                    usageAccessEnabled = usageAccessEnabled,
+                    onRequestUsageAccess = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                     onAnalyseLearning = {
                         lifecycleScope.launch(Dispatchers.IO) {
                             val result = runCatching { learningCoordinator.analyseSince() }
@@ -271,6 +277,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
+        usageAccessEnabled = UsageStatsObserver.hasUsageAccess(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
             .getBoolean("observation_enabled", false)
         if (observationEnabled) requestNotificationPermissionAndStart()
