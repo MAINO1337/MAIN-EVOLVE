@@ -12,6 +12,7 @@ class AutomateFloObjectGraphDecoderTest {
                     listOf(
                         FloWireOp("label", FloWireOp.Kind.UTF),
                         FloWireOp("child", FloWireOp.Kind.OBJECT),
+                        FloWireOp("childAgain", FloWireOp.Kind.OBJECT),
                         FloWireOp("futureField", FloWireOp.Kind.SVAR32, minVersion = 2)
                     )
                 ),
@@ -26,6 +27,7 @@ class AutomateFloObjectGraphDecoderTest {
         writer.writeSVar32(1000)
         writer.writeModifiedUtf8("fixture", true)
         writer.writeSVar32(1001)
+        writer.writeSVar32(-2) // second object already decoded: zero-based object index 1
         writer.writeSVar32(42)
 
         val decoded = AutomateFloObjectGraphDecoder(schema).decode(writer.toByteArray())
@@ -35,6 +37,7 @@ class AutomateFloObjectGraphDecoderTest {
         assertEquals("fixture", root.fields["label"])
         assertEquals(42, root.fields["futureField"])
         assertEquals(1001, (root.fields["child"] as FloObjectNode).typeId)
+        assertEquals(FloBackReference(1), root.fields["childAgain"])
     }
 
     @Test fun skipsFieldsOutsideTheFileFormatVersion() {
