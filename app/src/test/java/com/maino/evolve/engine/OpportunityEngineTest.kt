@@ -4,6 +4,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OpportunityEngineTest {
+    @Test fun ignoresMalformedPackageNamesWhenNamingLearningOpportunities() {
+        val events = listOf(
+            DeviceEvent("a1", "APP_FOREGROUND", "test", 100L, "", "packageName=not a package"),
+            DeviceEvent("a2", "APP_BACKGROUND", "test", 200L, "", ""),
+            DeviceEvent("b1", "APP_FOREGROUND", "test", 300L, "", "packageName=com.example.valid"),
+            DeviceEvent("b2", "APP_BACKGROUND", "test", 400L, "", ""),
+            DeviceEvent("c1", "APP_FOREGROUND", "test", 500L, "", "packageName=com.example.valid"),
+            DeviceEvent("c2", "APP_BACKGROUND", "test", 600L, "", "")
+        )
+        val pattern = PatternSequence("APP_FOREGROUND", "APP_BACKGROUND", 2, 0.66)
+
+        val opportunity = OpportunityEngine().suggest(listOf(pattern), events).single()
+
+        assertEquals("Use app com.example.valid", opportunity.name)
+        assertTrue(opportunity.rationale.contains("com.example.valid"))
+    }
+
+    @Test fun selectsPackageNameDeterministicallyWhenCountsAreTied() {
+        val events = listOf(
+            DeviceEvent("z1", "APP_FOREGROUND", "test", 100L, "", "packageName=com.example.zeta"),
+            DeviceEvent("a1", "APP_FOREGROUND", "test", 200L, "", "packageName=com.example.alpha")
+        )
+        val pattern = PatternSequence("APP_FOREGROUND", "APP_BACKGROUND", 2, 0.66)
+
+        val opportunity = OpportunityEngine().suggest(listOf(pattern), events).single()
+
+        assertEquals("Use app com.example.alpha", opportunity.name)
+    }
+
     @Test fun createsSafeDraftFromKnownTrigger() {
         val pattern = PatternSequence("WIFI_CONNECTED", "WIFI_DISCONNECTED", 3, 0.75)
         val opportunity = OpportunityEngine().suggest(listOf(pattern)).single()

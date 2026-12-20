@@ -133,13 +133,19 @@ class OpportunityEngine {
             .filter { it.type == "APP_FOREGROUND" }
             .mapNotNull { event ->
                 event.attributes.split(';')
-                    .firstOrNull { it.trim().startsWith("packageName=") || it.trim().startsWith("package=") }
+                    .firstOrNull {
+                        val key = it.substringBefore('=', "").trim()
+                        key.equals("packageName", ignoreCase = true) ||
+                            key.equals("package", ignoreCase = true)
+                    }
                     ?.substringAfter('=')
                     ?.trim()
-                    ?.takeIf { it.isNotBlank() && it.length <= 255 }
+                    ?.takeIf(::isValidPackageName)
             }
             .groupingBy { it }
             .eachCount()
-            .maxByOrNull { it.value }
+            .entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .firstOrNull()
             ?.key
 }
