@@ -29,7 +29,7 @@ class AutomateFloEditableGraphTest {
         writer.writeI32(0x4c41466c)
         writer.writeU16(1)
         writer.writeSVar64(1)
-        writer.writeUVarInt(2)
+        writer.writeUVarInt(3)
         writer.writeSVar32(1000)
         writer.writeSVar64(0)
         writer.writeSVar32(1)
@@ -41,7 +41,8 @@ class AutomateFloEditableGraphTest {
         writer.writeSVar32(4)
         writer.writeSVar32(0)
         writer.writeModifiedUtf8("also-preserve", false)
-        writer.writeSVar32(-2) // The second top-level item references statement 1.
+        writer.writeSVar32(0) // Preserve a non-statement top-level value.
+        writer.writeSVar32(-2) // The final top-level item references statement 1.
         return writer.toByteArray()
     }
 
@@ -68,6 +69,9 @@ class AutomateFloEditableGraphTest {
         val edited = AutomateFloEditableGraph.project(redecoded, schema)
 
         assertEquals(listOf("1", "0"), edited.topLevelStatementIds)
+        assertNull(redecoded.statements[1])
+        assertEquals("1", ((redecoded.statements[0] as FloObjectNode).fields["_id"] as Number).toLong().toString())
+        assertEquals("0", ((redecoded.statements[2] as FloObjectNode).fields["_id"] as Number).toLong().toString())
         assertEquals(10, edited.blocks.single { it.id == "0" }.x)
         assertEquals(20, edited.blocks.single { it.id == "0" }.y)
         assertTrue(edited.connections.isEmpty())
