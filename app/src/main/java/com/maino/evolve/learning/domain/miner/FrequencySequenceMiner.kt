@@ -88,7 +88,10 @@ class FrequencySequenceMiner(
                 support = times.size,
                 confidence = confidence,
                 possibleTriggers = triggers,
-                inferredPurpose = "Repeated sequence: " + sequence.joinToString(" → ") { it.semanticLabel },
+                inferredPurpose = (if (sequence.any {
+                    it.type == EventType.UI_CLICK || it.type == EventType.NOTIFICATION_ACTION
+                }) "Repeated task pattern: " else "Repeated app-switch pattern (no UI interaction evidence): ") +
+                    sequence.joinToString(" → ") { it.semanticLabel },
                 timeOfDayHint = window,
                 locationHint = null,
                 firstSeen = times.minOrNull() ?: Instant.EPOCH,
