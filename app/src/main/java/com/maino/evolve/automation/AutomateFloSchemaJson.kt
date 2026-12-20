@@ -48,11 +48,13 @@ internal object AutomateFloSchemaJson {
                 "Unknown schema entry fields for type $typeId: " + unknownEntryKeys.joinToString()
             }
             val declaredIdValue = record.opt("id")
-            require(declaredIdValue == null || (declaredIdValue is Number && declaredIdValue.toInt() == typeId &&
-                declaredIdValue.toDouble() == typeId.toDouble())) {
-                "Schema key does not match declared type ID: " + key
+            require(
+                declaredIdValue == null ||
+                    ((declaredIdValue is Int || declaredIdValue is Long) &&
+                        (declaredIdValue as Number).toLong() == typeId.toLong())
+            ) {
+                "Schema key does not match declared integer type ID: " + key
             }
-            require(declaredId == typeId) { "Schema key does not match declared type ID: " + key }
             val className = record.opt("cls") as? String
                 ?: throw IllegalArgumentException("Schema entry has no string class name: " + key)
             require(className.isNotBlank()) { "Schema entry has no class name: " + key }
@@ -91,12 +93,25 @@ internal object AutomateFloSchemaJson {
                 val wireName = op.opt("op") as? String
                     ?: throw IllegalArgumentException("Schema operation has no string wire operation: " + field)
                 val wireKind = parseWireKind(wireName)
-                val minVersion = op.optInt("min", 0)
-                val maxVersion = op.optInt("max", Int.MAX_VALUE)
-                require(minVersion >= 0 && maxVersion >= minVersion) {
+                val minValue = op.opt("min")
+                val maxValue = op.opt("max")
+                require(minValue == null || minValue is Int || minValue is Long) {
+                    "Schema minimum version must be an integer: " + field
+                }
+                require(maxValue == null || maxValue is Int || maxValue is Long) {
+                    "Schema maximum version must be an integer: " + field
+                }
+                val minVersion = (minValue as? Number)?.toInt() ?: 0
+                val maxVersion = (maxValue as? Number)?.toInt() ?: Int.MAX_VALUE
+                require(minVersion >= 0 && maxVersion >= minVersion &&
+                    minVersion <= 0xffff && maxVersion <= 0xffff) {
                     "Invalid version gates for schema field: " + field
                 }
-                val legacyPair = if (op.has("legacy2")) op.optInt("legacy2") else null
+                val legacyValue = op.opt("legacy2")
+                require(!op.has("legacy2") || legacyValue is Int || legacyValue is Long) {
+                    "Legacy pair version must be an integer: " + field
+                }
+                val legacyPair = (legacyValue as? Number)?.toInt()
                 if (legacyPair != null) {
                     require(wireKind == FloWireOp.Kind.VARARGS && legacyPair >= 0) {
                         "Legacy pair metadata is valid only for varargs fields."
