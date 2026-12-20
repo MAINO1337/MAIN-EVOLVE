@@ -33,7 +33,7 @@ object AutomationImportService {
                 if (floSchema == null) {
                     AutomationImportResult.AutomateFloRecognized(header, originalBase64)
                 } else {
-                    runCatching { AutomateFloObjectGraphDecoder(floSchema).decode(bytes) }
+                    runCatching { decodeAndVerifyFlo(bytes, floSchema) }
                         .fold(
                             onSuccess = { decoded -> AutomationImportResult.AutomateFloDecoded(decoded, originalBase64) },
                             onFailure = { error ->
@@ -68,6 +68,15 @@ object AutomationImportService {
         }.getOrElse {
             AutomationImportResult.Unsupported("Import rejected: " + (it.message ?: "invalid automation data."))
         }
+    }
+
+    private fun decodeAndVerifyFlo(bytes: ByteArray, floSchema: FloWireSchema): FloDecodedFlow {
+        val decoded = AutomateFloObjectGraphDecoder(floSchema).decode(bytes)
+        val reencoded = AutomateFloObjectGraphEncoder(floSchema).encode(decoded)
+        require(bytes.contentEquals(reencoded)) {
+            "Decoded .flo data did not reproduce the original bytes exactly; schema coverage is not yet proven."
+        }
+        return decoded
     }
 
     private fun validateImportedFlow(flow: AutomationFlow): AutomationImportResult {
