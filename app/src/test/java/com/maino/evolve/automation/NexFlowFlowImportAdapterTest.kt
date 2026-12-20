@@ -113,6 +113,17 @@ class NexFlowFlowImportAdapterTest {
         assertFalse(NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog) is AutomationImportResult.Unsupported)
     }
 
+    @Test fun preservesUnknownFutureActionTypesAsOpaqueNodes() {
+        val text = validFlow().replace("\"type\": \"OPEN_APP\"", "\"type\": \"FUTURE_ACTION_V99\"")
+        val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
+        val flow = (result as? AutomationImportResult.NativeFlow)?.flow
+        assertNotNull(flow)
+        val opaque = flow!!.nodes.single { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+        assertEquals("ACTION_FUTURE_ACTION_V99", opaque.config["unmappedType"])
+        assertEquals("true", opaque.config["notExecutable"])
+        assertTrue(opaque.config["sourceWarning"].orEmpty().contains("unknown to this build"))
+    }
+
     @Test fun rejectsUnsupportedSchemaVersionsBeforeMapping() {
         val invalid = validFlow().replace("\"schema_version\": 1", "\"schema_version\": 2")
         val result = NexFlowFlowImportAdapter.importDocument(invalid, invalid.toByteArray(), catalog)
