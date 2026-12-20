@@ -104,4 +104,24 @@ class AutomationImportServiceTest {
         assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), preserved.originalBase64)
     }
 
+    @Test fun refusesSchemaDecodeWithoutByteExactRoundTrip() {
+        val payload = FloBinaryWriter().also { it.writeSVar32(1001) }.toByteArray()
+        val bytes = ByteArrayOutputStream().also { buffer ->
+            DataOutputStream(buffer).use { out ->
+                out.writeInt(0x4c41466c)
+                out.writeShort(114)
+                out.writeByte(0x80)
+                out.writeByte(0x00) // non-canonical two-byte encoding of unsigned zero
+                out.writeByte(1)
+                out.write(payload)
+            }
+        }.toByteArray()
+        val schema = FloWireSchema(
+            mapOf(1001 to FloWireSchemaEntry(1001, "TestSingleton", FloWireSchemaEntry.Kind.SINGLETON))
+        )
+        val result = AutomationImportService.importWithFloSchema("noncanonical.flo", bytes, schema)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        assertTrue((result as AutomationImportResult.AutomateFloRecognized).message.contains("reproduce the original bytes exactly"))
+    }
+
 }
