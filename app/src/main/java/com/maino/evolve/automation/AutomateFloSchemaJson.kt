@@ -81,7 +81,7 @@ internal object AutomateFloSchemaJson {
             for (index in 0 until opsJson.length()) {
                 val op = opsJson.optJSONObject(index)
                     ?: throw IllegalArgumentException("Invalid schema operation at index " + index)
-                val allowedOperationKeys = setOf("f", "op", "min", "max", "legacy2")
+                val allowedOperationKeys = setOf("f", "op", "cast", "min", "max", "legacy2")
                 val unknownOperationKeys = op.keys().asSequence()
                     .filterNot { it in allowedOperationKeys }.toList()
                 require(unknownOperationKeys.isEmpty()) {
@@ -96,6 +96,18 @@ internal object AutomateFloSchemaJson {
                 val wireName = op.opt("op") as? String
                     ?: throw IllegalArgumentException("Schema operation has no string wire operation: " + field)
                 val wireKind = parseWireKind(wireName)
+                val castValue = op.opt("cast")
+                require(castValue == null || castValue is String) {
+                    "Schema cast metadata must be a string: " + field
+                }
+                val cast = (castValue as? String)?.also {
+                    require(it.isNotBlank() && it.length <= 128) {
+                        "Schema cast metadata is blank or too long: " + field
+                    }
+                }
+                if (cast == "statement") require(wireKind == FloWireOp.Kind.OBJECT) {
+                    "Statement ports must use object wire fields: " + field
+                }
                 val minValue = op.opt("min")
                 val maxValue = op.opt("max")
                 require(minValue == null || minValue is Int || minValue is Long) {
@@ -125,7 +137,7 @@ internal object AutomateFloSchemaJson {
                         "Legacy pair metadata is valid only for varargs fields."
                     }
                 }
-                operations += FloWireOp(field, wireKind, minVersion, maxVersion, legacyPair)
+                operations += FloWireOp(field, wireKind, minVersion, maxVersion, legacyPair, cast)
             }
 
             when (kind) {
