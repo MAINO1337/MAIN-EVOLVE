@@ -62,6 +62,24 @@ class NexFlowFlowImportAdapterTest {
         assertTrue(AutomationFlowValidator().validate(flow).valid)
     }
 
+    @Test fun preservesAllTriggerLogicAsDisabledReviewOnlyGraph() {
+        val originalTrigger = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}"""
+        val twoTriggers = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}, {"id": "550e8400-e29b-41d4-a716-446655440004", "type": "WIFI", "config": {"event": "DISCONNECTED"}}"""
+        val text = validFlow()
+            .replace(originalTrigger, twoTriggers)
+            .replace("\"trigger_logic\": \"ANY\"", "\"trigger_logic\": \"ALL\"")
+        val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
+        val flow = (result as? AutomationImportResult.NativeFlow)?.flow
+        assertNotNull(flow)
+        flow!!
+
+        assertEquals(1, flow.nodes.count { it.type == AutomationBlockType.TRIGGER })
+        assertEquals(2, flow.nodes.count { it.type == AutomationBlockType.OPAQUE_IMPORTED })
+        assertTrue(flow.constraints.contains("TRIGGER_LOGIC_REQUIRES_REVIEW"))
+        assertTrue(flow.constraints.contains("IMPORTED_FLOW_DISABLED"))
+        assertTrue(AutomationFlowValidator().validate(flow).valid)
+    }
+
     @Test fun preservesUnsupportedKnownActionsAsOpaqueNonExecutableNodes() {
         val text = validFlow().replace("\"type\": \"OPEN_APP\"", "\"type\": \"MEDIA_PLAY_PAUSE\"")
         val result = NexFlowFlowImportAdapter.importDocument(text, text.toByteArray(), catalog)
