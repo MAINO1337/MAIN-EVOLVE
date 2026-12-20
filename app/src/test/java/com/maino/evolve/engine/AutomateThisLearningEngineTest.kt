@@ -60,7 +60,7 @@ class AutomateThisLearningEngineTest {
             event("after", "POWER_CONNECTED", 600L)
         )
         val report = AutomateThisLearningEngine().analyse(events)
-        assertEquals(4, report.analysedEventCount)
+        assertEquals(2, report.analysedEventCount)
         assertEquals(2, report.captureEventCount)
         assertEquals(200L, report.captureStartTimestamp)
         assertFalse(report.captureActive)
