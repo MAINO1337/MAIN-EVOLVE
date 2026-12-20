@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
-        val learningCoordinator = LearningAnalysisCoordinator(database.eventDao(), database.learningProposalDao(), workflowRepository)
+        val learningCoordinator = LearningAnalysisCoordinator(database)
         lifecycleScope.launch { eventRepository.pruneExpired(LearningAnalysisCoordinator.DEFAULT_RETENTION_DAYS) }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
