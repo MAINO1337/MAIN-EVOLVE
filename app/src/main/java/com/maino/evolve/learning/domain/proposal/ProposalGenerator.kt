@@ -35,6 +35,16 @@ class ProposalGenerator {
             // UI replay is intentionally not emitted as an executable action.
         }.toList()
 
+        val triggerParameters = buildMap {
+            pattern.timeOfDayHint?.let { window ->
+                put("startHour", window.startHour.toString())
+                put("endHour", window.endHour.toString())
+                put("daysOfWeek", window.daysOfWeek.sorted().joinToString(","))
+            }
+            if (triggerCandidate.kind == TriggerKind.APP_TRANSITION) {
+                pattern.sequence.firstOrNull()?.packageName?.let { put("package", it) }
+            }
+        }
         val title = pattern.inferredPurpose?.take(60)?.takeIf { it.isNotBlank() }
             ?: "Discovered routine"
         return AutomationProposal(
@@ -49,7 +59,7 @@ class ProposalGenerator {
                 }
                 append(" Review and edit before enabling.")
             },
-            trigger = TriggerSpec(triggerCandidate.kind, triggerCandidate.description),
+            trigger = TriggerSpec(triggerCandidate.kind, triggerCandidate.description, triggerParameters),
             conditions = emptyList(),
             actions = actions,
             requiredPermissions = permissions,
