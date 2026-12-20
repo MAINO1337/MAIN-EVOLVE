@@ -1,9 +1,8 @@
 package com.maino.evolve.learning.data
 
-import com.maino.evolve.data.EventDao
-import com.maino.evolve.data.LearningProposalDao
+import androidx.room.withTransaction
+import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.LearningProposalEntity
-import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.learning.domain.SequenceBuilder
 import com.maino.evolve.learning.domain.miner.FrequencySequenceMiner
 import com.maino.evolve.learning.domain.miner.TemporalRoutineDetector
@@ -27,11 +26,12 @@ data class LearningRunSummary(
  * It does not execute actions or silently enable permissions.
  */
 class LearningAnalysisCoordinator(
-    private val eventDao: EventDao,
-    private val proposalDao: LearningProposalDao,
-    private val workflowRepository: WorkflowRepository,
+    private val database: EvolveDatabase,
     private val zoneId: ZoneId = ZoneId.systemDefault()
 ) {
+    private val eventDao get() = database.eventDao()
+    private val proposalDao get() = database.learningProposalDao()
+    private val workflowRepository by lazy { com.maino.evolve.data.WorkflowRepository(database.workflowDao()) }
     fun observePendingProposals(): Flow<List<LearningProposalEntity>> = proposalDao.observePending()
 
     suspend fun analyseSince(since: Instant = Instant.now().minusSeconds(DEFAULT_LOOKBACK_SECONDS)): LearningRunSummary {
@@ -88,25 +88,25 @@ class LearningAnalysisCoordinator(
     }
 
     /** Approval records consent only; deployment remains a separate guarded operation. */
-    suspend fun decideProposal(id: String, approved: Boolean): Boolean {
+    suspend fun decideProposal(id: String, approved: Boolean): Boolean = database.withTransaction {
         val status = if (approved) ProposalStatus.APPROVED.name else ProposalStatus.REJECTED.name
         val changed = proposalDao.decidePending(id, status) == 1
-        if (!changed) return false
+        if (!changed) return@withTransaction false
         if (approved) {
             val entity = proposalDao.getById(id)
                 ?: throw IllegalStateException("Approved proposal disappeared before draft creation.")
-            // The repository uses a deterministic flow ID, so a retry cannot create duplicates.
+            // Status change and deterministic draft upsert commit or roll back together.
             workflowRepository.createDraftFromApprovedProposal(entity)
         }
-        return true
+        true
     }
 
-    /** Repairs an interrupted approval-to-draft handoff without changing the user's decision. */
-    suspend fun ensureApprovedProposalDraft(id: String): Boolean {
-        val entity = proposalDao.getById(id) ?: return false
-        if (entity.status != ProposalStatus.APPROVED.name) return false
+    /** Repairs an existing approved proposal's draft idempotently. */
+    suspend fun ensureApprovedProposalDraft(id: String): Boolean = database.withTransaction {
+        val entity = proposalDao.getById(id) ?: return@withTransaction false
+        if (entity.status != ProposalStatus.APPROVED.name) return@withTransaction false
         workflowRepository.createDraftFromApprovedProposal(entity)
-        return true
+        true
     }
 
     suspend fun wipeLearningData() {
