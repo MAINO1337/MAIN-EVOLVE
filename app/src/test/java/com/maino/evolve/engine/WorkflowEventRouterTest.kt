@@ -73,6 +73,34 @@ class WorkflowEventRouterTest {
         assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "WIFI_CONNECTED", "") == nodes[0])
     }
 
+
+    @Test fun routesHardwareMotionTriggersOnlyToTheirMatchingEventType() {
+        assertTrue(WorkflowEventRouter.matches(
+            AutomationBlockType.SIGNIFICANT_MOTION,
+            emptyMap(),
+            "SIGNIFICANT_MOTION",
+            "sensor=significant_motion"
+        ))
+        assertFalse(WorkflowEventRouter.matches(
+            AutomationBlockType.SIGNIFICANT_MOTION,
+            emptyMap(),
+            "DEVICE_PICKUP",
+            "sensors=proximity,accelerometer"
+        ))
+        assertTrue(WorkflowEventRouter.matches(
+            AutomationBlockType.DEVICE_PICKUP,
+            emptyMap(),
+            "DEVICE_PICKUP",
+            "sensors=proximity,accelerometer"
+        ))
+        assertFalse(WorkflowEventRouter.matches(
+            AutomationBlockType.DEVICE_PICKUP,
+            emptyMap(),
+            "SIGNIFICANT_MOTION",
+            "sensor=significant_motion"
+        ))
+    }
+
     @Test fun genericTriggerRequiresExactConfiguredEvent() {
         assertTrue(WorkflowEventRouter.matches(AutomationBlockType.TRIGGER, mapOf("event" to "CUSTOM_EVENT"), "CUSTOM_EVENT", ""))
         assertFalse(WorkflowEventRouter.matches(AutomationBlockType.TRIGGER, mapOf("event" to "CUSTOM_EVENT"), "OTHER", ""))
