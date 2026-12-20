@@ -32,6 +32,7 @@ import com.maino.evolve.automation.MacroDroidStyleAdapter
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
+import com.maino.evolve.learning.data.LearningAnalysisCoordinator
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
+        val learningCoordinator = LearningAnalysisCoordinator(database.eventDao(), database.learningProposalDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
@@ -164,6 +166,7 @@ class MainActivity : ComponentActivity() {
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
+            val pendingLearningProposals by learningCoordinator.observePendingProposals().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
                 secondary = Color(0xFF64B5F6),
@@ -176,6 +179,29 @@ class MainActivity : ComponentActivity() {
                     totalEventCount = totalEventCount,
                     workflows = workflows,
                     genomes = genomes,
+                    pendingLearningProposals = pendingLearningProposals,
+                    onAnalyseLearning = {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val result = runCatching { learningCoordinator.analyseSince() }
+                            withContext(Dispatchers.Main) {
+                                result.onSuccess { summary ->
+                                    Toast.makeText(this@MainActivity,
+                                        "Learning scan: ${summary.usableEvents} events, ${summary.patterns} patterns, ${summary.newProposals} new proposals.",
+                                        Toast.LENGTH_LONG).show()
+                                }.onFailure {
+                                    Toast.makeText(this@MainActivity, "Learning scan failed: ${it.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    },
+                    onDecideProposal = { proposalId, approved ->
+                        lifecycleScope.launch {
+                            val changed = learningCoordinator.decideProposal(proposalId, approved)
+                            Toast.makeText(this@MainActivity,
+                                if (changed) (if (approved) "Proposal accepted as a draft. Nothing has been executed." else "Proposal rejected.") else "Proposal is no longer pending.",
+                                Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
