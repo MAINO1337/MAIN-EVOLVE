@@ -121,6 +121,18 @@ verified schema generated from an authorized APK and run byte-identical
 round-trip tests against real Automate files across multiple format versions.
 Only after that should decoded statements be projected into the MAINO flow editor.
 
+## JSON interchange block mapping boundary
+
+The separate JSON interchange adapter currently maps only the manual flow
+entry (`flowBegin`) and a validated delay (`delay`) into native graph
+blocks. Recognized but not semantically equivalent actions such as
+`toastShow` and `appStart`, as well as Wi-Fi state mutation, remain opaque
+with blocking diagnostics. Their original configuration and the complete
+source JSON are retained. A similar-looking Android action is not sufficient
+evidence of behavioural parity: each mapping must account for arguments,
+flags, platform restrictions, timing and error/continuation ports before it
+can become executable.
+
 ## Safety boundary
 
 Decoding is passive. It does not execute Automate blocks, grant Android
