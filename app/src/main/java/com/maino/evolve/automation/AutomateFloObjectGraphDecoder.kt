@@ -36,7 +36,8 @@ internal data class FloWireSchema(val entries: Map<Int, FloWireSchemaEntry>)
 internal data class FloDecodedFlow(
     val formatVersion: Int,
     val nextStatementId: Long,
-    val statements: List<Any?>
+    val statements: List<Any?>,
+    val decodedObjectCount: Int = 0
 )
 
 internal data class FloObjectNode(
@@ -88,7 +89,7 @@ internal class AutomateFloObjectGraphDecoder(
         require(reader.remaining == 0) {
             "Automate .flo stream contains ${reader.remaining} trailing byte(s); refusing a potentially misaligned decode."
         }
-        return FloDecodedFlow(version, nextId, statements)
+        return FloDecodedFlow(version, nextId, statements, objects.size)
     }
 
     private fun readObject(): Any? {
