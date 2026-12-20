@@ -24,11 +24,9 @@ data class AutomationOpportunity(
 
 /** Converts repeated local event sequences into safe, non-executing draft ideas. */
 class OpportunityEngine {
-    // Keep suggestions aligned with events that WorkflowEventRouter can actually
-    // deliver to a matching trigger. Generic network and background events are not
-    // currently executable trigger types and must not be presented as runnable drafts.
     companion object {
         const val MAX_CAPTURED_UI_ACTIONS = 12
+        const val MAX_CAPTURE_IDLE_GAP_MS = 5 * 60 * 1000L
     }
 
     private val supportedTriggers = setOf(
@@ -64,7 +62,8 @@ class OpportunityEngine {
 
     /**
      * Builds an editable candidate from one completed, explicitly started UI capture.
-     * Only stable view IDs become executable draft steps. Text and keystrokes are never inferred.
+     * Package switches and long idle gaps split the evidence into separate task sessions.
+     * Only stable view IDs become draft steps; text and keystrokes are never inferred.
      */
     fun suggestCapturedUiTask(captureEvents: List<DeviceEvent>): AutomationOpportunity? {
         fun attribute(event: DeviceEvent, key: String): String? =
@@ -75,13 +74,55 @@ class OpportunityEngine {
                 } else raw.substring(separator + 1).trim().takeIf { it.isNotBlank() }
             }
 
+        data class CapturedAction(val event: DeviceEvent, val action: UiActionDraft)
+        data class Session(val packageName: String, val actions: List<CapturedAction>, val textEntryCount: Int)
+
         val ordered = captureEvents.sortedWith(compareBy<DeviceEvent> { it.timestamp }.thenBy { it.id })
-        val candidates = ordered.mapNotNull { event ->
-            val packageName = attribute(event, "packageName") ?: return@mapNotNull null
-            if (!isValidPackageName(packageName)) return@mapNotNull null
-            val resourceId = attribute(event, "viewId") ?: return@mapNotNull null
+        val sessions = mutableListOf<Session>()
+        var activePackage: String? = null
+        var lastEvidenceTimestamp: Long? = null
+        var actions = mutableListOf<CapturedAction>()
+        var textEntryCount = 0
+
+        fun finishSession() {
+            val packageName = activePackage
+            if (packageName != null && actions.isNotEmpty()) {
+                sessions += Session(packageName, actions.toList(), textEntryCount)
+            }
+            actions = mutableListOf()
+            textEntryCount = 0
+        }
+
+        for (event in ordered) {
+            val eventPackage = attribute(event, "packageName")
+            if (eventPackage != null) {
+                if (!isValidPackageName(eventPackage)) {
+                    finishSession()
+                    activePackage = null
+                    lastEvidenceTimestamp = event.timestamp
+                    continue
+                }
+                if (activePackage != null && activePackage != eventPackage) finishSession()
+                activePackage = eventPackage
+            }
+
+            val previousTimestamp = lastEvidenceTimestamp
+            if (previousTimestamp != null &&
+                event.timestamp >= previousTimestamp &&
+                event.timestamp - previousTimestamp > MAX_CAPTURE_IDLE_GAP_MS
+            ) finishSession()
+            lastEvidenceTimestamp = event.timestamp
+
+            val packageName = activePackage ?: continue
+            if (eventPackage != null && eventPackage != packageName) continue
+
+            if (event.type == "UI_NODE_FOCUSED" && attribute(event, "editable") == "true") {
+                textEntryCount++
+            }
+
+            val resourceId = attribute(event, "viewId") ?: continue
             val className = attribute(event, "className")
-            when (event.type) {
+            val action = when (event.type) {
                 "UI_NODE_CLICKED" -> UiActionDraft(UiDraftActionType.TAP, packageName, resourceId, className)
                 "UI_NODE_SCROLLED" -> {
                     val direction = attribute(event, "direction")?.uppercase()
@@ -89,33 +130,35 @@ class OpportunityEngine {
                     else UiActionDraft(UiDraftActionType.SCROLL, packageName, resourceId, className, direction)
                 }
                 else -> null
-            }
+            } ?: continue
+            actions += CapturedAction(event, action)
         }
-        val selectedPackage = candidates.groupBy { it.packageName }
-            .maxByOrNull { it.value.size } ?: return null
-        if (selectedPackage.value.size < 2) return null
-        val actions = selectedPackage.value.take(MAX_CAPTURED_UI_ACTIONS)
-        val textEntryCount = ordered.count { event ->
-            event.type == "UI_NODE_FOCUSED" &&
-                attribute(event, "packageName") == selectedPackage.key &&
-                attribute(event, "editable") == "true"
-        }
-        val taps = actions.count { it.type == UiDraftActionType.TAP }
-        val scrolls = actions.count { it.type == UiDraftActionType.SCROLL }
-        val steps = listOf("TRIGGER:APP_FOREGROUND") + actions.map { action ->
+        finishSession()
+
+        val selected = sessions.withIndex()
+            .filter { it.value.actions.size >= 2 }
+            .maxWithOrNull(
+                compareBy<IndexedValue<Session>> { it.value.actions.size }
+                    .thenByDescending { -it.index }
+            )?.value ?: return null
+
+        val selectedActions = selected.actions.take(MAX_CAPTURED_UI_ACTIONS).map { it.action }
+        val taps = selectedActions.count { it.type == UiDraftActionType.TAP }
+        val scrolls = selectedActions.count { it.type == UiDraftActionType.SCROLL }
+        val steps = listOf("TRIGGER:APP_FOREGROUND") + selectedActions.map { action ->
             when (action.type) {
                 UiDraftActionType.TAP -> "UI_TAP_NODE:${action.resourceId}"
                 UiDraftActionType.SCROLL -> "UI_SCROLL:${action.resourceId}:${action.direction}"
             }
         } + "END"
         return AutomationOpportunity(
-            name = "Review UI sequence in ${selectedPackage.key}",
+            name = "Review UI sequence in ${selected.packageName}",
             trigger = "APP_FOREGROUND",
             steps = steps,
-            rationale = "Explicit capture observed $taps taps and $scrolls scrolls in ${selectedPackage.key}. Text values were not recorded and task purpose is not inferred; review every target before approval.",
-            confidence = (0.45 + (actions.size - 2) * 0.04).coerceAtMost(0.8),
-            uiActions = actions,
-            textEntryStepCount = textEntryCount
+            rationale = "Explicit capture observed $taps taps and $scrolls scrolls in ${selected.packageName}. Text values were not recorded and task purpose is not inferred; review every target before approval.",
+            confidence = (0.45 + (selectedActions.size - 2) * 0.04).coerceAtMost(0.8),
+            uiActions = selectedActions,
+            textEntryStepCount = selected.textEntryCount
         )
     }
 
