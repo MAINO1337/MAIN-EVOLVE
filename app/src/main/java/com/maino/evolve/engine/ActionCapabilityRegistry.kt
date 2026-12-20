@@ -58,7 +58,9 @@ object ActionCapabilityRegistry {
             AutomationBlockType.POWER_CONNECTED,
             AutomationBlockType.POWER_DISCONNECTED,
             AutomationBlockType.SCREEN_STATE,
-            AutomationBlockType.TIME_OF_DAY ->
+            AutomationBlockType.TIME_OF_DAY,
+            AutomationBlockType.SIGNIFICANT_MOTION,
+            AutomationBlockType.DEVICE_PICKUP ->
                 if (environment.observationEnabled || type == AutomationBlockType.TIME_OF_DAY) {
                     result(CapabilityStatus.READY, "Trigger can be observed or scheduled by the local event engine.")
                 } else {

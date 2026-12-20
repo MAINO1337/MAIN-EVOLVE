@@ -122,6 +122,18 @@ class ActionCapabilityRegistryTest {
         assertEquals(CapabilityStatus.READY, granted.status)
     }
 
+    @Test fun motionSensorTriggersRespectTheOptInObservationGate() {
+        val paused = CapabilityEnvironment(apiLevel = 35, observationEnabled = false)
+        val enabled = CapabilityEnvironment(apiLevel = 35, observationEnabled = true)
+        listOf(
+            AutomationBlockType.SIGNIFICANT_MOTION,
+            AutomationBlockType.DEVICE_PICKUP
+        ).forEach { type ->
+            assertEquals(CapabilityStatus.USER_PERMISSION_REQUIRED, ActionCapabilityRegistry.resolve(type, paused).status)
+            assertEquals(CapabilityStatus.READY, ActionCapabilityRegistry.resolve(type, enabled).status)
+        }
+    }
+
     @Test fun unknownImportedBlocksRemainInert() {
         val result = ActionCapabilityRegistry.resolve(
             AutomationBlockType.OPAQUE_IMPORTED,

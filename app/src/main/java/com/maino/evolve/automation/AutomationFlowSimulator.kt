@@ -300,7 +300,9 @@ class AutomationFlowSimulator(
                 AutomationBlockType.SCREEN_STATE,
                 AutomationBlockType.TIME_OF_DAY,
                 AutomationBlockType.APP_FOREGROUND,
-                AutomationBlockType.NOTIFICATION_RECEIVED -> {
+                AutomationBlockType.NOTIFICATION_RECEIVED,
+                AutomationBlockType.SIGNIFICANT_MOTION,
+                AutomationBlockType.DEVICE_PICKUP -> {
                     trace += "TRIGGER BLOCK: " + node.type.name
                     currentId = edge(flow, node.id, "NEXT")
                 }

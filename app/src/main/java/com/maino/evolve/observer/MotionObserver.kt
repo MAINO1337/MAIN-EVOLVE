@@ -46,7 +46,7 @@ class MotionObserver(context: Context, private val repository: EventRepository) 
     private val significantListener = object : TriggerEventListener() {
         override fun onTrigger(event: TriggerEvent?) {
             if (!started.get()) return
-            record("SIGNIFICANT_MOTION", "Hardware significant-motion sensor fired.")
+            record("SIGNIFICANT_MOTION", "Hardware significant-motion sensor fired.", "sensor=significant_motion")
             armSignificantMotion()
         }
     }
@@ -62,7 +62,7 @@ class MotionObserver(context: Context, private val repository: EventRepository) 
                 Sensor.TYPE_ACCELEROMETER -> {
                     if (event.values.size < 3) return
                     if (pickupDetector.onAcceleration(event.values[0], event.values[1], event.values[2], elapsed)) {
-                        record("DEVICE_PICKUP", "Proximity followed by a pickup-like acceleration change.")
+                        record("DEVICE_PICKUP", "Proximity followed by a pickup-like acceleration change.", "sensors=proximity,accelerometer")
                     }
                 }
             }
@@ -120,12 +120,17 @@ class MotionObserver(context: Context, private val repository: EventRepository) 
         }.getOrDefault(false)
     }
 
-    private fun record(type: String, summary: String) {
-        val result = pending.trySend(MotionSignal(type, summary, System.currentTimeMillis()))
+    private fun record(type: String, summary: String, attributes: String = "") {
+        val result = pending.trySend(MotionSignal(type, summary, attributes, System.currentTimeMillis()))
         if (result.isFailure) Log.w(TAG, "Motion event queue unavailable; dropping event type $type.")
     }
 
-    private data class MotionSignal(val type: String, val summary: String, val timestamp: Long)
+    private data class MotionSignal(
+        val type: String,
+        val summary: String,
+        val attributes: String,
+        val timestamp: Long
+    )
 
     companion object {
         private const val TAG = "MotionObserver"
