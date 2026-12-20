@@ -37,8 +37,10 @@ object WorkflowScheduler {
                 .putString(WorkflowExecutionWorker.KEY_TRIGGER, trigger).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
+        // Distinct observed events are serialized instead of being silently discarded
+        // while a previous invocation of this workflow is queued or running.
         WorkManager.getInstance(context).enqueueUniqueWork(
-            uniqueName(workflowId) + "-once", ExistingWorkPolicy.KEEP, request
+            uniqueName(workflowId) + "-events", ExistingWorkPolicy.APPEND_OR_REPLACE, request
         )
     }
 
@@ -184,6 +186,8 @@ object WorkflowScheduler {
     }
 
     fun cancel(context: Context, workflowId: String) {
+        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-events")
+        // Clear any one-shot queue created by earlier app versions.
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-once")
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-periodic")
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(workflowId) + "-daily")
