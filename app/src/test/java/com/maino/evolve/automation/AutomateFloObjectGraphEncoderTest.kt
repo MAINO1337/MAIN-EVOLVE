@@ -25,7 +25,7 @@ class AutomateFloObjectGraphEncoderTest {
         original.writeSVar64(7)
         original.writeUVarInt(1)
         original.writeSVar32(1000)
-        original.writeModifiedUtf8("fixture", true)
+        original.writeModifiedUtf8("fixture", false)
         original.writeSVar32(1001)
         original.writeSVar32(-2)
         original.writeSVar32(42)
