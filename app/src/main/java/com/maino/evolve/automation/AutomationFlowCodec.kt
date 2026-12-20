@@ -17,6 +17,7 @@ object AutomationFlowCodec {
             .put("name", flow.name)
             .put("sourceFormat", flow.sourceFormat)
             .put("sourceVersion", flow.sourceVersion)
+        flow.sourcePayload?.let { root.put("sourcePayload", it) }
         val nodes = JSONArray()
         flow.nodes.forEach { node ->
             val config = JSONObject()
@@ -97,7 +98,8 @@ object AutomationFlowCodec {
             variables = variables,
             constraints = constraints,
             sourceFormat = root.optString("sourceFormat", FORMAT),
-            sourceVersion = root.optString("sourceVersion", VERSION.toString())
+            sourceVersion = root.optString("sourceVersion", VERSION.toString()),
+            sourcePayload = root.optString("sourcePayload").takeIf { root.has("sourcePayload") }
         )
     }
 
