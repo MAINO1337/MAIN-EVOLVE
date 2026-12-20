@@ -47,6 +47,11 @@ catalog, app strings, icon metadata, APK, or LlamaLab-owned assets. The
 generator itself requires an APK that the operator is authorized to inspect.
 Every packaged schema must carry the APK hash and app/format provenance.
 
+The packager also retains the upstream `cast` metadata (for example,
+`statement`, `expression`, and `variable`) because statement-reference
+casts determine which object fields become editable graph connectors. A
+`statement` cast is accepted only on an object-reference wire operation.
+
 A schema field may appear in more than one disjoint format-version window.
 The Android schema loader and Python packager now permit those non-overlapping
 windows but reject any inclusive overlap for the same field in the same type.
