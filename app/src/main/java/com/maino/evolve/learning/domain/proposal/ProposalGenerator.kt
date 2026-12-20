@@ -54,6 +54,11 @@ class ProposalGenerator {
                 append("Observed in ${pattern.support} separate sessions. ")
                 append("Estimated confidence: ${(pattern.confidence * 100).toInt()}%. ")
                 pattern.inferredPurpose?.let { append(it) }
+                if (pattern.sequence.isNotEmpty() && pattern.sequence.all {
+                    it.type == EventType.APP_FOREGROUND || it.type == EventType.APP_BACKGROUND
+                }) {
+                    append(" Only app-switch transitions were observed; this may be ordinary app switching rather than a repeatable task.")
+                }
                 pattern.timeOfDayHint?.let {
                     append(" Usually around ${it.startHour}:00–${it.endHour}:00.")
                 }
