@@ -51,11 +51,17 @@ class AutomateJsonCompatibilityAdapter {
         for (index in 0 until blocks.length()) {
             val block = blocks.optJSONObject(index)
                 ?: throw IllegalArgumentException("Block at index $index is not an object.")
-            val id = block.optString("id").takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("Block at index $index has no ID.")
+            val idValue = block.opt("id")
+            require(idValue is String && idValue.isNotBlank()) {
+                "Block at index $index must have a non-empty string ID."
+            }
+            val id = idValue as String
             require(ids.add(id)) { "Duplicate block ID: $id" }
-            val sourceType = block.optString("type").takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("Block '$id' has no type.")
+            val typeValue = block.opt("type")
+            require(typeValue is String && typeValue.isNotBlank()) {
+                "Block '$id' must have a non-empty string type."
+            }
+            val sourceType = typeValue as String
             val configValue = block.opt("config")
             require(!block.has("config") || configValue is JSONObject) {
                 "Block '$id' config must be a JSON object."
@@ -92,7 +98,11 @@ class AutomateJsonCompatibilityAdapter {
             }
         }
 
-        val connectionsJson = root.optJSONArray("connections") ?: JSONArray()
+        val connectionsValue = root.opt("connections")
+        require(!root.has("connections") || connectionsValue is JSONArray) {
+            "Flow connections must be a JSON array."
+        }
+        val connectionsJson = connectionsValue as? JSONArray ?: JSONArray()
         require(connectionsJson.length() <= AutomationFlowCodec.MAX_CONNECTIONS) {
             "JSON flow exceeds the connection limit."
         }
@@ -100,12 +110,21 @@ class AutomateJsonCompatibilityAdapter {
         for (index in 0 until connectionsJson.length()) {
             val edge = connectionsJson.optJSONObject(index)
                 ?: throw IllegalArgumentException("Connection at index $index is not an object.")
-            val from = edge.optString("fromBlockId")
-            val to = edge.optString("toBlockId")
+            val fromValue = edge.opt("fromBlockId")
+            val toValue = edge.opt("toBlockId")
+            require(fromValue is String && toValue is String) {
+                "Connection at index $index must contain string fromBlockId and toBlockId values."
+            }
+            val from = fromValue as String
+            val to = toValue as String
             require(from in ids && to in ids) {
                 "Connection at index $index references a missing block."
             }
-            val branch = edge.optString("branch", "DEFAULT").uppercase()
+            val branchValue = edge.opt("branch")
+            require(branchValue == null || branchValue is String) {
+                "Connection at index $index branch must be a string."
+            }
+            val branch = (branchValue as? String ?: "DEFAULT").uppercase()
             val port = when (branch) {
                 "DEFAULT", "OK", "NEXT" -> "NEXT"
                 "YES", "TRUE" -> "YES"
@@ -114,7 +133,7 @@ class AutomateJsonCompatibilityAdapter {
                 else -> {
                     diagnostics += AutomateJsonDiagnostic(
                         AutomateJsonDiagnostic.Severity.WARNING, from, "UNKNOWN_BRANCH",
-                        "Branch '$branch' was preserved as source metadata but mapped to NEXT for the editor."
+                        "Branch '$branch' is not recognized and is shown as NEXT in the editor; the original branch remains available in the preserved source JSON."
                     )
                     "NEXT"
                 }
@@ -122,8 +141,15 @@ class AutomateJsonCompatibilityAdapter {
             connections += AutomationConnection(from, port, to)
         }
 
-        val version = root.optInt("formatVersion", root.optInt("version", -1))
-            .takeIf { it >= 0 }
+        val versionValue = if (root.has("formatVersion")) root.opt("formatVersion") else root.opt("version")
+        require(versionValue == null || versionValue is Int || versionValue is Long) {
+            "Automate JSON format version must be an integer."
+        }
+        val versionLong = (versionValue as? Number)?.toLong()
+        require(versionLong == null || versionLong in 0L..Int.MAX_VALUE.toLong()) {
+            "Automate JSON format version is outside the supported range."
+        }
+        val version = versionLong?.toInt()
         if (version == null) diagnostics += AutomateJsonDiagnostic(
             AutomateJsonDiagnostic.Severity.WARNING, null, "VERSION_MISSING",
             "No formatVersion/version field was supplied; compatibility cannot be version-qualified."
@@ -133,7 +159,13 @@ class AutomateJsonCompatibilityAdapter {
             name = root.optString("title").ifBlank { "Imported Automate JSON Flow" },
             nodes = nodes,
             connections = connections,
-            variables = root.optJSONObject("variables")?.let(::jsonObjectToStrings) ?: emptyMap(),
+            variables = run {
+                val variablesValue = root.opt("variables")
+                require(!root.has("variables") || variablesValue is JSONObject) {
+                    "Flow variables must be a JSON object."
+                }
+                (variablesValue as? JSONObject)?.let(::jsonObjectToStrings) ?: emptyMap()
+            },
             constraints = listOf("SOURCE_JSON_PRESERVED", "SOURCE_VERSION=${version ?: "UNKNOWN"}"),
             sourceFormat = "LLAMALAB_AUTOMATE_JSON_INTERCHANGE",
             sourceVersion = version?.toString() ?: "unknown"
