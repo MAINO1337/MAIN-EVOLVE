@@ -73,4 +73,19 @@ class AutomationImportServiceTest {
         assertTrue(result is AutomationImportResult.Unsupported)
     }
 
+    @Test fun decodesFloWhenVerifiedSchemaIsProvided() {
+        val writer = FloBinaryWriter()
+        writer.writeI32(0x4c41466c)
+        writer.writeU16(35)
+        writer.writeSVar64(0)
+        writer.writeUVarInt(1)
+        writer.writeSVar32(1001)
+        val schema = FloWireSchema(
+            mapOf(1001 to FloWireSchemaEntry(1001, "TestSingleton", FloWireSchemaEntry.Kind.SINGLETON))
+        )
+        val result = AutomationImportService.importWithFloSchema("fixture.flo", writer.toByteArray(), schema)
+        assertTrue(result is AutomationImportResult.AutomateFloDecoded)
+        assertEquals(1, (result as AutomationImportResult.AutomateFloDecoded).decoded.decodedObjectCount)
+    }
+
 }
