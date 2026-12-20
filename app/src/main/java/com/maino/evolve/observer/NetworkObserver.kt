@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.util.Log
 import com.maino.evolve.data.EventRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class NetworkObserver(context: Context, private val repository: EventRepository) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pendingEvents = Channel<ObservedEvent>(Channel.UNLIMITED)
+    private val pendingEvents = Channel<ObservedEvent>(capacity = EVENT_QUEUE_CAPACITY)
     private val eventWriter = scope.launch {
         for (event in pendingEvents) {
             runCatching {
@@ -135,6 +136,7 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
 
     private fun record(type: String, summary: String, attributes: String = "") {
         pendingEvents.trySend(ObservedEvent(type, summary, attributes))
+            .onFailure { Log.w(TAG, "Network event queue is full; dropping event type $type.") }
     }
 
     private data class ObservedEvent(
@@ -142,4 +144,9 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
         val summary: String,
         val attributes: String
     )
+
+    companion object {
+        private const val TAG = "NetworkObserver"
+        private const val EVENT_QUEUE_CAPACITY = 64
+    }
 }
