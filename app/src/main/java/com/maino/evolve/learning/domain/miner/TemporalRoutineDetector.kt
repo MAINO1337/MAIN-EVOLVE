@@ -3,7 +3,7 @@ package com.maino.evolve.learning.domain.miner
 import com.maino.evolve.learning.domain.model.*
 import java.time.ZoneId
 
-/** Finds repeated app-entry routines at a similar local hour and weekday. */
+/** Finds repeated app-entry routines at a similar local hour across distinct dates. */
 class TemporalRoutineDetector(
     private val minSupport: Int = 4,
     private val zoneId: ZoneId = ZoneId.systemDefault()
@@ -19,17 +19,24 @@ class TemporalRoutineDetector(
             val local = session.start.atZone(zoneId)
             local.hour to session.primaryPackage
         }
+        val distinctDateCount = sessions.map { it.start.atZone(zoneId).toLocalDate() }.distinct().size
         return buckets.mapNotNull { (key, group) ->
-            if (group.size < minSupport) return@mapNotNull null
+            // Several launches in one day are one observation, not independent
+            // evidence of a recurring routine.
+            val occurrences = group
+                .groupBy { it.start.atZone(zoneId).toLocalDate() }
+                .values
+                .map { sameDay -> sameDay.minBy { it.start } }
+            if (occurrences.size < minSupport) return@mapNotNull null
             val (hour, _) = key
             val packageName = key.second ?: return@mapNotNull null
-            val days = group.map { it.start.atZone(zoneId).dayOfWeek.value }.toSet()
+            val days = occurrences.map { it.start.atZone(zoneId).dayOfWeek.value }.toSet()
             val dayNames = days.sorted().joinToString(", ") { day ->
                 java.time.DayOfWeek.of(day).name.lowercase().replaceFirstChar { it.uppercase() }
             }
-            val first = group.minOf { it.start }
-            val last = group.maxOf { it.start }
-            val supportRatio = (group.size.toFloat() / sessions.size).coerceIn(0f, 1f)
+            val first = occurrences.minOf { it.start }
+            val last = occurrences.maxOf { it.start }
+            val supportRatio = (occurrences.size.toFloat() / distinctDateCount.coerceAtLeast(1)).coerceIn(0f, 1f)
             val confidence = (0.55f + supportRatio * 0.35f).coerceIn(0f, 0.95f)
             val stableId = java.util.UUID.nameUUIDFromBytes(
                 "maino-evolve-routine:$hour:$packageName".toByteArray(Charsets.UTF_8)
@@ -43,7 +50,7 @@ class TemporalRoutineDetector(
                         "Routine:${packageName.substringAfterLast('.')}"
                     )
                 ),
-                support = group.size,
+                support = occurrences.size,
                 confidence = confidence,
                 possibleTriggers = listOf(
                     TriggerCandidate(

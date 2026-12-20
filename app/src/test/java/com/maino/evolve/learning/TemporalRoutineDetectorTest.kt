@@ -21,6 +21,16 @@ class TemporalRoutineDetectorTest {
         assertEquals(4, patterns.single().support)
     }
 
+    @Test fun repeatedLaunchesOnOneDateDoNotInflateRoutineSupport() = runBlocking {
+        val base = Instant.parse("2026-01-05T08:00:00Z")
+        val sessions = List(5) { index ->
+            val start = base.plusSeconds(index * 5L * 60L)
+            ActivitySession("same-day-$index", start, start.plusSeconds(30), emptyList(), "com.example.mail", 30_000)
+        }
+        val patterns = TemporalRoutineDetector(minSupport = 4, zoneId = ZoneOffset.UTC).mine(sessions)
+        assertTrue(patterns.isEmpty())
+    }
+
     @Test fun routineAggregatesSupportAcrossDifferentWeekdays() = runBlocking {
         val starts = listOf(
             "2026-01-05T08:05:00Z", // Monday
