@@ -88,4 +88,22 @@ class AutomationImportServiceTest {
         assertEquals(1, (result as AutomationImportResult.AutomateFloDecoded).decoded.decodedObjectCount)
     }
 
+    @Test fun preservesFloBytesWhenProvidedSchemaCannotDecodePayload() {
+        val bytes = ByteArrayOutputStream().also { buffer ->
+            DataOutputStream(buffer).use { out ->
+                out.writeInt(0x4C41466C)
+                out.writeShort(114)
+                out.writeByte(10)
+                out.writeByte(1)
+                out.writeByte(0)
+            }
+        }.toByteArray()
+        val emptySchema = FloWireSchema(emptyMap())
+        val result = AutomationImportService.importWithFloSchema("unknown.flo", bytes, emptySchema)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val preserved = result as AutomationImportResult.AutomateFloRecognized
+        assertTrue(preserved.message.contains("Original bytes were preserved"))
+        assertEquals(java.util.Base64.getEncoder().encodeToString(bytes), preserved.originalBase64)
+    }
+
 }
