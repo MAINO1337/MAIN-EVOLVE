@@ -20,6 +20,7 @@ import com.maino.evolve.data.EventRepository
 class DeviceObservationService : Service() {
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
+    private lateinit var usageStatsObserver: UsageStatsObserver
 
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +28,7 @@ class DeviceObservationService : Service() {
         val repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao())
         networkObserver = NetworkObserver(applicationContext, repository)
         systemSignalObserver = SystemSignalObserver(applicationContext, repository)
+        usageStatsObserver = UsageStatsObserver(applicationContext, repository)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -51,6 +53,7 @@ class DeviceObservationService : Service() {
             }
             networkObserver.start()
             systemSignalObserver.start()
+            usageStatsObserver.start()
             START_STICKY
         } catch (_: SecurityException) {
             stopSelf(startId)
@@ -64,6 +67,7 @@ class DeviceObservationService : Service() {
     override fun onDestroy() {
         if (::networkObserver.isInitialized) networkObserver.stop()
         if (::systemSignalObserver.isInitialized) systemSignalObserver.stop()
+        if (::usageStatsObserver.isInitialized) usageStatsObserver.stop()
         super.onDestroy()
     }
 
@@ -94,9 +98,9 @@ class DeviceObservationService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("MAINO EVOLVE observation active")
-            .setContentText("Local network, power and display signals only. Tap Stop to pause.")
+            .setContentText("App usage (optional), network, power and display signals. Tap Stop to pause.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "MAINO EVOLVE is recording permitted device-state signals locally. It does not capture screen content, keystrokes or messages."
+                "MAINO EVOLVE records local device-state signals and, only when Usage Access is enabled, foreground app names. It does not capture screen content, keystrokes or messages."
             ))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
