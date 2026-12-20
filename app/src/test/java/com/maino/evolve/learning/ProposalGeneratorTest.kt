@@ -62,4 +62,27 @@ class ProposalGeneratorTest {
         assertEquals(RiskLevel.LOW, proposal.riskLevel)
     }
 
+    @Test fun capsConfidenceWhenOnlyInteractionMetadataSupportsPurposeInference() {
+        val pattern = CandidatePattern(
+            sequence = listOf(
+                NormalisedAction(EventType.APP_FOREGROUND, "com.example.mail", "Open:mail"),
+                NormalisedAction(EventType.UI_CLICK, "com.example.mail", "Click:resource_id=compose")
+            ),
+            support = 5,
+            confidence = 0.95f,
+            possibleTriggers = listOf(TriggerCandidate(TriggerKind.APP_TRANSITION, "After opening mail", 0.8f)),
+            inferredPurpose = "Repeated mail interaction",
+            timeOfDayHint = null,
+            locationHint = null,
+            firstSeen = Instant.EPOCH,
+            lastSeen = Instant.EPOCH,
+            evidenceQuality = EvidenceQuality.UI_INTERACTION
+        )
+
+        val proposal = ProposalGenerator().generate(pattern)
+
+        assertEquals(0.85f, proposal.confidence)
+        assertTrue(proposal.explanation.contains("no screen text or typed content was collected"))
+    }
+
 }

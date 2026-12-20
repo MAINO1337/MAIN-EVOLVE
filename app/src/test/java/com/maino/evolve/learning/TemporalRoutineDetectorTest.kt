@@ -19,6 +19,7 @@ class TemporalRoutineDetectorTest {
         assertEquals(1, patterns.size)
         assertEquals(setOf(1), patterns.single().timeOfDayHint?.daysOfWeek)
         assertEquals(4, patterns.single().support)
+        assertEquals(EvidenceQuality.APP_TRANSITION_ONLY, patterns.single().evidenceQuality)
     }
 
     @Test fun repeatedLaunchesOnOneDateDoNotInflateRoutineSupport() = runBlocking {
