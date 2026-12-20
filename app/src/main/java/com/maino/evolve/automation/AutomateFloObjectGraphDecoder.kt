@@ -12,7 +12,8 @@ internal data class FloWireOp(
     val kind: Kind,
     val minVersion: Int = 0,
     val maxVersion: Int = Int.MAX_VALUE,
-    val legacyPairBefore: Int? = null
+    val legacyPairBefore: Int? = null,
+    val cast: String? = null
 ) {
     enum class Kind {
         OBJECT, SVAR32, SVAR64, UVAR32, UTF, UTF_NULL,
@@ -37,7 +38,8 @@ internal data class FloDecodedFlow(
     val formatVersion: Int,
     val nextStatementId: Long,
     val statements: List<Any?>,
-    val decodedObjectCount: Int = 0
+    val decodedObjectCount: Int = 0,
+    val objectTable: List<FloObjectNode> = emptyList()
 )
 
 /** Compact byte-offset trail used to diagnose schema drift and stream misalignment. */
@@ -107,7 +109,7 @@ internal class AutomateFloObjectGraphDecoder(
             require(reader.remaining == 0) {
                 "Automate .flo stream contains ${reader.remaining} trailing byte(s); refusing a potentially misaligned decode."
             }
-            return FloDecodedFlow(version, nextId, statements, objects.size)
+            return FloDecodedFlow(version, nextId, statements, objects.size, objects.toList())
         } catch (failure: IllegalArgumentException) {
             if (failure is FloDecodeException) throw failure
             val trail = decodeTrail.toList()
