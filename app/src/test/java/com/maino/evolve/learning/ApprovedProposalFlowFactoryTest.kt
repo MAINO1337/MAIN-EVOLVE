@@ -64,6 +64,8 @@ class ApprovedProposalFlowFactoryTest {
         assertEquals(AutomationBlockType.OPEN_APP, flow.nodes[1].type)
         assertEquals(AutomationBlockType.LOG_EVENT, flow.nodes[2].type)
         assertEquals(AutomationBlockType.END, flow.nodes.last().type)
+        assertEquals("8", flow.nodes.first().config["startHour"])
+        assertEquals("com.example.mail", flow.nodes[1].config["packageName"])
         assertEquals(3, flow.connections.size)
         assertTrue(flow.constraints.contains("DRAFT_ONLY_NOT_ENABLED"))
         assertTrue(flow.constraints.contains("NO_AUTOMATIC_EXECUTION"))
