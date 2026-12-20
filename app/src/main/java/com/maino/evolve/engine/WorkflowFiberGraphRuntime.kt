@@ -15,9 +15,12 @@ class WorkflowFiberGraphRuntime(
     init { require(maxSteps in 1..5_000) }
 
     fun execute(flow: AutomationFlow, trigger: String, initialVariables: Map<String, String>): WorkflowRuntimeResult {
-        val triggerNode = flow.nodes.single { it.type.family == "TRIGGER" }
+        val triggerNode = flow.nodes.firstOrNull { it.type.family == "TRIGGER" && it.id == trigger }
+            ?: flow.nodes.singleOrNull { it.type.family == "TRIGGER" }
+            ?: return WorkflowRuntimeResult(false, listOf("BLOCKED: trigger entry is ambiguous."), initialVariables,
+                "Trigger entry is ambiguous or missing.")
         val expected = triggerNode.config["event"] ?: triggerNode.config["filter"] ?: triggerNode.type.name
-        if (trigger != expected && trigger != triggerNode.type.name &&
+        if (trigger != triggerNode.id && trigger != expected && trigger != triggerNode.type.name &&
             !(triggerNode.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")) {
             return WorkflowRuntimeResult(false, listOf("TRIGGER MISMATCH: expected " + expected + ", received " + trigger), initialVariables, "Trigger did not match.")
         }
