@@ -27,8 +27,6 @@ class AutomationFlowValidator {
         val triggerCount = flow.nodes.count { it.type.family == "TRIGGER" }
         if (triggerCount == 0) {
             issues += FlowValidationIssue("NO_TRIGGER", "Add at least one trigger block.")
-        } else if (triggerCount > 1) {
-            issues += FlowValidationIssue("MULTIPLE_TRIGGERS", "A flow must have exactly one entry trigger.")
         }
 
         val allowedRepeatModes = setOf("DAILY", "WEEKDAYS", "WEEKENDS", "CUSTOM", "ONCE")
@@ -126,8 +124,8 @@ class AutomationFlowValidator {
         }
 
         // Every block must be reachable from the entry trigger; otherwise it is dead graph data.
-        val entry = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
-        if (entry != null && flow.nodes.isNotEmpty()) {
+        val entries = flow.nodes.filter { it.type.family == "TRIGGER" }
+        if (entries.isNotEmpty() && flow.nodes.isNotEmpty()) {
             flow.nodes.filter { it.type == AutomationBlockType.SUBROUTINE || it.type == AutomationBlockType.FORK }.forEach { node ->
             val ports = flow.connections.filter { it.fromNodeId == node.id }.map { it.fromPort }.toSet()
             if (!ports.containsAll(setOf("NEW", "OK"))) {
@@ -141,7 +139,7 @@ class AutomationFlowValidator {
         val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
             val reachable = mutableSetOf<String>()
             val pending = ArrayDeque<String>()
-            pending.add(entry.id)
+            entries.forEach { pending.add(it.id) }
             while (pending.isNotEmpty()) {
                 val current = pending.removeFirst()
                 if (reachable.add(current)) adjacency[current].orEmpty().forEach(pending::addLast)
