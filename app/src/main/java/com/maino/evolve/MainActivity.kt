@@ -38,6 +38,7 @@ import com.maino.evolve.learning.worker.LearningWorkScheduler
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageStatsObserver
+import com.maino.evolve.observer.SafeInteractionAccessibilityService
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
     private var usageAccessEnabled by mutableStateOf(false)
+    private var accessibilityLearningEnabled by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
         usageAccessEnabled = UsageStatsObserver.hasUsageAccess(this)
+        accessibilityLearningEnabled = SafeInteractionAccessibilityService.isEnabled(this)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -186,6 +189,8 @@ class MainActivity : ComponentActivity() {
                     genomes = genomes,
                     pendingLearningProposals = pendingLearningProposals,
                     usageAccessEnabled = usageAccessEnabled,
+                    accessibilityLearningEnabled = accessibilityLearningEnabled,
+                    onRequestAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     onRequestUsageAccess = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                     onAnalyseLearning = {
                         lifecycleScope.launch(Dispatchers.IO) {
@@ -279,6 +284,7 @@ class MainActivity : ComponentActivity() {
         shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
         usageAccessEnabled = UsageStatsObserver.hasUsageAccess(this)
+        accessibilityLearningEnabled = SafeInteractionAccessibilityService.isEnabled(this)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
             .getBoolean("observation_enabled", false)
         if (observationEnabled) {

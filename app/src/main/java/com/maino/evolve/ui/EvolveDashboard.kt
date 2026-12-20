@@ -45,6 +45,8 @@ fun EvolveDashboard(
     genomes: List<GenomeRecord>,
     pendingLearningProposals: List<LearningProposalEntity>,
     usageAccessEnabled: Boolean,
+    accessibilityLearningEnabled: Boolean,
+    onRequestAccessibilitySettings: () -> Unit,
     onRequestUsageAccess: () -> Unit,
     onAnalyseLearning: () -> Unit,
     onDecideProposal: (String, Boolean) -> Unit,
@@ -131,6 +133,14 @@ fun EvolveDashboard(
             Text("App-sequence learning requires optional Android Usage Access. Without it, only device-state signals are observed.", color = Color(0xFFE6C27A), fontSize = 10.sp)
             OutlinedButton(onClick = onRequestUsageAccess, modifier = Modifier.fillMaxWidth()) {
                 Text("ENABLE APP USAGE ACCESS")
+            }
+        }
+        if (accessibilityLearningEnabled) {
+            Text("SAFE CLICK LEARNING ENABLED — clicked control IDs only; no text or keystrokes.", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        } else {
+            Text("Optional Accessibility integration can learn non-sensitive button sequences. Android grants this powerful access only after your explicit approval; MAINO EVOLVE records control IDs, never view text.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+            OutlinedButton(onClick = onRequestAccessibilitySettings, modifier = Modifier.fillMaxWidth()) {
+                Text("ENABLE SAFE CLICK LEARNING")
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

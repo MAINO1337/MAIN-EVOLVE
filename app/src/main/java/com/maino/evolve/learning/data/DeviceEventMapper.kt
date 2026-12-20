@@ -10,7 +10,7 @@ import java.time.Instant
  * Human-readable summaries are deliberately never ingested.
  */
 object DeviceEventMapper {
-    private val allowedAttributeKeys = setOf("wifi", "validated", "percent", "plugged", "package")
+    private val allowedAttributeKeys = setOf("wifi", "validated", "percent", "plugged", "package", "view_id")
 
     fun map(event: DeviceEvent): ActivityEvent? {
         val type = when (event.type) {
@@ -18,6 +18,7 @@ object DeviceEventMapper {
             "SCREEN_OFF" -> EventType.SCREEN_OFF
             "APP_FOREGROUND" -> EventType.APP_FOREGROUND
             "APP_BACKGROUND" -> EventType.APP_BACKGROUND
+            "UI_CLICK" -> EventType.UI_CLICK
             "BATTERY_STATE" -> EventType.BATTERY_LEVEL
             "NETWORK_AVAILABLE", "NETWORK_LOST", "NETWORK_CAPABILITIES" -> EventType.CONNECTIVITY_CHANGE
             "POWER_CONNECTED", "POWER_DISCONNECTED" -> EventType.CUSTOM
@@ -37,6 +38,7 @@ object DeviceEventMapper {
             timestamp = Instant.ofEpochMilli(event.timestamp),
             type = type,
             packageName = attributes["package"],
+            viewIdResourceName = attributes["view_id"],
             extras = safeExtras
         )
     }
