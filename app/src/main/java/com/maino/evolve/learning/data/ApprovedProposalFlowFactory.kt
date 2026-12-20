@@ -33,11 +33,18 @@ object ApprovedProposalFlowFactory {
             val hour = triggerParameters.optString("startHour").toIntOrNull()
                 ?.takeIf { it in 0..23 }
                 ?: throw IllegalArgumentException("Time-of-day proposal requires a valid startHour.")
-            val dayNumbers = triggerParameters.optString("daysOfWeek")
-                .split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
-            require(dayNumbers.isNotEmpty() && dayNumbers.all { it in 1..7 }) {
-                "Time-of-day proposal requires valid ISO weekday numbers (1–7)."
+            val dayTokens = triggerParameters.optString("daysOfWeek")
+                .split(",").map(String::trim)
+            val parsedDays = dayTokens.map { token ->
+                token.toIntOrNull()
+                    ?: throw IllegalArgumentException("Time-of-day proposal contains a malformed weekday.")
             }
+            require(parsedDays.isNotEmpty() && parsedDays.all { it in 1..7 } &&
+                parsedDays.distinct().size == parsedDays.size
+            ) {
+                "Time-of-day proposal requires unique ISO weekday numbers (1–7)."
+            }
+            val dayNumbers = parsedDays.toSet()
             val dayNames = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
             mapOf(
                 "time" to "${hour.toString().padStart(2, '0')}:00",
