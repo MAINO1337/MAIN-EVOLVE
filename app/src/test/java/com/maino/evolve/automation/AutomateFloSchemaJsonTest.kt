@@ -1,9 +1,44 @@
 package com.maino.evolve.automation
 
+import java.security.MessageDigest
 import org.junit.Assert.*
 import org.junit.Test
 
 class AutomateFloSchemaJsonTest {
+    private fun provenance(schemaJson: String, entries: Int = 1, schemaHash: String? = null): String {
+        val actualHash = MessageDigest.getInstance("SHA-256")
+            .digest(schemaJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        val hash = schemaHash ?: actualHash
+        return """{"automate_version":"1.54.0","format_version":115,"apk_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","generator_source":"AutomateWebBuilder reviewed extraction","generator_version":"1","schema_entries":$entries,"schema_sha256":"$hash"}"""
+    }
+
+    @Test fun verifiesSchemaDigestAndProvenanceBeforeAcceptingSchema() {
+        val raw = """{"1000":{"id":1000,"cls":"example.Start","kind":"singleton"}}"""
+        val schema = AutomateFloSchemaJson.parseVerified(raw, provenance(raw))
+        assertTrue(schema.entries.containsKey(1000))
+    }
+
+    @Test fun rejectsSchemaDigestMismatchAndEntryCountMismatch() {
+        val raw = """{"1000":{"id":1000,"cls":"example.Start","kind":"singleton"}}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parseVerified(raw, provenance(raw, schemaHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parseVerified(raw, provenance(raw, entries = 2))
+        }
+    }
+
+    @Test fun rejectsMalformedOrUnknownProvenanceMetadata() {
+        val raw = """{"1000":{"id":1000,"cls":"example.Start","kind":"singleton"}}"""
+        val valid = provenance(raw)
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parseVerified(raw, valid.replace("\"format_version\":115", "\"format_version\":115.5"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parseVerified(raw, valid.dropLast(1) + ",\"unreviewed\":true}")
+        }
+    }
     @Test fun loadsGeneratedSchemaOperationsAndVersionGates() {
         val schema = AutomateFloSchemaJson.parse(
             """{"1000":{"id":1000,"cls":"example.Statement","kind":"struct","ops":[{"f":"id","op":"svar64"},{"f":"label","op":"utf","min":35}]}}"""
