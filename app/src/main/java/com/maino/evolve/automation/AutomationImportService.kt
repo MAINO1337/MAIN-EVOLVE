@@ -11,7 +11,7 @@ sealed class AutomationImportResult {
         val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
     ) : AutomationImportResult()
     data class AutomateJsonFlow(val imported: AutomateJsonImport) : AutomationImportResult()
-    data class AutomateFloDecoded(val decoded: FloDecodedFlow, val originalBase64: String) : AutomationImportResult()
+    internal data class AutomateFloDecoded(val decoded: FloDecodedFlow, val originalBase64: String) : AutomationImportResult()
     data class Unsupported(val message: String) : AutomationImportResult()
 }
 
