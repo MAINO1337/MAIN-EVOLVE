@@ -9,6 +9,19 @@ internal object AutomateFloSchemaJson {
     private const val MAX_SCHEMA_ENTRIES = 20_000
     private const val MAX_OPS_PER_ENTRY = 2_000
 
+    private val primitiveClasses = setOf(
+        "java.lang.Boolean", "java.lang.Byte", "java.lang.Character",
+        "java.lang.Short", "java.lang.Double", "java.lang.Float",
+        "java.lang.Integer", "java.lang.Long", "java.lang.String", "I3.b",
+        "boolean[]", "byte[]", "char[]", "short[]", "double[]",
+        "float[]", "int[]", "long[]"
+    )
+    private val builtinNames = setOf(
+        "array", "list_expr", "dict", "bigint", "bigint_literal",
+        "interp_string", "samples_u8", "samples_f32", "PLUGIN_DECISION",
+        "PLUGIN_ACTION", "PLUGIN_ACTION_CONTINUITY", "STMT_X"
+    )
+
     fun parse(json: String): FloWireSchema {
         require(json.toByteArray(Charsets.UTF_8).size <= MAX_SCHEMA_BYTES) {
             "Automate .flo schema exceeds the 10 MB limit."
@@ -45,11 +58,15 @@ internal object AutomateFloSchemaJson {
                 "Schema entry exceeds the operation limit: " + key
             }
             val operations = ArrayList<FloWireOp>(opsJson.length())
+            val fieldNames = HashSet<String>()
             for (index in 0 until opsJson.length()) {
                 val op = opsJson.optJSONObject(index)
                     ?: throw IllegalArgumentException("Invalid schema operation at index " + index)
                 val field = op.optString("f")
                 require(field.isNotBlank()) { "Schema operation has no field name." }
+                require(fieldNames.add(field)) {
+                    "Duplicate .flo schema field '$field' in type $typeId."
+                }
                 val wireKind = parseWireKind(op.optString("op"))
                 val minVersion = op.optInt("min", 0)
                 val maxVersion = op.optInt("max", Int.MAX_VALUE)
@@ -57,12 +74,36 @@ internal object AutomateFloSchemaJson {
                     "Invalid version gates for schema field: " + field
                 }
                 val legacyPair = if (op.has("legacy2")) op.optInt("legacy2") else null
-                if (legacyPair != null) require(legacyPair >= 0) { "Invalid legacy varargs version." }
+                if (legacyPair != null) {
+                    require(wireKind == FloWireOp.Kind.VARARGS && legacyPair >= 0) {
+                        "Legacy pair metadata is valid only for varargs fields."
+                    }
+                }
                 operations += FloWireOp(field, wireKind, minVersion, maxVersion, legacyPair)
+            }
+
+            when (kind) {
+                FloWireSchemaEntry.Kind.STRUCT -> require(operations.isNotEmpty()) {
+                    "Struct schema entry has no verified field operations: " + key
+                }
+                else -> require(operations.isEmpty()) {
+                    "Non-struct schema entry must not declare struct field operations: " + key
+                }
+            }
+            if (kind == FloWireSchemaEntry.Kind.PRIMITIVE) {
+                require(className in primitiveClasses) {
+                    "Unsupported Automate .flo primitive class '$className'."
+                }
             }
             val builtin = record.optString("builtin").takeIf { it.isNotBlank() }
             if (kind == FloWireSchemaEntry.Kind.BUILTIN) {
-                require(builtin != null) { "Builtin schema entry has no handler name: " + key }
+                require(builtin in builtinNames) {
+                    "Unsupported or unverified .flo builtin: " + (builtin ?: "<missing>")
+                }
+            } else {
+                require(builtin == null) {
+                    "Only builtin schema entries may declare a builtin handler: " + key
+                }
             }
             require(entries.put(typeId, FloWireSchemaEntry(typeId, className, kind, operations, builtin)) == null) {
                 "Duplicate .flo schema type ID: " + typeId
