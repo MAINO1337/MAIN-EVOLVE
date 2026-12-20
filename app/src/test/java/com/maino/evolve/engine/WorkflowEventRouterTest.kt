@@ -24,6 +24,8 @@ class WorkflowEventRouterTest {
     @Test fun supportsBatteryPowerAndScreenStateFilters() {
         assertTrue(WorkflowEventRouter.matches(AutomationBlockType.BATTERY_CHANGED, emptyMap(), "BATTERY_STATE", ""))
         assertTrue(WorkflowEventRouter.matches(AutomationBlockType.POWER_CONNECTED, emptyMap(), "POWER_CONNECTED", ""))
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.POWER_DISCONNECTED, emptyMap(), "POWER_DISCONNECTED", ""))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.POWER_DISCONNECTED, emptyMap(), "POWER_CONNECTED", ""))
         assertTrue(WorkflowEventRouter.matches(AutomationBlockType.SCREEN_STATE, mapOf("state" to "OFF"), "SCREEN_OFF", ""))
         assertFalse(WorkflowEventRouter.matches(AutomationBlockType.SCREEN_STATE, mapOf("state" to "OFF"), "SCREEN_ON", ""))
     }
