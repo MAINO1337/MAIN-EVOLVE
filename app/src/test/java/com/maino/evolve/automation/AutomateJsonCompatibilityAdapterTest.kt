@@ -103,4 +103,15 @@ class AutomateJsonCompatibilityAdapterTest {
             }
         }
     }
+
+    @Test fun preservesOriginalConnectorLabelsWhenNormalizingBranches() {
+        val raw = """{"blocks":[{"id":"start","type":"flowBegin"},{"id":"wait","type":"delay","config":{"duration":1}}],"connections":[{"fromBlockId":"start","toBlockId":"wait","branch":"CUSTOM_SUCCESS"}]}"""
+        val imported = AutomateJsonCompatibilityAdapter().import(raw)
+        val edge = imported.flow.connections.single()
+        assertEquals("NEXT", edge.fromPort)
+        assertEquals("CUSTOM_SUCCESS", edge.sourceBranch)
+        assertTrue(imported.diagnostics.any { it.code == "UNKNOWN_BRANCH" })
+        val decoded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(imported.flow))
+        assertEquals("CUSTOM_SUCCESS", decoded.connections.single().sourceBranch)
+    }
 }
