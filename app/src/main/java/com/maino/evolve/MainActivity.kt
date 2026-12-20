@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
                                 sourceVersion = result.header.version.toString()
                             )
                             workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
