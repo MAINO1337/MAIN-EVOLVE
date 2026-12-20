@@ -117,7 +117,7 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
         for index, op in enumerate(ops):
             if not isinstance(op, dict):
                 raise SchemaError(f"Entry {key} operation {index} is not an object.")
-            unknown_op_keys = set(op) - {"f", "op", "min", "max", "legacy2"}
+            unknown_op_keys = set(op) - {"f", "op", "cast", "min", "max", "legacy2"}
             if unknown_op_keys:
                 raise SchemaError(
                     f"Entry {key} operation {index} has unknown fields: {sorted(unknown_op_keys)!r}."
@@ -128,6 +128,13 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
                 raise SchemaError(f"Entry {key} has a missing or invalid field name {field!r}.")
             if not isinstance(wire_op, str) or wire_op not in OPS:
                 raise SchemaError(f"Entry {key}.{field} has unsupported wire operation {wire_op!r}.")
+            cast = op.get("cast")
+            if cast is not None and (
+                not isinstance(cast, str) or not cast.strip() or len(cast) > 128
+            ):
+                raise SchemaError(f"Entry {key}.{field} has invalid cast metadata.")
+            if cast == "statement" and wire_op != "obj":
+                raise SchemaError(f"Entry {key}.{field}: statement casts require obj wire operations.")
             minimum = op.get("min", 0)
             maximum = op.get("max", 65535)
             if (type(minimum) is not int or type(maximum) is not int or minimum < 0
@@ -141,6 +148,8 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
                 )
             windows.append((minimum, maximum))
             normalized = {"f": field, "op": wire_op}
+            if cast is not None:
+                normalized["cast"] = cast
             if minimum != 0:
                 normalized["min"] = minimum
             if "max" in op:
