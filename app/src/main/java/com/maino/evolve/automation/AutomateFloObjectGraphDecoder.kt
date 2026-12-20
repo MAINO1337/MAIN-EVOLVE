@@ -113,17 +113,17 @@ internal class AutomateFloObjectGraphDecoder(
         } catch (failure: IllegalArgumentException) {
             if (failure is FloDecodeException) throw failure
             val trail = decodeTrail.toList()
-            val context = trail.joinToString("\\n") {
+            val context = trail.joinToString("\n") {
                 "  ${it.typeId} ${it.className} @${it.byteOffset} depth=${it.depth}"
             }
             val detail = failure.message ?: "Malformed Automate .flo stream."
             throw FloDecodeException(
                 buildString {
                     append(detail)
-                    append("\\nformat v")
+                    append("\nformat v")
                     append(version)
                     if (context.isNotEmpty()) {
-                        append(", last objects read:\\n")
+                        append(", last objects read:\n")
                         append(context)
                     } else {
                         append(", no object records decoded before failure.")
