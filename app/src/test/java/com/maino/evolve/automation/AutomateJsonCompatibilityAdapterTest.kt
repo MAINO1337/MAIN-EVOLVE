@@ -107,6 +107,19 @@ class AutomateJsonCompatibilityAdapterTest {
         }
     }
 
+
+    @Test fun rejectsCoercedFlowAndBlockLabels() {
+        listOf(
+            """{"id":7,"blocks":[{"id":"start","type":"flowBegin"}]}""",
+            """{"title":false,"blocks":[{"id":"start","type":"flowBegin"}]}""",
+            """{"blocks":[{"id":"start","type":"flowBegin","label":123}]}"""
+        ).forEach { invalid ->
+            assertThrows(IllegalArgumentException::class.java) {
+                AutomateJsonCompatibilityAdapter().import(invalid)
+            }
+        }
+    }
+
     @Test fun preservesOriginalConnectorLabelsWhenNormalizingBranches() {
         val raw = """{"blocks":[{"id":"start","type":"flowBegin"},{"id":"wait","type":"delay","config":{"duration":1}}],"connections":[{"fromBlockId":"start","toBlockId":"wait","branch":"CUSTOM_SUCCESS"}]}"""
         val imported = AutomateJsonCompatibilityAdapter().import(raw)
