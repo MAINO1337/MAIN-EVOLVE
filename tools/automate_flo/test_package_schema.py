@@ -1,6 +1,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 MODULE_PATH = Path(__file__).with_name("package_schema.py")
 SPEC = importlib.util.spec_from_file_location("package_schema", MODULE_PATH)
@@ -33,6 +34,13 @@ class PackageSchemaTests(unittest.TestCase):
         self.assertEqual(["1000", "1001"], list(schema))
         self.assertEqual(2, meta["schema_entries"])
         self.assertEqual({"f": "label", "op": "utf", "min": 35}, schema["1000"]["ops"][1])
+
+    def test_load_json_rejects_duplicate_keys_at_any_depth(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "schema.json"
+            path.write_text('{"1000":{"cls":"first","cls":"second"}}', encoding="utf-8")
+            with self.assertRaises(MODULE.SchemaError):
+                MODULE.load_json(path)
 
     def test_rejects_manual_unresolved_layout(self):
         with self.assertRaises(MODULE.SchemaError):
