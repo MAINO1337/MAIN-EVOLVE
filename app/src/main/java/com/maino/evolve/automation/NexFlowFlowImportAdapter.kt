@@ -56,41 +56,55 @@ object NexFlowFlowImportAdapter {
     ): AutomationFlow {
         val nodes = mutableListOf<AutomationNode>()
         val sourceTriggers = source.triggers
-        val directTrigger = sourceTriggers.singleOrNull().takeIf { source.triggerLogic == TriggerLogic.ANY }
-        val trigger = if (directTrigger != null) {
-            val mappedType = triggerType(directTrigger.type.name, directTrigger.config)
-            val config = normalizeTrigger(directTrigger.type.name, mappedType, directTrigger.config)
+        val canPreserveAnyTriggerLogic = source.triggerLogic == TriggerLogic.ANY && sourceTriggers.isNotEmpty()
+        val mappedTriggers = if (canPreserveAnyTriggerLogic) {
+            sourceTriggers.mapNotNull { item ->
+                val mappedType = triggerType(item.type.name, item.config) ?: return@mapNotNull null
+                val config = normalizeTrigger(item.type.name, mappedType, item.config)
+                AutomationNode(
+                    id = "nexflow-trigger-\${item.id}",
+                    type = mappedType,
+                    title = "NexFlow trigger: \${item.type.name}",
+                    config = config + mapOf("sourceType" to item.type.name, "sourceItemId" to item.id)
+                )
+            }
+        } else emptyList()
+
+        val reviewTriggers = when {
+            !canPreserveAnyTriggerLogic -> sourceTriggers
+            else -> sourceTriggers.filter { item -> triggerType(item.type.name, item.config) == null }
+        }
+        val entryTriggers = if (mappedTriggers.isNotEmpty()) mappedTriggers else listOf(
             AutomationNode(
-                id = "nexflow-trigger-${directTrigger.id}",
-                type = mappedType,
-                title = "NexFlow trigger: ${directTrigger.type.name}",
-                config = config + mapOf("sourceType" to directTrigger.type.name, "sourceItemId" to directTrigger.id)
-            )
-        } else {
-            AutomationNode(
-                id = "nexflow-trigger-manual-${source.id}",
+                id = "nexflow-trigger-manual-\${source.id}",
                 type = AutomationBlockType.TRIGGER,
                 title = "Manual trigger — original trigger logic needs review",
                 config = mapOf(
                     "event" to "MANUAL",
-                    "sourceWarning" to "NexFlow used ${source.triggerLogic} trigger logic with ${sourceTriggers.size} triggers. EVOLVE requires one entry trigger; review before enabling."
+                    "sourceWarning" to if (source.triggerLogic == TriggerLogic.ALL) {
+                        "NexFlow requires ALL trigger semantics. EVOLVE supports independent ANY entry triggers; review before enabling."
+                    } else {
+                        "No source trigger could be mapped to a native EVOLVE trigger. Review before enabling."
+                    }
                 )
             )
-        }
-        nodes += trigger
-
-        val additionalTriggers = if (directTrigger == null) sourceTriggers else emptyList()
-        additionalTriggers.forEach { item ->
+        )
+        nodes += entryTriggers
+        reviewTriggers.forEach { item ->
             nodes += AutomationNode(
-                id = "nexflow-extra-trigger-${item.id}",
+                id = "nexflow-extra-trigger-\${item.id}",
                 type = AutomationBlockType.OPAQUE_IMPORTED,
-                title = "Review additional NexFlow trigger: ${item.type.name}",
+                title = "Review unsupported NexFlow trigger: \${item.type.name}",
                 config = item.config + mapOf(
                     "sourceType" to item.type.name,
                     "sourceItemId" to item.id,
-                    "unmappedType" to "TRIGGER_${item.type.name}",
+                    "unmappedType" to "TRIGGER_\${item.type.name}",
                     "notExecutable" to "true",
-                    "sourceWarning" to "Original multi-trigger logic is preserved but not executable in EVOLVE."
+                    "sourceWarning" to if (source.triggerLogic == TriggerLogic.ALL) {
+                        "Original ALL trigger logic is preserved but cannot be executed as an OR entry graph."
+                    } else {
+                        "EVOLVE does not yet implement this NexFlow trigger or one of its configured filters."
+                    }
                 )
             )
         }
@@ -147,7 +161,14 @@ object NexFlowFlowImportAdapter {
 
         val end = AutomationNode(id = "nexflow-end-${source.id}", type = AutomationBlockType.END, title = "End")
         nodes += end
-        val connections = nodes.zipWithNext().map { (from, to) -> AutomationConnection(from.id, "NEXT", to.id) }
+        val entryNodes = nodes.filter { it.type.family == "TRIGGER" }
+        val bodyNodes = nodes.filter { it.type.family != "TRIGGER" }
+        val connections = if (entryNodes.size > 1) {
+            entryNodes.map { entry -> AutomationConnection(entry.id, "NEXT", bodyNodes.first().id) } +
+                bodyNodes.zipWithNext().map { (from, to) -> AutomationConnection(from.id, "NEXT", to.id) }
+        } else {
+            nodes.zipWithNext().map { (from, to) -> AutomationConnection(from.id, "NEXT", to.id) }
+        }
         val variables = buildMap {
             source.variables.forEach { put(it.name, it.defaultValue) }
             decoded.globalVariables.forEach { put("g:${it.name}", it.defaultValue) }
@@ -173,23 +194,35 @@ object NexFlowFlowImportAdapter {
         )
     }
 
-    private fun triggerType(type: String, config: Map<String, String>): AutomationBlockType = when (type) {
+    private fun triggerType(type: String, config: Map<String, String>): AutomationBlockType? = when (type) {
         "TIME" -> AutomationBlockType.TIME_OF_DAY
-        "BATTERY" -> AutomationBlockType.BATTERY_CHANGED
-        "WIFI" -> if (config["state"] == "DISCONNECTED") AutomationBlockType.WIFI_DISCONNECTED else AutomationBlockType.WIFI_CONNECTED
-        "SCREEN" -> AutomationBlockType.SCREEN_STATE
+        "BATTERY" -> if (config["charging"].orEmpty() in setOf("", "ANY") &&
+            config["direction"].orEmpty() in setOf("", "ABOVE", "BELOW")
+        ) AutomationBlockType.BATTERY_CHANGED else null
+        "WIFI" -> when (config["event"]?.uppercase() ?: config["state"]?.uppercase()) {
+            "CONNECTED" -> if (config["ssid"].isNullOrBlank()) AutomationBlockType.WIFI_CONNECTED else null
+            "DISCONNECTED" -> if (config["ssid"].isNullOrBlank()) AutomationBlockType.WIFI_DISCONNECTED else null
+            else -> null
+        }
+        "SCREEN" -> if (config["event"]?.uppercase() in setOf("ON", "OFF")) {
+            AutomationBlockType.SCREEN_STATE
+        } else null
         "APP_LAUNCH" -> AutomationBlockType.APP_FOREGROUND
-        "NOTIFICATION_RECEIVED" -> AutomationBlockType.NOTIFICATION_RECEIVED
+        "NOTIFICATION_RECEIVED" -> if (config["keyword"].isNullOrBlank()) {
+            AutomationBlockType.NOTIFICATION_RECEIVED
+        } else null
         "MANUAL" -> AutomationBlockType.TRIGGER
-        else -> AutomationBlockType.TRIGGER
+        else -> null
     }
 
     private fun normalizeTrigger(type: String, mapped: AutomationBlockType, raw: Map<String, String>): Map<String, String> = when (type) {
-        "BATTERY" -> raw + when (raw["direction"]) {
+        "BATTERY" -> (raw - "charging") + when (raw["direction"]) {
             "BELOW" -> mapOf("maximumPercent" to (raw["level"] ?: "0"))
             "ABOVE" -> mapOf("minimumPercent" to (raw["level"] ?: "100"))
             else -> emptyMap()
         }
+        "WIFI" -> raw
+        "SCREEN" -> raw + ("state" to raw["event"].orEmpty())
         "APP_LAUNCH", "NOTIFICATION_RECEIVED" -> raw + ("packageName" to raw["package_name"].orEmpty())
         else -> if (mapped == AutomationBlockType.TRIGGER) raw + ("event" to "MANUAL") else raw
     }
