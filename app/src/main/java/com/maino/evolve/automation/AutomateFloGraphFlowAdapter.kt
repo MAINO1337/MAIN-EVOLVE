@@ -17,8 +17,9 @@ internal object AutomateFloGraphFlowAdapter {
         originalBase64: String,
         formatVersion: Int
     ): AutomationFlow {
+        val topLevelRank = graph.topLevelStatementIds.withIndex().associate { it.value to it.index }
         val orderedBlocks = graph.blocks.sortedBy { block ->
-            graph.topLevelStatementIds.indexOf(block.id).let { if (it < 0) Int.MAX_VALUE else it }
+            topLevelRank[block.id] ?: Int.MAX_VALUE
         }
         val tooLargeForCanvas = orderedBlocks.size > AutomationFlowCodec.MAX_BLOCKS
         val visibleBlocks = if (tooLargeForCanvas || orderedBlocks.isEmpty()) {
@@ -65,7 +66,7 @@ internal object AutomateFloGraphFlowAdapter {
                 val port = normalizePort(edge.port)
                 // Preserve the first visible connector for a normalized editor port.
                 // The complete, lossless source graph remains in sourcePayload.
-                if (visiblePorts.add(from to port)) {
+                if (edge.port.length <= 128 && visiblePorts.add(from to port)) {
                     visibleConnections += AutomationConnection(
                         fromNodeId = from,
                         fromPort = port,
@@ -84,7 +85,10 @@ internal object AutomateFloGraphFlowAdapter {
             nodes = visibleBlocks,
             connections = visibleConnections,
             variables = mapOf(
-                "flo.topLevelStatementIds" to graph.topLevelStatementIds.joinToString(","),
+                "flo.topLevelStatementIds" to graph.topLevelStatementIds
+                    .take(AutomationFlowCodec.MAX_BLOCKS).joinToString(","),
+                "flo.topLevelOrderTruncated" to
+                    (graph.topLevelStatementIds.size > AutomationFlowCodec.MAX_BLOCKS).toString(),
                 "flo.decodedObjectCount" to graph.blocks.size.toString(),
                 "flo.visibleConnectionCount" to visibleConnections.size.toString(),
                 "flo.sourceConnectionCount" to graph.connections.size.toString()
