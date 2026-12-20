@@ -135,8 +135,10 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
     }
 
     private fun record(type: String, summary: String, attributes: String = "") {
-        pendingEvents.trySend(ObservedEvent(type, summary, attributes))
-            .onFailure { Log.w(TAG, "Network event queue is full; dropping event type $type.") }
+        val result = pendingEvents.trySend(ObservedEvent(type, summary, attributes))
+        if (result.isFailure) {
+            Log.w(TAG, "Network event queue is full or closed; dropping event type $type.")
+        }
     }
 
     private data class ObservedEvent(
