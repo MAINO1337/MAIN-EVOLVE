@@ -469,13 +469,19 @@ fun EvolveDashboard(
 
         Text("WORKFLOW EXECUTION HISTORY", style = MaterialTheme.typography.titleMedium)
         if (executionHistory.isEmpty()) {
-            Text("No live workflow executions recorded yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+            Text("No workflow execution attempts recorded yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
         } else {
             executionHistory.take(10).forEach { execution ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
                         Text(execution.workflowName, color = Color(0xFF39D5C8), fontSize = 12.sp)
-                        Text((if (execution.blockedReason == "RUNNING") "RUNNING" else if (execution.completed) "COMPLETED" else "BLOCKED") + " · " + execution.trigger,
+                        val executionStatus = when {
+                            execution.blockedReason == "RUNNING" -> "RUNNING"
+                            execution.blockedReason == "THROTTLED" -> "THROTTLED"
+                            execution.completed -> "COMPLETED"
+                            else -> "BLOCKED"
+                        }
+                        Text(executionStatus + " · " + execution.trigger,
                             color = if (execution.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 10.sp)
                         Text(formatLearningTimestamp(execution.startedAt) + " · " +
                             ((execution.finishedAt - execution.startedAt).coerceAtLeast(0L)) + " ms",
