@@ -111,28 +111,12 @@ class MainActivity : ComponentActivity() {
                             ).show()
                         }
                         is AutomationImportResult.AutomateFloDecoded -> {
-                            val flow = AutomationFlow(
-                                name = filename.removeSuffix(".flo"),
-                                nodes = listOf(
-                                    AutomationNode(
-                                        type = AutomationBlockType.OPAQUE_IMPORTED,
-                                        title = "Decoded Automate .flo graph",
-                                        config = mapOf(
-                                            "rawBase64" to result.originalBase64,
-                                            "formatVersion" to result.decoded.formatVersion.toString(),
-                                            "topLevelObjectCount" to result.decoded.statements.size.toString(),
-                                            "decodedObjectCount" to result.decoded.decodedObjectCount.toString(),
-                                            "nextStatementId" to result.decoded.nextStatementId.toString()
-                                        )
-                                    )
-                                ),
-                                sourceFormat = "LLAMALAB_FLO_DECODED_OPAQUE",
-                                sourceVersion = result.decoded.formatVersion.toString()
-                            )
-                            workflowRepository.saveFlow(flow)
+                            // The adapter creates review-only opaque nodes and retains the
+                            // original binary payload. No LlamaLab action becomes executable.
+                            workflowRepository.saveFlow(result.flow)
                             Toast.makeText(
                                 this@MainActivity,
-                                "Automate binary graph decoded (${result.decoded.decodedObjectCount} objects) and preserved. It is not yet converted into executable MAINO blocks.",
+                                "Decoded ${result.graph.blocks.size} Automate statements into a review-only graph. Original bytes preserved; no actions are executable.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }

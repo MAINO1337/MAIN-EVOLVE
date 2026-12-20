@@ -11,7 +11,12 @@ sealed class AutomationImportResult {
         val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
     ) : AutomationImportResult()
     data class AutomateJsonFlow(val imported: AutomateJsonImport) : AutomationImportResult()
-    internal data class AutomateFloDecoded(val decoded: FloDecodedFlow, val originalBase64: String) : AutomationImportResult()
+    internal data class AutomateFloDecoded(
+        val decoded: FloDecodedFlow,
+        val graph: AutomateFloEditableGraph,
+        val flow: AutomationFlow,
+        val originalBase64: String
+    ) : AutomationImportResult()
     data class Unsupported(val message: String) : AutomationImportResult()
 }
 
@@ -33,9 +38,17 @@ object AutomationImportService {
                 if (floSchema == null) {
                     AutomationImportResult.AutomateFloRecognized(header, originalBase64)
                 } else {
-                    runCatching { decodeAndVerifyFlo(bytes, floSchema) }
-                        .fold(
-                            onSuccess = { decoded -> AutomationImportResult.AutomateFloDecoded(decoded, originalBase64) },
+                    runCatching {
+                        val decoded = decodeAndVerifyFlo(bytes, floSchema)
+                        val graph = AutomateFloEditableGraph.project(decoded, floSchema)
+                        val flow = AutomateFloGraphFlowAdapter.toReviewFlow(
+                            graph, floSchema, filename, originalBase64, header.version
+                        )
+                        Triple(decoded, graph, flow)
+                    }.fold(
+                            onSuccess = { (decoded, graph, flow) ->
+                                AutomationImportResult.AutomateFloDecoded(decoded, graph, flow, originalBase64)
+                            },
                             onFailure = { error ->
                                 AutomationImportResult.AutomateFloRecognized(
                                     header,

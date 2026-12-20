@@ -79,6 +79,26 @@ class AutomateFloEditableGraphTest {
         assertEquals("also-preserve", edited.blocks.single { it.id == "1" }.raw.fields["opaqueLabel"])
     }
 
+    @Test fun createsReviewOnlyCanvasFlowAndPreservesOriginalBinaryPayload() {
+        val decoded = AutomateFloObjectGraphDecoder(schema).decode(fixture())
+        val graph = AutomateFloEditableGraph.project(decoded, schema)
+        val original = java.util.Base64.getEncoder().encodeToString(fixture())
+        val flow = AutomateFloGraphFlowAdapter.toReviewFlow(
+            graph, schema, "BingoNight.flo", original, decoded.formatVersion
+        )
+
+        assertEquals(2, flow.nodes.size)
+        assertTrue(flow.nodes.all { it.type == AutomationBlockType.OPAQUE_IMPORTED })
+        assertEquals("LLAMALAB_FLO_OPAQUE_GRAPH", flow.sourceFormat)
+        assertEquals(original, flow.sourcePayload)
+        assertEquals("0,1", flow.variables["flo.topLevelStatementIds"])
+        assertEquals(1, flow.connections.size)
+        assertEquals("next", flow.connections.single().sourceBranch)
+        assertTrue(flow.constraints.contains("IMPORT_ONLY"))
+        assertTrue(flow.constraints.contains("OPAQUE_BLOCKS_NON_EXECUTABLE"))
+        assertFalse(AutomationFlowValidator().validate(flow).valid)
+    }
+
     @Test fun refusesToTreatArbitraryObjectFieldsAsConnectionPorts() {
         val graph = AutomateFloEditableGraph.project(
             AutomateFloFloFixture.decode(schema, fixture()), schema

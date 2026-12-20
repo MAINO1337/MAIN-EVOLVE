@@ -128,7 +128,13 @@ A successful parse alone is not proof that the schema is complete. The encoder
 currently has synthetic-fixture round-trip coverage only. Next, supply a
 verified schema generated from an authorized APK and run byte-identical
 round-trip tests against real Automate files across multiple format versions.
-Only after that should decoded statements be projected into the MAINO flow editor.
+After a schema passes provenance validation and byte-exact round-trip checks,
+`AutomateFloEditableGraph` resolves object identity and projects statement ports.
+`AutomateFloGraphFlowAdapter` can expose up to 250 statements as opaque review
+nodes in the MAINO canvas, with original binary bytes retained in the flow
+record. These nodes remain validator-blocked and cannot be executed. The graph
+projection is not a semantic translation of LlamaLab actions; action-by-action
+mapping still requires verified behaviour and explicit approval.
 
 ## JSON interchange block mapping boundary
 
