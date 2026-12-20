@@ -16,7 +16,7 @@ object SensitiveDataFilter {
         "secret", "token", "credential", "auth"
     )
     private val allowedExtraKeys = setOf(
-        "transport", "validated", "battery_percent", "plugged",
+        "transport", "validated", "battery_percent", "plugged", "signal_type", "percent", "wifi",
         "screen_state", "view_role", "action_kind"
     )
 
