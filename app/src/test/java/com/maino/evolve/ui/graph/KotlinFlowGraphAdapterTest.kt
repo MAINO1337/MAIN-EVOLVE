@@ -55,6 +55,19 @@ class KotlinFlowGraphAdapterTest {
         assertEquals(flow.connections, updated.connections)
     }
 
+
+    @Test
+    fun preservesImportedSourceBranchMetadataWhenCanvasGraphIsApplied() {
+        val flow = sampleFlow().copy(
+            connections = listOf(AutomationConnection("trigger", "TRUE", "action", "onComplete"))
+        )
+        val graph = KotlinFlowGraphAdapter.toEditorGraph(flow)
+        val updated = KotlinFlowGraphAdapter.applyEditorGraph(flow, graph.nodes, graph.edges)
+
+        assertEquals("onComplete", updated.connections.single().sourceBranch)
+        assertEquals(flow.sourcePayloadBase64, updated.sourcePayloadBase64)
+    }
+
     @Test
     fun sourcePortsMirrorImportedAndNativeBranchConnections() {
         val flow = sampleFlow()
