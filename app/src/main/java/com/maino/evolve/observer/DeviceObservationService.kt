@@ -10,12 +10,18 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
+import com.maino.evolve.data.WorkflowApprovalRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,18 +31,22 @@ import kotlinx.coroutines.withContext
  */
 class DeviceObservationService : Service() {
     private lateinit var repository: EventRepository
+    private lateinit var approvalRepository: WorkflowApprovalRepository
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
     private lateinit var usageStatsObserver: UsageStatsObserver
     private lateinit var motionObserver: MotionObserver
+    private var motionDemandJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        repository = EventRepository(EvolveDatabase.getInstance(applicationContext).eventDao()) { type, attributes ->
+        val database = EvolveDatabase.getInstance(applicationContext)
+        repository = EventRepository(database.eventDao()) { type, attributes ->
             com.maino.evolve.engine.WorkflowEventRouter.route(applicationContext, type, attributes)
         }
+        approvalRepository = WorkflowApprovalRepository(database)
         networkObserver = NetworkObserver(applicationContext, repository)
         systemSignalObserver = SystemSignalObserver(applicationContext, repository)
         usageStatsObserver = UsageStatsObserver(applicationContext, repository)
@@ -81,7 +91,7 @@ class DeviceObservationService : Service() {
             networkObserver.start()
             systemSignalObserver.start()
             usageStatsObserver.start()
-            motionObserver.start()
+            monitorMotionTriggerDemand()
             START_STICKY
         } catch (_: SecurityException) {
             stopSelf(startId)
@@ -92,7 +102,41 @@ class DeviceObservationService : Service() {
         }
     }
 
+    /**
+     * Motion sensors are demand-driven: collect only while at least one current,
+     * explicitly approved workflow contains a motion trigger. Room invalidation
+     * updates this decision after workflow edits, approvals and revocations.
+     */
+    private fun monitorMotionTriggerDemand() {
+        if (motionDemandJob?.isActive == true) return
+        motionDemandJob = serviceScope.launch {
+            EvolveDatabase.getInstance(applicationContext).workflowDao()
+                .observeAll()
+                .map { records ->
+                    var required = false
+                    for (record in records) {
+                        if (record.status != "APPROVED" ||
+                            !approvalRepository.isApprovedAndCurrent(record.id)
+                        ) continue
+                        val flow = runCatching {
+                            AutomationFlowCodec.decode(record.steps)
+                        }.getOrNull() ?: continue
+                        if (MotionObservationDemand.isRequired(flow)) {
+                            required = true
+                            break
+                        }
+                    }
+                    required
+                }
+                .distinctUntilChanged()
+                .collect { required ->
+                    if (required) motionObserver.start() else motionObserver.stop()
+                }
+        }
+    }
+
     override fun onDestroy() {
+        motionDemandJob?.cancel()
         if (::networkObserver.isInitialized) networkObserver.close()
         if (::systemSignalObserver.isInitialized) systemSignalObserver.close()
         if (::usageStatsObserver.isInitialized) usageStatsObserver.close()
@@ -128,9 +172,9 @@ class DeviceObservationService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("MAINO EVOLVE observation active")
-            .setContentText("Local device, motion-sensor and optional app-usage signals. Tap Stop to pause.")
+            .setContentText("Local device signals; optional sensors run only for approved triggers. Tap Stop to pause.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "MAINO EVOLVE records permitted device-state and motion-sensor signals and, only with Usage Access, package-level app foreground transitions locally. It does not capture screen content, keystrokes, notifications or messages."
+                "MAINO EVOLVE records permitted device-state signals and, only with Usage Access, package-level app foreground transitions locally. Motion sensors run only while a current, approved workflow requires a motion trigger. It does not capture screen content, keystrokes, notifications or messages."
             ))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
