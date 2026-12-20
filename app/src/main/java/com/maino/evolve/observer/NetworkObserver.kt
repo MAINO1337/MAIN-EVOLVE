@@ -28,6 +28,8 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
         for (event in pendingEvents) {
             runCatching {
                 repository.record(event.type, "ConnectivityManager", event.summary, event.attributes)
+            }.onFailure { error ->
+                Log.w(TAG, "Could not persist network event type ${event.type}.", error)
             }
         }
     }
@@ -45,15 +47,22 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
 
         override fun onLost(network: Network) {
             record("NETWORK_LOST", "The default network was lost.")
+            val wasValidated = lastValidated
             val current = manager.activeNetwork?.let(manager::getNetworkCapabilities)
-            lastValidated = current?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            val validated = current?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            lastValidated = validated
+            if (wasValidated && !validated) {
+                record(
+                    "NETWORK_UNVALIDATED",
+                    "The default network lost validated internet access.",
+                    current?.let(::capabilityAttributes) ?: "validated=false"
+                )
+            }
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
             val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-            val attributes = "wifi=$wifi;validated=$validated;metered=$metered"
+            val attributes = capabilityAttributes(capabilities)
             val previousValidated = lastValidated
             lastValidated = validated
             record("NETWORK_CAPABILITIES", "Default network capabilities changed.", attributes)
@@ -132,6 +141,13 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
         stop()
         pendingEvents.close()
         eventWriter.invokeOnCompletion { scope.cancel() }
+    }
+
+    private fun capabilityAttributes(capabilities: NetworkCapabilities): String {
+        val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        return "wifi=$wifi;validated=$validated;metered=$metered"
     }
 
     private fun record(type: String, summary: String, attributes: String = "") {
