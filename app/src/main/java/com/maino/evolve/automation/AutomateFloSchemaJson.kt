@@ -53,9 +53,11 @@ internal object AutomateFloSchemaJson {
                 "Schema key does not match declared type ID: " + key
             }
             require(declaredId == typeId) { "Schema key does not match declared type ID: " + key }
-            val className = record.optString("cls")
+            val className = record.opt("cls") as? String
+                ?: throw IllegalArgumentException("Schema entry has no string class name: " + key)
             require(className.isNotBlank()) { "Schema entry has no class name: " + key }
-            val kindName = record.optString("kind").uppercase()
+            val kindName = (record.opt("kind") as? String)?.uppercase()
+                ?: throw IllegalArgumentException("Schema entry has no string kind: " + key)
             val kind = when (kindName) {
                 "STRUCT" -> FloWireSchemaEntry.Kind.STRUCT
                 "SINGLETON" -> FloWireSchemaEntry.Kind.SINGLETON
@@ -80,12 +82,15 @@ internal object AutomateFloSchemaJson {
                 require(unknownOperationKeys.isEmpty()) {
                     "Unknown schema operation fields: " + unknownOperationKeys.joinToString()
                 }
-                val field = op.optString("f")
+                val field = op.opt("f") as? String
+                    ?: throw IllegalArgumentException("Schema operation has no string field name.")
                 require(field.isNotBlank()) { "Schema operation has no field name." }
                 require(fieldNames.add(field)) {
                     "Duplicate .flo schema field '$field' in type $typeId."
                 }
-                val wireKind = parseWireKind(op.optString("op"))
+                val wireName = op.opt("op") as? String
+                    ?: throw IllegalArgumentException("Schema operation has no string wire operation: " + field)
+                val wireKind = parseWireKind(wireName)
                 val minVersion = op.optInt("min", 0)
                 val maxVersion = op.optInt("max", Int.MAX_VALUE)
                 require(minVersion >= 0 && maxVersion >= minVersion) {
@@ -113,7 +118,11 @@ internal object AutomateFloSchemaJson {
                     "Unsupported Automate .flo primitive class '$className'."
                 }
             }
-            val builtin = record.optString("builtin").takeIf { it.isNotBlank() }
+            val builtinValue = record.opt("builtin")
+            require(builtinValue == null || builtinValue is String) {
+                "Schema builtin handler must be a string: " + key
+            }
+            val builtin = (builtinValue as? String)?.takeIf { it.isNotBlank() }
             if (kind == FloWireSchemaEntry.Kind.BUILTIN) {
                 require(builtin != null && builtin in builtinNames) {
                     "Unsupported or unverified .flo builtin: " + (builtin ?: "<missing>")
