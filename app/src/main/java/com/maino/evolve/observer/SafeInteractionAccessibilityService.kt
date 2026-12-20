@@ -24,15 +24,16 @@ class SafeInteractionAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
+        val accessibilityEvent = event ?: return
+        if (accessibilityEvent.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
         if (!getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 .getBoolean(OBSERVATION_ENABLED, false)) return
 
-        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val packageName = accessibilityEvent.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
         if (packageName == this.packageName || packageName == "com.android.systemui") return
         if (sensitivePackageHints.any { packageName.contains(it, ignoreCase = true) }) return
 
-        val node = event.source ?: return
+        val node = accessibilityEvent.source ?: return
         try {
             if (node.isPassword) return
             val className = node.className?.toString().orEmpty()
@@ -42,7 +43,7 @@ class SafeInteractionAccessibilityService : AccessibilityService() {
                 id.isNotBlank() && id.length <= MAX_VIEW_ID_LENGTH &&
                     sensitiveViewHints.none { id.contains(it, ignoreCase = true) }
             } ?: return
-            val eventTimestamp = event.eventTime
+            val eventTimestamp = accessibilityEvent.eventTime
 
             ioScope.launch {
                 repository.record(

@@ -30,6 +30,22 @@ class DeviceEventMapperTest {
         assertTrue(mapped.className == null)
     }
 
+    @Test fun mapsSafeClickMetadataWithoutCapturingViewText() {
+        val source = DeviceEvent(
+            id = "5",
+            type = "UI_CLICK",
+            source = "AccessibilityService",
+            timestamp = 1_700_000_000_000L,
+            summary = "A non-sensitive UI control was activated.",
+            attributes = "package=com.example.mail;view_id=com.example.mail:id/compose"
+        )
+        val mapped = requireNotNull(DeviceEventMapper.map(source))
+        assertEquals(EventType.UI_CLICK, mapped.type)
+        assertEquals("com.example.mail", mapped.packageName)
+        assertEquals("com.example.mail:id/compose", mapped.viewIdResourceName)
+        assertTrue(mapped.extras.values.none { it.contains("compose") })
+    }
+
     @Test fun rejectsUnrecognisedEventsAndFiltersAttributes() {
         val ignored = DeviceEvent("2", "OBSERVER_STARTED", "service", 1L, "summary", "token=secret")
         assertNull(DeviceEventMapper.map(ignored))
