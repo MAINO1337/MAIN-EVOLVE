@@ -124,42 +124,43 @@ internal class AutomateFloEditableGraph private constructor(
                 "Decoded .flo flow does not include its object table."
             }
             val visited = Collections.newSetFromMap(IdentityHashMap<FloObjectNode, Boolean>())
+            lateinit var resolveValue: (Any?) -> Any?
+            lateinit var resolveNode: (FloObjectNode) -> FloObjectNode
 
-            fun resolve(value: Any?): Any? = when (value) {
-                is FloBackReference -> {
-                    val target = decoded.objectTable.getOrNull(value.objectIndex)
-                        ?: throw IllegalArgumentException("Dangling Automate object back-reference #${value.objectIndex}.")
-                    resolveNode(target)
-                }
-                is FloObjectNode -> resolveNode(value)
-                is List<*> -> value.map(::resolve)
-                is Triple<*, *, *> -> Triple(resolve(value.first), resolve(value.second), resolve(value.third))
-                is Pair<*, *> -> Pair(resolve(value.first), resolve(value.second))
-                is FloKeyValuePairs -> FloKeyValuePairs(value.values.map {
-                    Triple(resolve(it.first), resolve(it.second), it.third)
-                })
-                is FloLegacyVarargsPair -> FloLegacyVarargsPair(resolve(value.first), resolve(value.second))
-                is Map<*, *> -> value.entries.associate { it.key to resolve(it.value) }
-                else -> value
-            }
-
-            fun unused() = Unit
-            // Local recursive function is split into a late-bound lambda so cyclic
-            // object graphs terminate while preserving node identity.
-            lateinit var resolveNodeRef: (FloObjectNode) -> FloObjectNode
-            resolveNodeRef = { node ->
+            resolveNode = { node ->
                 if (visited.add(node)) {
                     node.fields.keys.toList().forEach { key ->
-                        node.fields[key] = resolve(node.fields[key])
+                        node.fields[key] = resolveValue(node.fields[key])
                     }
                 }
                 node
             }
-            // Rebind the node case to the identity-aware resolver.
-            fun materializeNode(node: FloObjectNode): FloObjectNode = resolveNodeRef(node)
+            resolveValue = { value ->
+                when (value) {
+                    is FloBackReference -> {
+                        val target = decoded.objectTable.getOrNull(value.objectIndex)
+                            ?: throw IllegalArgumentException("Dangling Automate object back-reference #${value.objectIndex}.")
+                        resolveNode(target)
+                    }
+                    is FloObjectNode -> resolveNode(value)
+                    is List<*> -> value.map(resolveValue)
+                    is Triple<*, *, *> -> Triple(
+                        resolveValue(value.first), resolveValue(value.second), resolveValue(value.third)
+                    )
+                    is Pair<*, *> -> Pair(resolveValue(value.first), resolveValue(value.second))
+                    is FloKeyValuePairs -> FloKeyValuePairs(value.values.map {
+                        Triple(resolveValue(it.first), resolveValue(it.second), it.third)
+                    })
+                    is FloLegacyVarargsPair -> FloLegacyVarargsPair(
+                        resolveValue(value.first), resolveValue(value.second)
+                    )
+                    is Map<*, *> -> value.entries.associate { it.key to resolveValue(it.value) }
+                    else -> value
+                }
+            }
 
-            decoded.objectTable.forEach(::materializeNode)
-            val statements = decoded.statements.map(::resolve)
+            decoded.objectTable.forEach(resolveNode)
+            val statements = decoded.statements.map(resolveValue)
             val materialized = decoded.copy(statements = statements)
             val statementNodes = decoded.objectTable.filter { it.typeId >= FIRST_STATEMENT_TYPE }
             val nodesById = LinkedHashMap<String, FloObjectNode>()
@@ -174,7 +175,7 @@ internal class AutomateFloEditableGraph private constructor(
                 require(id.toLongOrNull()?.let { it >= 0L && it <= materialized.nextStatementId } == true) {
                     "Automate statement ID $id is outside the flow's next-statement range."
                 }
-                require(abs(x.toDouble()) <= MAX_CELL && abs(y.toDouble()) <= MAX_CELL) {
+                require(abs(x.toDouble()) <= MAX_CELL.toDouble() && abs(y.toDouble()) <= MAX_CELL.toDouble()) {
                     "Automate statement $id has an implausible grid position."
                 }
                 require(nodesById.put(id, node) == null) { "Duplicate Automate statement ID: $id" }
