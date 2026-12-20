@@ -62,4 +62,15 @@ class AutomationImportServiceTest {
         assertEquals("FUTURE_BLOCK_999", flow.nodes.single().config["unmappedType"])
         assertEquals("1", flow.nodes.single().config["x"])
     }
+    @Test fun rejectsMalformedHeaderVarintInsteadOfTruncating() {
+        val bytes = byteArrayOf(
+            0x4c, 0x41, 0x46, 0x6c, 0x00, 0x72,
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
+            0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(),
+            0x80.toByte(), 0x02
+        )
+        val result = AutomationImportService.import("malformed.flo", bytes)
+        assertTrue(result is AutomationImportResult.Unsupported)
+    }
+
 }
