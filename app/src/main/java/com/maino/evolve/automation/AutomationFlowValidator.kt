@@ -37,13 +37,14 @@ class AutomationFlowValidator {
         )
         flow.nodes.filter { it.type in networkTriggerTypes }.forEach { node ->
             listOf("wifi", "validated", "metered").forEach { key ->
-                val configured = node.config[key] ?: return@forEach
-                if (configured.toBooleanStrictOrNull() == null) {
-                    issues += FlowValidationIssue(
-                        "NETWORK_TRIGGER_FILTER_INVALID",
-                        "Network $key filter must be true or false when specified.",
-                        node.id
-                    )
+                node.config[key]?.let { configured ->
+                    if (configured.toBooleanStrictOrNull() == null) {
+                        issues += FlowValidationIssue(
+                            "NETWORK_TRIGGER_FILTER_INVALID",
+                            "Network $key filter must be true or false when specified.",
+                            node.id
+                        )
+                    }
                 }
             }
         }
