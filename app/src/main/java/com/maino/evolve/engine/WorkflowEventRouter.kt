@@ -143,10 +143,7 @@ object WorkflowEventRouter {
         if (eventType !in supported || attributes.length > MAX_ATTRIBUTE_LENGTH) return
         runCatching {
             val database = EvolveDatabase.getInstance(context.applicationContext)
-            val approvalRepository = WorkflowApprovalRepository(
-                database.workflowDao(),
-                database.workflowApprovalDao()
-            )
+            val approvalRepository = WorkflowApprovalRepository(database)
             val workflows = database.workflowDao().observeAll().first()
             workflows.forEach { record ->
                 if (record.status != "APPROVED" || !approvalRepository.isApprovedAndCurrent(record.id)) {
