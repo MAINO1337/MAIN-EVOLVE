@@ -67,6 +67,7 @@ class AutomateJsonCompatibilityAdapter {
                 "Block '$id' config must be a JSON object."
             }
             val config = configValue as? JSONObject ?: JSONObject()
+            val label = optionalString(block, "label", sourceType)
             val mapped = mapBlock(sourceType, config)
             if (mapped == null) {
                 diagnostics += AutomateJsonDiagnostic(
@@ -76,7 +77,7 @@ class AutomateJsonCompatibilityAdapter {
                 nodes += AutomationNode(
                     id = id,
                     type = AutomationBlockType.OPAQUE_IMPORTED,
-                    title = block.optString("label", sourceType),
+                    title = label,
                     config = jsonObjectToStrings(config) + mapOf(
                         "unmappedType" to sourceType,
                         "sourceConfigJson" to config.toString()
@@ -86,7 +87,7 @@ class AutomateJsonCompatibilityAdapter {
                 nodes += AutomationNode(
                     id = id,
                     type = mapped.first,
-                    title = block.optString("label", mapped.first.displayName),
+                    title = label.ifBlank { mapped.first.displayName },
                     config = mapped.second
                 )
                 val compatibilityWarning = mapped.third
@@ -156,8 +157,8 @@ class AutomateJsonCompatibilityAdapter {
             "No formatVersion/version field was supplied; compatibility cannot be version-qualified."
         )
         val flow = AutomationFlow(
-            id = root.optString("id").ifBlank { "imported-automate-json" },
-            name = root.optString("title").ifBlank { "Imported Automate JSON Flow" },
+            id = optionalString(root, "id", "imported-automate-json").ifBlank { "imported-automate-json" },
+            name = optionalString(root, "title", "Imported Automate JSON Flow").ifBlank { "Imported Automate JSON Flow" },
             nodes = nodes,
             connections = connections,
             variables = run {
@@ -206,6 +207,13 @@ class AutomateJsonCompatibilityAdapter {
             "Automate delay duration must be finite, non-negative, and representable in milliseconds."
         }
         return (seconds * 1000.0).toLong().toString()
+    }
+
+    private fun optionalString(obj: JSONObject, key: String, default: String): String {
+        if (!obj.has(key)) return default
+        val value = obj.opt(key)
+        require(value is String) { "Field " + key + " must be a string when present." }
+        return value
     }
 
     private fun jsonObjectToStrings(obj: JSONObject): Map<String, String> =
