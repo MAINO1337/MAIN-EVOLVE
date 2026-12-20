@@ -72,6 +72,27 @@ class PackageSchemaTests(unittest.TestCase):
         with self.assertRaises(MODULE.SchemaError):
             MODULE.validate({"1000": {"id": 1000, "cls": "x", "kind": "singleton"}}, metadata)
 
+    def test_rejects_boolean_and_out_of_range_integer_metadata(self):
+        metadata = provenance()
+        metadata["format_version"] = True
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({"1000": {"id": 1000, "cls": "x", "kind": "singleton"}}, metadata)
+
+        for operation in (
+            {"f": "field", "op": "utf", "min": True},
+            {"f": "field", "op": "utf", "max": 65536},
+            {"f": "field", "op": "varargs", "legacy2": True},
+        ):
+            with self.subTest(operation=operation):
+                with self.assertRaises(MODULE.SchemaError):
+                    MODULE.validate({
+                        "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [operation]}
+                    }, provenance())
+
+    def test_rejects_non_integer_declared_type_id(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({"1000": {"id": True, "cls": "x", "kind": "singleton"}}, provenance())
+
     def test_rejects_operations_on_non_structs(self):
         with self.assertRaises(MODULE.SchemaError):
             MODULE.validate({

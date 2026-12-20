@@ -63,7 +63,7 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
         raise SchemaError("Missing provenance fields: " + ", ".join(missing))
     if not SHA256.fullmatch(str(provenance["apk_sha256"]).lower()):
         raise SchemaError("apk_sha256 must be a 64-character hexadecimal SHA-256.")
-    if not isinstance(provenance["format_version"], int) or not 0 <= provenance["format_version"] <= 65535:
+    if type(provenance["format_version"]) is not int or not 0 <= provenance["format_version"] <= 65535:
         raise SchemaError("format_version must be an integer in the unsigned 16-bit range.")
     if not isinstance(provenance["automate_version"], str):
         raise SchemaError("automate_version must be a string.")
@@ -80,12 +80,16 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
             raise SchemaError(f"Type ID must be a canonical positive integer: {key!r}")
         if not isinstance(entry, dict):
             raise SchemaError(f"Entry {key} must be an object.")
-        if entry.get("id", type_id) != type_id:
-            raise SchemaError(f"Entry {key} declares a mismatched id.")
+        declared_id = entry.get("id", type_id)
+        if type(declared_id) is not int or declared_id != type_id:
+            raise SchemaError(f"Entry {key} declares a mismatched or non-integer id.")
         class_name = entry.get("cls")
         if not isinstance(class_name, str) or not class_name.strip():
             raise SchemaError(f"Entry {key} has no class name.")
-        kind = str(entry.get("kind", "")).lower()
+        raw_kind = entry.get("kind")
+        if not isinstance(raw_kind, str):
+            raise SchemaError(f"Entry {key} has no valid kind.")
+        kind = raw_kind.lower()
         if kind == "manual" or kind not in KINDS:
             raise SchemaError(f"Entry {key} has unresolved/unsupported kind {kind!r}.")
         ops = entry.get("ops", [])
@@ -107,8 +111,9 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
                 raise SchemaError(f"Entry {key}.{field} has unsupported wire operation {wire_op!r}.")
             minimum = op.get("min", 0)
             maximum = op.get("max", 2147483647)
-            if not isinstance(minimum, int) or not isinstance(maximum, int) or minimum < 0 or maximum < minimum:
-                raise SchemaError(f"Entry {key}.{field} has invalid version gates.")
+            if (type(minimum) is not int or type(maximum) is not int or minimum < 0
+                    or maximum < minimum or maximum > 65535):
+                raise SchemaError(f"Entry {key}.{field} has invalid unsigned 16-bit version gates.")
             normalized = {"f": field, "op": wire_op}
             if minimum != 0:
                 normalized["min"] = minimum
@@ -116,7 +121,7 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
                 normalized["max"] = maximum
             if "legacy2" in op:
                 legacy = op["legacy2"]
-                if wire_op != "varargs" or not isinstance(legacy, int) or legacy < 0:
+                if wire_op != "varargs" or type(legacy) is not int or legacy < 0:
                     raise SchemaError(f"Entry {key}.{field}: legacy2 is only valid for varargs.")
                 normalized["legacy2"] = legacy
             normalized_ops.append(normalized)
