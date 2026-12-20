@@ -60,6 +60,12 @@ class AutomationFlowSimulatorTest {
         assertNotNull(result.blockedReason)
     }
 
+    @Test fun rejectsUnsafeSimulationStepBudgets() {
+        assertThrows(IllegalArgumentException::class.java) { AutomationFlowSimulator(maxSteps = 0) }
+        assertThrows(IllegalArgumentException::class.java) { AutomationFlowSimulator(maxSteps = 10_001) }
+        assertNotNull(AutomationFlowSimulator(maxSteps = 10_000))
+    }
+
     @Test fun rejectsTriggerMismatch() {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)

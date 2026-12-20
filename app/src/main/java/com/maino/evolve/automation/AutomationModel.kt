@@ -43,7 +43,9 @@ data class AutomationNode(
 data class AutomationConnection(
     val fromNodeId: String,
     val fromPort: String = "NEXT",
-    val toNodeId: String
+    val toNodeId: String,
+    /** Original imported connector label, retained when normalized for the editor. */
+    val sourceBranch: String? = null
 )
 
 data class AutomationFlow(
@@ -54,7 +56,9 @@ data class AutomationFlow(
     val variables: Map<String, String> = emptyMap(),
     val constraints: List<String> = emptyList(),
     val sourceFormat: String = "MAINO_FLOW_V1",
-    val sourceVersion: String = "1"
+    val sourceVersion: String = "1",
+    /** Original import payload retained for loss-aware export and later reprocessing. */
+    val sourcePayload: String? = null
 )
 
 data class FlowValidationIssue(val code: String, val message: String, val nodeId: String? = null)

@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.lifecycleScope
 import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomateFloSchemaJson
+import com.maino.evolve.automation.FloWireSchema
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.automation.AutomationImportResult
@@ -79,18 +81,52 @@ class MainActivity : ComponentActivity() {
                             val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                                 ?: "imported-automation"
-                            name to readBoundedImport(uri)
+                            Triple(name, readBoundedImport(uri), loadAutomateFloSchema())
                         }
                     }
                     if (imported.isFailure) {
                         Toast.makeText(this@MainActivity, "Import failed: ${imported.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
                         return@launch
                     }
-                    val (filename, bytes) = imported.getOrThrow()
-                    when (val result = AutomationImportService.import(filename, bytes)) {
+                    val (filename, bytes, floSchema) = imported.getOrThrow()
+                    when (val result = AutomationImportService.importWithFloSchema(filename, bytes, floSchema)) {
                         is AutomationImportResult.NativeFlow -> {
                             workflowRepository.saveFlow(result.flow)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
+                        }
+                        is AutomationImportResult.AutomateJsonFlow -> {
+                            val reportLines = result.imported.diagnostics.map { diagnostic ->
+                                "${diagnostic.severity}: ${diagnostic.code}: ${diagnostic.message}"
+                            }
+                            val flow = result.imported.flow.copy(
+                                constraints = result.imported.flow.constraints + reportLines
+                            )
+                            workflowRepository.saveFlow(flow)
+                            val blocked = result.imported.requiresAcknowledgement
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (blocked) "JSON flow imported with quarantined blocks. Review diagnostics; unsupported actions cannot run."
+                                else "JSON flow imported. Review compatibility warnings before use.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        is AutomationImportResult.AutomateFloDecoded -> {
+                            // The adapter creates review-only opaque nodes and retains the
+                            // original binary payload. No LlamaLab action becomes executable.
+                            workflowRepository.saveFlow(result.flow)
+                            val importMessage = when {
+                                result.graph.blocks.isEmpty() ->
+                                    "Automate binary decoded and preserved; the verified schema exposed no editable statement blocks."
+                                result.graph.blocks.size > AutomationFlowCodec.MAX_BLOCKS ->
+                                    "Decoded ${result.graph.blocks.size} Automate statements. Canvas preview is limited to ${AutomationFlowCodec.MAX_BLOCKS}; original bytes are preserved."
+                                else ->
+                                    "Decoded ${result.graph.blocks.size} Automate statements into a review-only graph. Original bytes preserved; no actions are executable."
+                            }
+                            Toast.makeText(
+                                this@MainActivity,
+                                importMessage,
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                         is AutomationImportResult.AutomateFloRecognized -> {
                             val flow = AutomationFlow(
@@ -111,7 +147,7 @@ class MainActivity : ComponentActivity() {
                                 sourceVersion = result.header.version.toString()
                             )
                             workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
@@ -286,6 +322,15 @@ class MainActivity : ComponentActivity() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         super.onDestroy()
     }
+
+
+    private fun loadAutomateFloSchema(): FloWireSchema? = runCatching {
+        val schemaJson = assets.open("automate_flo_schema.json")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val provenanceJson = assets.open("automate_flo_schema.provenance.json")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        AutomateFloSchemaJson.parseVerified(schemaJson, provenanceJson)
+    }.getOrNull()
 
     private fun readBoundedImport(uri: Uri): ByteArray {
         val input = contentResolver.openInputStream(uri) ?: error("Unable to open selected file.")

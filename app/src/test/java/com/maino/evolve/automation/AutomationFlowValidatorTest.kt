@@ -58,4 +58,21 @@ class AutomationFlowValidatorTest {
         assertTrue("DANGLING_EDGE" in codes)
         assertTrue("INVALID_PORT" in codes)
     }
+
+    @Test fun rejectsEntryTriggerWithoutNextConnection() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val result = validator.validate(AutomationFlow(name = "Disconnected entry", nodes = listOf(trigger)))
+        assertTrue(result.issues.any { it.code == "TRIGGER_OUTPUT_MISSING" })
+    }
+
+    @Test fun rejectsOpaqueImportedBlocksEvenWhenConnected() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val opaque = AutomationNode(type = AutomationBlockType.OPAQUE_IMPORTED, title = "Unknown Automate block")
+        val flow = AutomationFlow(
+            name = "Opaque import",
+            nodes = listOf(trigger, opaque),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", opaque.id))
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "OPAQUE_BLOCK_UNEXECUTABLE" })
+    }
 }

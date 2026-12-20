@@ -21,6 +21,10 @@ class AutomationFlowSimulator(
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500
 ) {
+    init {
+        require(maxSteps in 1..10_000) { "Simulation step budget must be between 1 and 10,000." }
+    }
+
     fun run(
         flow: AutomationFlow,
         trigger: String,
