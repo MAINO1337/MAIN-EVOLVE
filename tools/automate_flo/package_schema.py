@@ -112,7 +112,7 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
             raise SchemaError(f"Entry {key} has invalid operations.")
         if (kind == "struct") != bool(ops):
             raise SchemaError(f"Entry {key}: only structs must have non-empty ops.")
-        seen_fields: set[str] = set()
+        field_windows: dict[str, list[tuple[int, int]]] = {}
         normalized_ops = []
         for index, op in enumerate(ops):
             if not isinstance(op, dict):
@@ -124,9 +124,8 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
                 )
             field = op.get("f")
             wire_op = op.get("op")
-            if not isinstance(field, str) or not field.strip() or field in seen_fields:
-                raise SchemaError(f"Entry {key} has missing or duplicate field {field!r}.")
-            seen_fields.add(field)
+            if not isinstance(field, str) or not field.strip():
+                raise SchemaError(f"Entry {key} has a missing or invalid field name {field!r}.")
             if not isinstance(wire_op, str) or wire_op not in OPS:
                 raise SchemaError(f"Entry {key}.{field} has unsupported wire operation {wire_op!r}.")
             minimum = op.get("min", 0)
@@ -134,6 +133,13 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
             if (type(minimum) is not int or type(maximum) is not int or minimum < 0
                     or maximum < minimum or maximum > 65535):
                 raise SchemaError(f"Entry {key}.{field} has invalid unsigned 16-bit version gates.")
+            windows = field_windows.setdefault(field, [])
+            if any(minimum <= previous_max and previous_min <= maximum
+                   for previous_min, previous_max in windows):
+                raise SchemaError(
+                    f"Entry {key}.{field} has overlapping serializer read windows."
+                )
+            windows.append((minimum, maximum))
             normalized = {"f": field, "op": wire_op}
             if minimum != 0:
                 normalized["min"] = minimum
