@@ -77,7 +77,7 @@ internal object AutomateFloSchemaJson {
                 "Schema entry exceeds the operation limit: " + key
             }
             val operations = ArrayList<FloWireOp>(opsJson.length())
-            val fieldNames = HashSet<String>()
+            val fieldWindows = HashMap<String, MutableList<IntRange>>()
             for (index in 0 until opsJson.length()) {
                 val op = opsJson.optJSONObject(index)
                     ?: throw IllegalArgumentException("Invalid schema operation at index " + index)
@@ -90,9 +90,6 @@ internal object AutomateFloSchemaJson {
                 val field = op.opt("f") as? String
                     ?: throw IllegalArgumentException("Schema operation has no string field name.")
                 require(field.isNotBlank()) { "Schema operation has no field name." }
-                require(fieldNames.add(field)) {
-                    "Duplicate .flo schema field '$field' in type $typeId."
-                }
                 val wireName = op.opt("op") as? String
                     ?: throw IllegalArgumentException("Schema operation has no string wire operation: " + field)
                 val wireKind = parseWireKind(wireName)
@@ -123,6 +120,14 @@ internal object AutomateFloSchemaJson {
                 }
                 val minVersion = minLong.toInt()
                 val maxVersion = maxLong.toInt()
+                // A field may legitimately be encoded differently in disjoint format
+                // ranges. Reject only overlapping read windows, which would consume
+                // the same field twice in at least one version.
+                val windows = fieldWindows.getOrPut(field) { mutableListOf() }
+                require(windows.none { minVersion <= it.last && it.first <= maxVersion }) {
+                    "Overlapping .flo schema reads for field '$field' in type $typeId."
+                }
+                windows += minVersion..maxVersion
                 val legacyValue = op.opt("legacy2")
                 require(!op.has("legacy2") || legacyValue is Int || legacyValue is Long) {
                     "Legacy pair version must be an integer: " + field
