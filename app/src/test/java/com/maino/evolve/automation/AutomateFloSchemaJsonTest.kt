@@ -160,4 +160,22 @@ class AutomateFloSchemaJsonTest {
             )
         }
     }
+
+    @Test fun requiresDeclaredIdsAndRejectsOverflowingVersionNumbers() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"cls":"example.Bad","kind":"singleton"}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf","min":4294967296}]}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"varargs","legacy2":4294967296}]}}"""
+            )
+        }
+    }
 }
