@@ -75,8 +75,19 @@ internal class AutomateFloEditableGraph private constructor(
             statementIds.toSet() == topLevelStatementIds.toSet()) {
             "Top-level reordering must contain every original statement exactly once."
         }
+        val statementSlots = decoded.statements.indices.filter { index ->
+            val node = decoded.statements[index] as? FloObjectNode
+            node != null && node.typeId >= FIRST_STATEMENT_TYPE
+        }
+        require(statementSlots.size == statementIds.size) {
+            "Top-level statement slots changed since the editable graph was projected."
+        }
+        val reordered = decoded.statements.toMutableList()
+        statementSlots.forEachIndexed { index, slot ->
+            reordered[slot] = nodesById.getValue(statementIds[index])
+        }
         topLevelStatementIds = statementIds.toList()
-        decoded = decoded.copy(statements = statementIds.map { nodesById.getValue(it) })
+        decoded = decoded.copy(statements = reordered)
     }
 
     /** Encodes the edited graph using the same versioned schema as the decoder. */
