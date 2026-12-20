@@ -44,6 +44,8 @@ fun EvolveDashboard(
     workflows: List<WorkflowRecord>,
     genomes: List<GenomeRecord>,
     pendingLearningProposals: List<LearningProposalEntity>,
+    usageAccessEnabled: Boolean,
+    onRequestUsageAccess: () -> Unit,
     onAnalyseLearning: () -> Unit,
     onDecideProposal: (String, Boolean) -> Unit,
     onEvolve: () -> Unit,
@@ -123,6 +125,14 @@ fun EvolveDashboard(
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
         Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
+        if (usageAccessEnabled) {
+            Text("APP USAGE LEARNING ENABLED — foreground/background package transitions only.", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        } else {
+            Text("App-sequence learning requires optional Android Usage Access. Without it, only device-state signals are observed.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+            OutlinedButton(onClick = onRequestUsageAccess, modifier = Modifier.fillMaxWidth()) {
+                Text("ENABLE APP USAGE ACCESS")
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
