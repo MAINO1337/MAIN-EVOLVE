@@ -81,4 +81,32 @@ class FrequencySequenceMinerTest {
         assertTrue(patterns.any { it.support == 4 })
     }
 
+    @Test fun routineTimeWindowDoesNotSplitAtAdjacentHourBoundary() = runBlocking {
+        val starts = listOf(
+            Instant.parse("2026-01-05T08:55:00Z"),
+            Instant.parse("2026-01-06T09:05:00Z"),
+            Instant.parse("2026-01-07T09:10:00Z")
+        )
+        val sessions = starts.mapIndexed { index, start ->
+            ActivitySession(
+                sessionId = "boundary-$index",
+                start = start,
+                end = start.plusSeconds(10),
+                events = listOf(
+                    ActivityEvent(timestamp = start, type = EventType.APP_FOREGROUND, packageName = "com.example.mail"),
+                    ActivityEvent(timestamp = start.plusSeconds(2), type = EventType.UI_CLICK, packageName = "com.example.mail", viewIdResourceName = "compose")
+                ),
+                primaryPackage = "com.example.mail",
+                durationMs = 10_000
+            )
+        }
+
+        val pattern = FrequencySequenceMiner(minSupport = 3, zoneId = java.time.ZoneId.of("UTC"))
+            .mine(sessions)
+            .first { it.support == 3 }
+        assertNotNull(pattern.timeOfDayHint)
+        assertTrue(pattern.timeOfDayHint!!.startHour in 8..9)
+        assertEquals(setOf(1, 2, 3), pattern.timeOfDayHint!!.daysOfWeek)
+    }
+
 }
