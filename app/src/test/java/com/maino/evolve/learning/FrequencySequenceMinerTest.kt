@@ -1,0 +1,42 @@
+package com.maino.evolve.learning
+
+import com.maino.evolve.learning.domain.miner.FrequencySequenceMiner
+import com.maino.evolve.learning.domain.model.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.Instant
+
+class FrequencySequenceMinerTest {
+    @Test fun detectsSequenceAcrossDistinctSessions() = runBlocking {
+        val base = Instant.parse("2026-01-01T10:00:00Z")
+        val sessions = List(4) { index ->
+            val start = base.plusSeconds(index * 86_400L)
+            ActivitySession(
+                sessionId = "session-$index",
+                start = start, end = start.plusSeconds(20),
+                events = listOf(
+                    ActivityEvent(timestamp = start, type = EventType.APP_FOREGROUND, packageName = "com.example.mail"),
+                    ActivityEvent(timestamp = start.plusSeconds(5), type = EventType.UI_CLICK, packageName = "com.example.mail", viewIdResourceName = "compose")
+                ),
+                primaryPackage = "com.example.mail", durationMs = 20_000
+            )
+        }
+        val patterns = FrequencySequenceMiner(minSupport = 3).mine(sessions)
+        assertTrue(patterns.any { it.support == 4 })
+    }
+
+    @Test fun repeatedSequenceInsideOneSessionCountsOnlyOnce() = runBlocking {
+        val start = Instant.parse("2026-01-01T10:00:00Z")
+        val events = buildList {
+            repeat(3) { i ->
+                val at = start.plusSeconds(i * 10L)
+                add(ActivityEvent(timestamp = at, type = EventType.APP_FOREGROUND, packageName = "com.example.mail"))
+                add(ActivityEvent(timestamp = at.plusSeconds(1), type = EventType.UI_CLICK, packageName = "com.example.mail", viewIdResourceName = "compose"))
+            }
+        }
+        val session = ActivitySession("single", start, start.plusSeconds(30), events, "com.example.mail", 30_000)
+        val patterns = FrequencySequenceMiner(minSupport = 2).mine(listOf(session))
+        assertTrue(patterns.isEmpty())
+    }
+}
