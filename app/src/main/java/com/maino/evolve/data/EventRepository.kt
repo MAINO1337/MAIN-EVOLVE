@@ -8,8 +8,14 @@ class EventRepository(private val dao: EventDao) {
     fun observeLearningEvents(): Flow<List<DeviceEvent>> = dao.observeLearningEvents()
     fun observeEventCount(): Flow<Int> = dao.observeCount()
 
-    suspend fun record(type: String, source: String, summary: String, attributes: String = "") {
-        dao.insert(DeviceEvent(UUID.randomUUID().toString(), type, source, System.currentTimeMillis(), summary, attributes))
+    suspend fun record(
+        type: String,
+        source: String,
+        summary: String,
+        attributes: String = "",
+        timestamp: Long = System.currentTimeMillis()
+    ) {
+        dao.insert(DeviceEvent(UUID.randomUUID().toString(), type, source, timestamp, summary, attributes))
         dao.pruneToLimit(MAX_EVENTS)
     }
 
