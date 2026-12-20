@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val genomeRepository = GenomeRepository(database.genomeDao())
         val learningCoordinator = LearningAnalysisCoordinator(database.eventDao(), database.learningProposalDao())
-        lifecycleScope.launch { eventRepository.pruneExpired() }
+        lifecycleScope.launch { eventRepository.pruneExpired(LearningAnalysisCoordinator.DEFAULT_RETENTION_DAYS) }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
@@ -234,7 +234,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onClearHistory = {
                         updateObservationEnabled(false)
-                        lifecycleScope.launch { eventRepository.clearAll() }
+                        lifecycleScope.launch { learningCoordinator.wipeLearningData() }
                     },
                     onDeleteWorkflow = { id ->
                         lifecycleScope.launch { workflowRepository.delete(id) }
