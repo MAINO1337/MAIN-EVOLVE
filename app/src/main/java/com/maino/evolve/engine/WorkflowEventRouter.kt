@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlowCodec
+import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.WorkflowApprovalRepository
 import kotlinx.coroutines.flow.first
@@ -80,6 +81,21 @@ object WorkflowEventRouter {
     }
 
     /**
+     * Trigger nodes in a graph are OR entry points: one matching event should
+     * admit the workflow once, even when several trigger nodes match it.
+     * This mirrors provider-driven automation engines without changing EVOLVE's
+     * canonical graph format.
+     */
+    fun hasMatchingTrigger(
+        nodes: List<AutomationNode>,
+        eventType: String,
+        attributes: String
+    ): AutomationBlockType? = nodes.asSequence()
+        .filter { it.type.family == "TRIGGER" }
+        .firstOrNull { matches(it.type, it.config, eventType, attributes) }
+        ?.type
+
+    /**
      * Event attributes are a small key=value protocol, not arbitrary input.
      * Reject duplicate keys and oversized payloads rather than allowing ambiguous
      * trigger decisions. Keys are case-insensitive; values remain exact.
@@ -124,10 +140,9 @@ object WorkflowEventRouter {
                         Log.w(TAG, "Skipping approved workflow ${record.id}: saved graph could not be decoded.", error)
                     }
                     .getOrNull() ?: return@forEach
-                val trigger = flow.nodes.singleOrNull { it.type.family == "TRIGGER" } ?: return@forEach
-                if (matches(trigger.type, trigger.config, eventType, attributes)) {
-                    WorkflowScheduler.enqueue(context, record.id, trigger.type.name)
-                }
+                val triggerType = hasMatchingTrigger(flow.nodes, eventType, attributes)
+                    ?: return@forEach
+                WorkflowScheduler.enqueue(context, record.id, triggerType.name)
             }
         }.onFailure { error ->
             // Do not log event attributes: they may contain package/network metadata.
