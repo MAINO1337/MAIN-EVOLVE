@@ -9,6 +9,8 @@ import com.nexflow.core.flowschema.FlowSchemaValidator
 import com.nexflow.core.flowschema.FlowSerializer
 import com.nexflow.data.toDomain
 import java.util.Base64
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** Imports NexFlow .flow documents through the upstream serializer/schema and maps safe constructs. */
 object NexFlowFlowImportAdapter {
@@ -25,7 +27,16 @@ object NexFlowFlowImportAdapter {
             catalog = catalog,
             flavor = null
         )
-        val fatal = schemaErrors.filter { it.severity == com.nexflow.core.flowschema.ValidationError.Severity.ERROR }
+        // Unknown-to-this-catalog action types are preserved as inert opaque nodes below.
+        // They must not make an otherwise structurally valid import disappear.
+        val preservableActionTypeErrors = schemaErrors.filter { error ->
+            val match = Regex("^actions\\[(\\d+)]\\.type$").matchEntire(error.field)
+            match != null && decoded.actions.getOrNull(match.groupValues[1].toInt()) != null
+        }
+        val fatal = schemaErrors.filter {
+            it.severity == com.nexflow.core.flowschema.ValidationError.Severity.ERROR &&
+                it !in preservableActionTypeErrors
+        }
         if (fatal.isNotEmpty()) {
             return AutomationImportResult.Unsupported(
                 "NexFlow schema validation failed: " +
@@ -33,7 +44,12 @@ object NexFlowFlowImportAdapter {
             )
         }
         return runCatching {
-            val source = decoded.toDomain(forceDisabled = true)
+            // The NexFlow domain uses an enum. Decode known action types normally and
+            // keep unknown future strings in the original FlowJson for opaque preservation.
+            val domainDecoded = decoded.copy(actions = decoded.actions.filter { action ->
+                runCatching { ActionType.valueOf(action.type) }.isSuccess
+            })
+            val source = domainDecoded.toDomain(forceDisabled = true)
             val flow = convert(source, decoded, originalBytes, schemaErrors)
             val validation = AutomationFlowValidator().validate(flow)
             if (!validation.valid) {
@@ -138,22 +154,33 @@ object NexFlowFlowImportAdapter {
             )
         }
 
-        source.actions.sortedBy { it.order }.forEach { action ->
-            val raw = action.config + mapOf("sourceType" to action.type.name, "sourceItemId" to action.id)
-            val mapped = if (!action.enabled || action.policy != null) {
+        val domainActionsById = source.actions.associateBy { it.id }
+        decoded.actions.sortedBy { it.order }.forEach { action ->
+            val domainAction = domainActionsById[action.id]
+            val rawConfig = domainAction?.configJson?.entries?.associate { (key, value) ->
+                key to ((value as? JsonPrimitive)?.contentOrNull ?: value.toString())
+            } ?: action.config.entries.associate { (key, value) ->
+                key to ((value as? JsonPrimitive)?.contentOrNull ?: value.toString())
+            }
+            val raw = rawConfig + mapOf("sourceType" to action.type, "sourceItemId" to action.id)
+            val mapped = if (domainAction == null || !action.enabled || action.policy != null) {
                 AutomationBlockType.OPAQUE_IMPORTED
-            } else actionType(action.type, raw)
+            } else actionType(domainAction.type, raw)
             val config = if (mapped == AutomationBlockType.OPAQUE_IMPORTED) {
                 raw + mapOf(
-                    "unmappedType" to "ACTION_${action.type.name}",
+                    "unmappedType" to "ACTION_${action.type}",
                     "notExecutable" to "true",
-                    "sourceWarning" to if (!action.enabled) "Source action was disabled." else "Source action policy requires manual review."
+                    "sourceWarning" to when {
+                        domainAction == null -> "Source action type is unknown to this build."
+                        !action.enabled -> "Source action was disabled."
+                        else -> "Source action policy requires manual review."
+                    }
                 )
-            } else normalizeAction(action.type, mapped, raw)
+            } else normalizeAction(domainAction.type, mapped, raw)
             nodes += AutomationNode(
                 id = "nexflow-action-${action.id}",
                 type = mapped,
-                title = if (mapped == AutomationBlockType.OPAQUE_IMPORTED) "Review unsupported action: ${action.type.name}" else "Action: ${action.type.name}",
+                title = if (mapped == AutomationBlockType.OPAQUE_IMPORTED) "Review unsupported action: ${action.type}" else "Action: ${action.type}",
                 config = config
             )
         }
