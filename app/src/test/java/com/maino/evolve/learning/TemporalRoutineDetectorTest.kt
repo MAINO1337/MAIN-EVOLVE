@@ -35,9 +35,12 @@ class TemporalRoutineDetectorTest {
         val patterns = TemporalRoutineDetector(minSupport = 4, zoneId = ZoneOffset.UTC).mine(sessions)
         assertEquals(1, patterns.size)
         assertEquals(setOf(1, 2, 3, 4), patterns.single().timeOfDayHint?.daysOfWeek)
-        assertEquals("maino-evolve-routine:8:com.example.mail", patterns.single().id.let {
-            java.util.UUID.nameUUIDFromBytes("maino-evolve-routine:8:com.example.mail".toByteArray(Charsets.UTF_8)).toString()
-        })
+        assertEquals(
+            java.util.UUID.nameUUIDFromBytes(
+                "maino-evolve-routine:8:com.example.mail".toByteArray(Charsets.UTF_8)
+            ).toString(),
+            patterns.single().id
+        )
         assertEquals(4, patterns.single().support)
         assertTrue(patterns.single().possibleTriggers.last().description.contains("Monday"))
     }
