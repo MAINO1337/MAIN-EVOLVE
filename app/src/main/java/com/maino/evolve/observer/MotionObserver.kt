@@ -19,9 +19,10 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * EVOLVE's opt-in motion observer built on Android SensorManager.
- * Uses the hardware one-shot significant-motion sensor and the local proximity +
- * accelerometer pickup heuristic. No GPS, polling, or screen-content capture.
+ * EVOLVE's opt-in motion observer built on Android SensorManager, adapting
+ * Cue's MIT-licensed sensor-trigger approach to EVOLVE's bounded event lifecycle.
+ * Uses the hardware one-shot significant-motion sensor and proximity + accelerometer
+ * pickup heuristic. No GPS, polling, or screen-content capture.
  */
 class MotionObserver(context: Context, private val repository: EventRepository) {
     private val appContext = context.applicationContext

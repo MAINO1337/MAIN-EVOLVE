@@ -81,4 +81,4 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 
 ### Motion observation provenance
 
-The pickup detector in `app/src/main/java/com/maino/evolve/observer/MotionPickupDetector.kt` is a small EVOLVE-local heuristic using Android `SensorManager` samples. It is not a vendored Cue runtime or a third-party dependency. The implementation uses a bounded proximity window and acceleration-magnitude change; no raw sensor stream is persisted.
+The pickup detector in `app/src/main/java/com/maino/evolve/observer/MotionPickupDetector.kt` adapts Cue's MIT-licensed sensor-trigger and pickup-detection approach, reimplemented for EVOLVE's bounded event lifecycle using Android `SensorManager`. No Cue runtime is vendored. The implementation uses a bounded proximity window and acceleration-magnitude change; no raw sensor stream is persisted. See `third_party/NOTICE` and `third_party/Cue-LICENSE`.

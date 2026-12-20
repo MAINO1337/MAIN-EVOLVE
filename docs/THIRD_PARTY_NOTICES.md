@@ -43,3 +43,8 @@ The MIT license is retained in `third_party/Shizuku-API-LICENSE`.
 ## NexFlow time-trigger scheduling algorithm
 
 MAINO EVOLVE adapts NexFlow's Apache-2.0 `TimeTriggerScheduler.computeNextFireTime` algorithm and `OnceTrigger.stamp` semantics for local-time DAILY, WEEKDAYS, WEEKENDS, CUSTOM and ONCE schedules. EVOLVE retains WorkManager as its durable, OS-managed execution backend and revalidates persisted approval before chaining the next occurrence. One-shot timestamps are stored in the approved graph and preserved across editor saves. WorkManager delivery is not exact-alarm delivery and can be delayed by Android power management. The adapted calculator and stamp behavior are covered by deterministic timezone-based regression tests.
+
+
+## Cue motion detection
+
+EVOLVE adapts the sensor-trigger approach and pickup-detection algorithm from [Rujul-Rumale/Cue](https://github.com/Rujul-Rumale/Cue), upstream revision `376e4b37274368cd4a3af8194764df0ee19fefa0`. The detector is reimplemented for EVOLVE's bounded event queue and opt-in service lifecycle; the Cue runtime is not vendored. License: MIT, retained in `third_party/Cue-LICENSE`; attribution: `third_party/NOTICE`.

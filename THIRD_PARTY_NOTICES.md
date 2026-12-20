@@ -55,3 +55,14 @@ AutoMatrix source code is not vendored.
 AndroidX/Jetpack Compose, Kotlinx Coroutines and Kotlinx Serialization are
 Apache-2.0 projects. The app's direct and transitive dependencies retain their
 own licenses and copyright notices; see the Gradle dependency declarations.
+
+
+## Cue — MIT
+
+EVOLVE adapts Cue's sensor-trigger and pickup-detection approach, reimplemented
+for EVOLVE's bounded event lifecycle. No Cue runtime is vendored.
+
+- Project: https://github.com/Rujul-Rumale/Cue
+- Upstream revision: `376e4b37274368cd4a3af8194764df0ee19fefa0`
+- License text: `third_party/Cue-LICENSE`
+- Attribution: `third_party/NOTICE`

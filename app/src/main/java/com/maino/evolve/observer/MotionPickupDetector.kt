@@ -4,10 +4,9 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * EVOLVE-local proximity-gated acceleration heuristic.
- *
- * This small class uses scalar samples from Android SensorManager; it has no
- * external runtime dependency and does not retain a motion history.
+ * Proximity-gated pickup detector adapted from Cue's MIT-licensed motion
+ * detection approach, reimplemented for EVOLVE's bounded event lifecycle.
+ * See third_party/NOTICE and third_party/Cue-LICENSE for attribution.
  */
 class MotionPickupDetector(
     private val jerkThreshold: Double = DEFAULT_JERK_THRESHOLD,
