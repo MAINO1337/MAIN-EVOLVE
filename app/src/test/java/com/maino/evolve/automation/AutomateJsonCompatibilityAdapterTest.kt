@@ -32,6 +32,20 @@ class AutomateJsonCompatibilityAdapterTest {
         assertEquals("wifiSetState", imported.flow.nodes[2].config["unmappedType"])
     }
 
+    @Test fun quarantinesRecognizedActionsWithoutExactSemanticParity() {
+        val raw = """{"blocks":[{"id":"start","type":"flowBegin"},{"id":"toast","type":"toastShow","config":{"message":"hello","gravity":"TOP"}},{"id":"launch","type":"appStart","config":{"packageName":"example.app","flags":7}}],"connections":[{"fromBlockId":"start","toBlockId":"toast"},{"fromBlockId":"toast","toBlockId":"launch"}]}"""
+        val imported = AutomateJsonCompatibilityAdapter().import(raw)
+        val toast = imported.flow.nodes.first { it.id == "toast" }
+        val launch = imported.flow.nodes.first { it.id == "launch" }
+        assertEquals(AutomationBlockType.OPAQUE_IMPORTED, toast.type)
+        assertEquals(AutomationBlockType.OPAQUE_IMPORTED, launch.type)
+        assertEquals("toastShow", toast.config["unmappedType"])
+        assertEquals("appStart", launch.config["unmappedType"])
+        assertTrue(imported.diagnostics.any { it.code == "KNOWN_BLOCK_SEMANTICS_UNVERIFIED" && it.blockId == "toast" })
+        assertTrue(imported.diagnostics.any { it.code == "KNOWN_BLOCK_SEMANTICS_UNVERIFIED" && it.blockId == "launch" })
+        assertFalse(imported.mayRunInSandbox(acknowledged = true))
+    }
+
     @Test fun retainsOriginalSourceAndReportsVersion() {
         val imported = AutomateJsonCompatibilityAdapter().import(json)
         assertEquals(3, imported.sourceVersion)
