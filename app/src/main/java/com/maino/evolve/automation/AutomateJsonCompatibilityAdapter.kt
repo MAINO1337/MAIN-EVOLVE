@@ -169,7 +169,8 @@ class AutomateJsonCompatibilityAdapter {
             },
             constraints = listOf("SOURCE_JSON_PRESERVED", "SOURCE_VERSION=${version ?: "UNKNOWN"}"),
             sourceFormat = "LLAMALAB_AUTOMATE_JSON_INTERCHANGE",
-            sourceVersion = version?.toString() ?: "unknown"
+            sourceVersion = version?.toString() ?: "unknown",
+            sourcePayload = rawJson
         )
         val validation = AutomationFlowValidator().validate(flow)
         validation.issues.forEach { issue ->
