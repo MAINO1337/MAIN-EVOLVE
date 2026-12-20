@@ -78,6 +78,21 @@ class AutomateFloSchemaJsonTest {
         }
     }
 
+    @Test fun allowsSameFieldAcrossDisjointFormatWindows() {
+        val schema = AutomateFloSchemaJson.parse(
+            """{"1000":{"id":1000,"cls":"example.Versioned","kind":"struct","ops":[{"f":"value","op":"utf","min":0,"max":34},{"f":"value","op":"obj","min":35,"max":65535}]}}"""
+        )
+        assertEquals(2, schema.entries.getValue(1000).operations.size)
+    }
+
+    @Test fun rejectsOverlappingReadWindowsForTheSameField() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"value","op":"utf","min":0,"max":40},{"f":"value","op":"obj","min":35,"max":65535}]}}"""
+            )
+        }
+    }
+
     @Test fun rejectsOperationsOnNonStructEntries() {
         assertThrows(IllegalArgumentException::class.java) {
             AutomateFloSchemaJson.parse(
