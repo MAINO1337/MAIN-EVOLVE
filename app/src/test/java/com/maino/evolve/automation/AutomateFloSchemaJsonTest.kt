@@ -100,6 +100,24 @@ class AutomateFloSchemaJsonTest {
         }
     }
 
+    @Test fun rejectsCoercedNonStringSchemaValues() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":123,"kind":"singleton"}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":123}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":123}]}}"""
+            )
+        }
+    }
+
     @Test fun permitsLegacyPairMetadataOnlyOnVarargs() {
         assertThrows(IllegalArgumentException::class.java) {
             AutomateFloSchemaJson.parse(
