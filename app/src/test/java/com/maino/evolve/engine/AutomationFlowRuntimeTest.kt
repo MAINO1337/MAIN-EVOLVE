@@ -30,6 +30,28 @@ class AutomationFlowRuntimeTest {
         assertEquals("FLOW END", result.trace.last())
     }
 
+    @Test fun executesTheBranchBelongingToTheSelectedTriggerNode() {
+        val wifi = AutomationNode(id = "wifi-entry", type = AutomationBlockType.WIFI_CONNECTED)
+        val battery = AutomationNode(id = "battery-entry", type = AutomationBlockType.BATTERY_CHANGED)
+        val wifiAction = AutomationNode(id = "wifi-action", type = AutomationBlockType.LOG_EVENT, config = mapOf("message" to "wifi"))
+        val batteryAction = AutomationNode(id = "battery-action", type = AutomationBlockType.LOG_EVENT, config = mapOf("message" to "battery"))
+        val end1 = AutomationNode(id = "end1", type = AutomationBlockType.END)
+        val end2 = AutomationNode(id = "end2", type = AutomationBlockType.END)
+        val dispatched = mutableListOf<String>()
+        val flow = AutomationFlow("multi", "Multi trigger", listOf(wifi, battery, wifiAction, batteryAction, end1, end2), listOf(
+            AutomationConnection(wifi.id, toNodeId = wifiAction.id),
+            AutomationConnection(wifiAction.id, toNodeId = end1.id),
+            AutomationConnection(battery.id, toNodeId = batteryAction.id),
+            AutomationConnection(batteryAction.id, toNodeId = end2.id)
+        ))
+        val runtime = AutomationFlowRuntime(WorkflowActionDispatcher { node ->
+            dispatched += node.config["message"].orEmpty()
+            WorkflowActionOutcome(true, "ok")
+        })
+        assertTrue(runtime.execute(flow, battery.id).completed)
+        assertEquals(listOf("battery"), dispatched)
+    }
+
     @Test fun stopsAndReportsUnavailableCapability() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val action = AutomationNode(type = AutomationBlockType.OPEN_APP)
