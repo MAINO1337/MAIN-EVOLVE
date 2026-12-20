@@ -96,9 +96,12 @@ class AutomationFlowRuntime(
             return WorkflowFiberGraphRuntime(actionDispatcher, conditionEvaluator, maxSteps)
                 .execute(flow, trigger, initialVariables)
         }
-        val entry = flow.nodes.single { it.type.family == "TRIGGER" }
+        val entry = flow.nodes.firstOrNull { it.type.family == "TRIGGER" && it.id == trigger }
+            ?: flow.nodes.singleOrNull { it.type.family == "TRIGGER" }
+            ?: return WorkflowRuntimeResult(false, listOf("BLOCKED: trigger entry is ambiguous."), initialVariables,
+                "Trigger entry is ambiguous or missing.")
         val expected = entry.config["event"] ?: entry.config["filter"] ?: entry.type.name
-        if (trigger != expected && trigger != entry.type.name &&
+        if (trigger != entry.id && trigger != expected && trigger != entry.type.name &&
             !(entry.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
         ) {
             return WorkflowRuntimeResult(false, listOf("TRIGGER MISMATCH: expected $expected, received $trigger"),
