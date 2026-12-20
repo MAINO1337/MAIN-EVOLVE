@@ -33,8 +33,17 @@ object AutomationImportService {
                 if (floSchema == null) {
                     AutomationImportResult.AutomateFloRecognized(header, originalBase64)
                 } else {
-                    val decoded = AutomateFloObjectGraphDecoder(floSchema).decode(bytes)
-                    AutomationImportResult.AutomateFloDecoded(decoded, originalBase64)
+                    runCatching { AutomateFloObjectGraphDecoder(floSchema).decode(bytes) }
+                        .fold(
+                            onSuccess = { decoded -> AutomationImportResult.AutomateFloDecoded(decoded, originalBase64) },
+                            onFailure = { error ->
+                                AutomationImportResult.AutomateFloRecognized(
+                                    header,
+                                    originalBase64,
+                                    "Automate .flo header recognized, but schema decoding was incomplete: ${error.message}. Original bytes were preserved."
+                                )
+                            }
+                        )
                 }
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")
