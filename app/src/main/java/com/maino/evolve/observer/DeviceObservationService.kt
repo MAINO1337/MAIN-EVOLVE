@@ -29,6 +29,7 @@ class DeviceObservationService : Service() {
     private lateinit var networkObserver: NetworkObserver
     private lateinit var systemSignalObserver: SystemSignalObserver
     private lateinit var usageStatsObserver: UsageStatsObserver
+    private lateinit var motionObserver: MotionObserver
 
     override fun onCreate() {
         super.onCreate()
@@ -39,6 +40,7 @@ class DeviceObservationService : Service() {
         networkObserver = NetworkObserver(applicationContext, repository)
         systemSignalObserver = SystemSignalObserver(applicationContext, repository)
         usageStatsObserver = UsageStatsObserver(applicationContext, repository)
+        motionObserver = MotionObserver(applicationContext, repository)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -79,6 +81,7 @@ class DeviceObservationService : Service() {
             networkObserver.start()
             systemSignalObserver.start()
             usageStatsObserver.start()
+            motionObserver.start()
             START_STICKY
         } catch (_: SecurityException) {
             stopSelf(startId)
@@ -93,6 +96,7 @@ class DeviceObservationService : Service() {
         if (::networkObserver.isInitialized) networkObserver.close()
         if (::systemSignalObserver.isInitialized) systemSignalObserver.close()
         if (::usageStatsObserver.isInitialized) usageStatsObserver.close()
+        if (::motionObserver.isInitialized) motionObserver.close()
         serviceScope.cancel()
         super.onDestroy()
     }

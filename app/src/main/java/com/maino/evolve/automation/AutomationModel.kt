@@ -16,6 +16,8 @@ enum class AutomationBlockType(val family: String, val displayName: String) {
     SCREEN_STATE("TRIGGER", "Screen state"),
     TIME_OF_DAY("TRIGGER", "Time of day"),
     APP_FOREGROUND("TRIGGER", "App foreground"),
+    SIGNIFICANT_MOTION("TRIGGER", "Significant motion"),
+    DEVICE_PICKUP("TRIGGER", "Device pickup"),
     NOTIFICATION_RECEIVED("TRIGGER", "Notification received"),
     CONDITION("CONDITION", "Condition"),
     CHECK_NETWORK("CONDITION", "Check network"),

@@ -134,6 +134,13 @@ class WorkflowEventRouterHardeningTest {
         ))
     }
 
+    @Test fun cueDerivedMotionTriggersMatchOnlyTheirOwnSensorEvents() {
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.SIGNIFICANT_MOTION, emptyMap(), "SIGNIFICANT_MOTION", ""))
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.DEVICE_PICKUP, emptyMap(), "DEVICE_PICKUP", ""))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.DEVICE_PICKUP, emptyMap(), "SIGNIFICANT_MOTION", ""))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.SIGNIFICANT_MOTION, emptyMap(), "DEVICE_PICKUP", ""))
+    }
+
     @Test fun unknownEventAndUnsupportedTriggerNeverMatch() {
         assertFalse(WorkflowEventRouter.matches(
             AutomationBlockType.WIFI_CONNECTED, emptyMap(), "UNKNOWN_EVENT", ""

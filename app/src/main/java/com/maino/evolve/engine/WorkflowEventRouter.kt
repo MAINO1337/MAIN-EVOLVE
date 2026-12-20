@@ -86,6 +86,8 @@ object WorkflowEventRouter {
             }
             AutomationBlockType.APP_FOREGROUND ->
                 eventType == "APP_FOREGROUND" && exactFilter("packageName", "packageName", "package")
+            AutomationBlockType.SIGNIFICANT_MOTION -> eventType == "SIGNIFICANT_MOTION"
+            AutomationBlockType.DEVICE_PICKUP -> eventType == "DEVICE_PICKUP"
             AutomationBlockType.NOTIFICATION_RECEIVED ->
                 eventType == "NOTIFICATION_RECEIVED" &&
                     exactFilter("packageName", "packageName", "package") &&
@@ -136,7 +138,7 @@ object WorkflowEventRouter {
             "WIFI_CONNECTED", "WIFI_DISCONNECTED", "NETWORK_AVAILABLE", "NETWORK_LOST",
             "NETWORK_VALIDATED", "NETWORK_UNVALIDATED", "BATTERY_STATE", "BATTERY_CHANGED",
             "POWER_CONNECTED", "POWER_DISCONNECTED", "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND",
-            "NOTIFICATION_RECEIVED"
+            "NOTIFICATION_RECEIVED", "SIGNIFICANT_MOTION", "DEVICE_PICKUP"
         )
         if (eventType !in supported || attributes.length > MAX_ATTRIBUTE_LENGTH) return
         runCatching {

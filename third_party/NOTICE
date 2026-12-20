@@ -1,0 +1,12 @@
+MAINO EVOLVE third-party source attribution
+
+Cue — local-first Android automation
+Upstream: https://github.com/Rujul-Rumale/Cue
+Upstream revision reviewed: 376e4b37274368cd4a3af8194764df0ee19fefa0
+License: MIT (see Cue-LICENSE)
+
+MAINO EVOLVE adapts the sensor-trigger approach and pickup-detection algorithm
+from Cue's app/src/main/java/dev/context/app/triggers/motion/MotionProvider.kt
+into its own opt-in DeviceObservationService and EventRepository architecture.
+The EVOLVE implementation is independently adapted for bounded event queuing,
+service lifecycle ownership, and pure JVM-testable motion classification.
