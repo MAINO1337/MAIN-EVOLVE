@@ -20,6 +20,9 @@ class AutomationFlowValidator {
             if (edge.fromPort !in setOf("NEXT", "YES", "NO", "ERROR", "DO", "OK", "NEW")) {
                 issues += FlowValidationIssue("INVALID_PORT", "Unsupported connector port: ${edge.fromPort}", edge.fromNodeId)
             }
+            if ((edge.sourceBranch?.length ?: 0) > 128) {
+                issues += FlowValidationIssue("SOURCE_BRANCH_TOO_LONG", "Imported source connector metadata exceeds 128 characters.", edge.fromNodeId)
+            }
         }
         if (flow.connections.groupBy { it.fromNodeId to it.fromPort }.any { it.value.size > 1 }) {
             issues += FlowValidationIssue("PORT_FANOUT", "Each output port may connect to only one block.")

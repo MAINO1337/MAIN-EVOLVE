@@ -30,10 +30,12 @@ object AutomationFlowCodec {
         }
         val connections = JSONArray()
         flow.connections.forEach { edge ->
-            connections.put(JSONObject()
+            val item = JSONObject()
                 .put("from", edge.fromNodeId)
                 .put("port", edge.fromPort)
-                .put("to", edge.toNodeId))
+                .put("to", edge.toNodeId)
+            edge.sourceBranch?.let { item.put("sourceBranch", it) }
+            connections.put(item)
         }
         val variables = JSONObject()
         flow.variables.forEach { (key, value) -> variables.put(key, value) }
@@ -75,7 +77,12 @@ object AutomationFlowCodec {
         require(edgesJson.length() <= MAX_CONNECTIONS) { "A flow cannot contain more than 750 connections." }
         val edges = (0 until edgesJson.length()).map { index ->
             val item = edgesJson.getJSONObject(index)
-            AutomationConnection(item.getString("from"), item.optString("port", "NEXT"), item.getString("to"))
+            AutomationConnection(
+                fromNodeId = item.getString("from"),
+                fromPort = item.optString("port", "NEXT"),
+                toNodeId = item.getString("to"),
+                sourceBranch = item.optString("sourceBranch").takeIf { it.isNotBlank() }
+            )
         }
         val variablesJson = root.optJSONObject("variables") ?: JSONObject()
         require(variablesJson.length() <= MAX_BLOCKS) { "A flow cannot contain more than 250 variables." }

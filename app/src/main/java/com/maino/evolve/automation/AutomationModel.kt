@@ -76,7 +76,9 @@ data class AutomationNode(
 data class AutomationConnection(
     val fromNodeId: String,
     val fromPort: String = "NEXT",
-    val toNodeId: String
+    val toNodeId: String,
+    /** Original connector label from an imported graph, retained as opaque metadata. */
+    val sourceBranch: String? = null
 )
 
 data class AutomationFlow(
