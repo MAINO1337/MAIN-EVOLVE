@@ -1,6 +1,7 @@
 package com.maino.evolve.engine
 
 import com.maino.evolve.automation.AutomationBlockType
+import com.maino.evolve.automation.AutomationNode
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,8 +33,8 @@ class WorkflowEventRouterTest {
             com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.WIFI_CONNECTED),
             com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.BATTERY_CHANGED)
         )
-        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "WIFI_CONNECTED", "") == AutomationBlockType.WIFI_CONNECTED)
-        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "BATTERY_STATE", "percent=50") == AutomationBlockType.BATTERY_CHANGED)
+        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "WIFI_CONNECTED", "") == nodes[0])
+        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "BATTERY_STATE", "percent=50") == nodes[1])
         assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "SCREEN_ON", "") == null)
     }
 
@@ -42,7 +43,7 @@ class WorkflowEventRouterTest {
             com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.WIFI_CONNECTED),
             com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         )
-        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "WIFI_CONNECTED", "") == AutomationBlockType.WIFI_CONNECTED)
+        assertTrue(WorkflowEventRouter.hasMatchingTrigger(nodes, "WIFI_CONNECTED", "") == nodes[0])
     }
 
     @Test fun genericTriggerRequiresExactConfiguredEvent() {
