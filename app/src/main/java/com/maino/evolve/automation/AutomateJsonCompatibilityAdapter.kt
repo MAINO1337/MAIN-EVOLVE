@@ -124,7 +124,8 @@ class AutomateJsonCompatibilityAdapter {
             require(branchValue == null || branchValue is String) {
                 "Connection at index $index branch must be a string."
             }
-            val branch = (branchValue as? String ?: "DEFAULT").uppercase()
+            val originalBranch = branchValue as? String ?: "DEFAULT"
+            val branch = originalBranch.uppercase()
             val port = when (branch) {
                 "DEFAULT", "OK", "NEXT" -> "NEXT"
                 "YES", "TRUE" -> "YES"
@@ -138,7 +139,7 @@ class AutomateJsonCompatibilityAdapter {
                     "NEXT"
                 }
             }
-            connections += AutomationConnection(from, port, to)
+            connections += AutomationConnection(from, port, to, sourceBranch = originalBranch)
         }
 
         val versionValue = if (root.has("formatVersion")) root.opt("formatVersion") else root.opt("version")
