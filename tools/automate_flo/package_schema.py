@@ -92,6 +92,9 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
             raise SchemaError(f"Type ID must be a canonical positive integer: {key!r}")
         if not isinstance(entry, dict):
             raise SchemaError(f"Entry {key} must be an object.")
+        unknown_entry_keys = set(entry) - {"id", "cls", "kind", "ops", "builtin"}
+        if unknown_entry_keys:
+            raise SchemaError(f"Entry {key} has unknown fields: {sorted(unknown_entry_keys)!r}.")
         declared_id = entry.get("id", type_id)
         if type(declared_id) is not int or declared_id != type_id:
             raise SchemaError(f"Entry {key} declares a mismatched or non-integer id.")
@@ -114,6 +117,11 @@ def validate(raw: Any, provenance: Any) -> tuple[dict[str, dict[str, Any]], dict
         for index, op in enumerate(ops):
             if not isinstance(op, dict):
                 raise SchemaError(f"Entry {key} operation {index} is not an object.")
+            unknown_op_keys = set(op) - {"f", "op", "min", "max", "legacy2"}
+            if unknown_op_keys:
+                raise SchemaError(
+                    f"Entry {key} operation {index} has unknown fields: {sorted(unknown_op_keys)!r}."
+                )
             field = op.get("f")
             wire_op = op.get("op")
             if not isinstance(field, str) or not field.strip() or field in seen_fields:
