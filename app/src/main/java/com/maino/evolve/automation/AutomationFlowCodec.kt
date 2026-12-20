@@ -52,44 +52,93 @@ object AutomationFlowCodec {
         val trimmed = raw.trim()
         if (!trimmed.startsWith("{")) return fromLegacySteps(trimmed)
         val root = JSONObject(trimmed)
-        require(root.optString("format") == FORMAT) { "Unsupported native flow format." }
-        require(root.optInt("version", -1) in 1..VERSION) { "Unsupported MAINO flow version." }
-        val nodesJson = root.optJSONArray("nodes") ?: JSONArray()
+        require(root.opt("format") is String && root.optString("format") == FORMAT) {
+            "Unsupported native flow format."
+        }
+        val versionValue = root.opt("version")
+        require((versionValue is Int || versionValue is Long) &&
+            (versionValue as Number).toLong() == VERSION.toLong()) {
+            "Unsupported or malformed MAINO flow version."
+        }
+        val nodesValue = root.opt("nodes")
+        require(nodesValue is JSONArray) { "Native flow nodes must be a JSON array." }
+        val nodesJson = nodesValue as JSONArray
         require(nodesJson.length() in 1..MAX_BLOCKS) { "A flow must contain 1–250 blocks." }
         val nodes = (0 until nodesJson.length()).map { index ->
             val item = nodesJson.getJSONObject(index)
-            val rawType = item.optString("type", "UNKNOWN")
+            val idValue = item.opt("id")
+            require(idValue is String && idValue.isNotBlank()) {
+                "Native flow node at index $index must have a non-empty string ID."
+            }
+            val typeValue = item.opt("type")
+            require(typeValue is String && typeValue.isNotBlank()) {
+                "Native flow node at index $index must have a non-empty string type."
+            }
+            val rawType = typeValue as String
             val type = runCatching { AutomationBlockType.valueOf(rawType) }
                 .getOrElse { AutomationBlockType.OPAQUE_IMPORTED }
-            val configJson = item.optJSONObject("config") ?: JSONObject()
+            val titleValue = item.opt("title")
+            require(titleValue == null || titleValue is String) {
+                "Native flow node '$idValue' title must be a string."
+            }
+            val configValue = item.opt("config")
+            require(!item.has("config") || configValue is JSONObject) {
+                "Native flow node '$idValue' config must be a JSON object."
+            }
+            val configJson = configValue as? JSONObject ?: JSONObject()
             val config = configJson.keys().asSequence().associateWith { configJson.optString(it) } +
                 if (type == AutomationBlockType.OPAQUE_IMPORTED && rawType != AutomationBlockType.OPAQUE_IMPORTED.name) {
                     mapOf("unmappedType" to rawType)
                 } else emptyMap()
             AutomationNode(
-                id = item.optString("id"),
+                id = idValue as String,
                 type = type,
-                title = item.optString("title", type.displayName),
+                title = titleValue as? String ?: type.displayName,
                 config = config
             )
         }
-        val edgesJson = root.optJSONArray("connections") ?: JSONArray()
+        val edgesValue = root.opt("connections")
+        require(!root.has("connections") || edgesValue is JSONArray) {
+            "Native flow connections must be a JSON array."
+        }
+        val edgesJson = edgesValue as? JSONArray ?: JSONArray()
         require(edgesJson.length() <= MAX_CONNECTIONS) { "A flow cannot contain more than 750 connections." }
         val edges = (0 until edgesJson.length()).map { index ->
-            val item = edgesJson.getJSONObject(index)
+            val item = edgesJson.optJSONObject(index)
+                ?: throw IllegalArgumentException("Native flow connection at index $index must be an object.")
+            val from = item.opt("from")
+            val to = item.opt("to")
+            val port = item.opt("port")
+            val sourceBranch = item.opt("sourceBranch")
+            require(from is String && to is String &&
+                (port == null || port is String) &&
+                (sourceBranch == null || sourceBranch is String)) {
+                "Native flow connection at index $index contains malformed endpoint or port metadata."
+            }
             AutomationConnection(
-                item.getString("from"),
-                item.optString("port", "NEXT"),
-                item.getString("to"),
-                item.optString("sourceBranch").takeIf { it.isNotEmpty() }
+                from as String,
+                port as? String ?: "NEXT",
+                to as String,
+                sourceBranch as? String
             )
         }
-        val variablesJson = root.optJSONObject("variables") ?: JSONObject()
+        val variablesValue = root.opt("variables")
+        require(!root.has("variables") || variablesValue is JSONObject) {
+            "Native flow variables must be a JSON object."
+        }
+        val variablesJson = variablesValue as? JSONObject ?: JSONObject()
         require(variablesJson.length() <= MAX_BLOCKS) { "A flow cannot contain more than 250 variables." }
         val variables = variablesJson.keys().asSequence().associateWith { variablesJson.optString(it) }
-        val constraintsJson = root.optJSONArray("constraints") ?: JSONArray()
+        val constraintsValue = root.opt("constraints")
+        require(!root.has("constraints") || constraintsValue is JSONArray) {
+            "Native flow constraints must be a JSON array."
+        }
+        val constraintsJson = constraintsValue as? JSONArray ?: JSONArray()
         require(constraintsJson.length() <= MAX_BLOCKS) { "A flow cannot contain more than 250 constraints." }
-        val constraints = (0 until constraintsJson.length()).map { constraintsJson.getString(it) }
+        val constraints = (0 until constraintsJson.length()).map { index ->
+            constraintsJson.opt(index) as? String
+                ?: throw IllegalArgumentException("Native flow constraint at index $index must be a string.")
+        }
         return AutomationFlow(
             id = root.optString("id"),
             name = root.optString("name", "Imported flow"),
