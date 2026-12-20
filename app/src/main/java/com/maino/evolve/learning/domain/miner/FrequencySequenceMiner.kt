@@ -99,6 +99,10 @@ class FrequencySequenceMiner(
                 event.type, event.packageName,
                 "Open:${event.packageName?.substringAfterLast('.') ?: "app"}"
             )
+            EventType.APP_BACKGROUND -> NormalisedAction(
+                event.type, event.packageName,
+                "Background:${event.packageName?.substringAfterLast('.') ?: "app"}"
+            )
             EventType.NOTIFICATION_ACTION -> NormalisedAction(
                 event.type, event.packageName, "NotificationAction"
             )
