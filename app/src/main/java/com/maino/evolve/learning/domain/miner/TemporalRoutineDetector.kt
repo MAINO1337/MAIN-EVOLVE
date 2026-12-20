@@ -24,7 +24,11 @@ class TemporalRoutineDetector(
             val last = group.maxOf { it.start }
             val supportRatio = (group.size.toFloat() / sessions.size).coerceIn(0f, 1f)
             val confidence = (0.55f + supportRatio * 0.35f).coerceIn(0f, 0.95f)
+            val stableId = java.util.UUID.nameUUIDFromBytes(
+                "maino-evolve-routine:$hour:$day:$packageName".toByteArray(Charsets.UTF_8)
+            ).toString()
             CandidatePattern(
+                id = stableId,
                 sequence = listOf(
                     NormalisedAction(
                         EventType.APP_FOREGROUND,
