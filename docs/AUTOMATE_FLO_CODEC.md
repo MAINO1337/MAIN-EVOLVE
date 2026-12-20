@@ -102,10 +102,14 @@ python3 -m unittest discover -s tools/automate_flo -p 'test_*.py' -v
 ```
 
 Review both outputs before committing them. The schema digest in the
-provenance sidecar must match the packaged schema. The app currently consumes
-the schema JSON; the sidecar is an audit record and must be retained with the
-source/schema release. A packaged schema is not automatically trusted: it must
-still pass the app's Kotlin loader and real-file round-trip tests.
+provenance sidecar must match the packaged schema. The app loads the schema
+only when both assets are present and the runtime verifies the schema SHA-256,
+APK SHA-256 syntax, source/app metadata, format-version range, and entry count.
+If the sidecar is absent or does not match, schema loading fails closed and
+the importer preserves the original .flo bytes without attempting a decode.
+Retain the sidecar with every schema release. A packaged schema is not
+automatically trusted: it must still pass the app's Kotlin loader and
+real-file round-trip tests.
 
 ## Schema provenance and release upgrades
 
