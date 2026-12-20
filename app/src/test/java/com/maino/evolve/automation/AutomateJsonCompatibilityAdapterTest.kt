@@ -37,6 +37,9 @@ class AutomateJsonCompatibilityAdapterTest {
         assertEquals(3, imported.sourceVersion)
         assertEquals(json, imported.originalJson)
         assertEquals("LLAMALAB_AUTOMATE_JSON_INTERCHANGE", imported.flow.sourceFormat)
+        assertEquals(json, imported.flow.sourcePayload)
+        val savedAndReloaded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(imported.flow))
+        assertEquals(json, savedAndReloaded.sourcePayload)
     }
 
     @Test(expected = IllegalArgumentException::class)
