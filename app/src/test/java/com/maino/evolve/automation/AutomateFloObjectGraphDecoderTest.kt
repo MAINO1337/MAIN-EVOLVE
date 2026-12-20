@@ -25,7 +25,7 @@ class AutomateFloObjectGraphDecoderTest {
         writer.writeSVar64(7)
         writer.writeUVarInt(1)
         writer.writeSVar32(1000)
-        writer.writeModifiedUtf8("fixture", true)
+        writer.writeModifiedUtf8("fixture", false)
         writer.writeSVar32(1001)
         writer.writeSVar32(-2) // second object already decoded: zero-based object index 1
         writer.writeSVar32(42)
