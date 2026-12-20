@@ -43,4 +43,19 @@ class AutomationFlowCodecTest {
         val error = runCatching { AutomationFlowCodec.decode("{\"format\":\"NOT_MAINS\"}") }.exceptionOrNull()
         assertNotNull(error)
     }
+
+    @Test fun rejectsMalformedNativeGraphMetadataWithoutCoercion() {
+        val invalidFlows = listOf(
+            """{"format":"MAINO_FLOW","version":"1","nodes":[{"id":"start","type":"TRIGGER"}]}""",
+            """{"format":"MAINO_FLOW","version":1,"nodes":"not-an-array"}""",
+            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":123,"type":"TRIGGER"}]}""",
+            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER","config":[]}]}""",
+            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"connections":[{"from":12,"to":"start"}]}""",
+            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"variables":[]}""",
+            """{"format":"MAINO_FLOW","version":1,"nodes":[{"id":"start","type":"TRIGGER"}],"constraints":"bad"}"""
+        )
+        invalidFlows.forEach { raw ->
+            assertNotNull(raw, runCatching { AutomationFlowCodec.decode(raw) }.exceptionOrNull())
+        }
+    }
 }
