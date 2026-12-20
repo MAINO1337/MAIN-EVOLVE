@@ -176,7 +176,7 @@ object NexFlowFlowImportAdapter {
                         else -> "Source action policy requires manual review."
                     }
                 )
-            } else normalizeAction(domainAction.type, mapped, raw)
+            } else normalizeAction(requireNotNull(domainAction).type, mapped, raw)
             nodes += AutomationNode(
                 id = "nexflow-action-${action.id}",
                 type = mapped,
