@@ -21,6 +21,7 @@ import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
+import com.maino.evolve.data.LearningProposalEntity
 import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SandboxSimulator
 import com.maino.evolve.engine.SimulationResult
@@ -42,6 +43,9 @@ fun EvolveDashboard(
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
     genomes: List<GenomeRecord>,
+    pendingLearningProposals: List<LearningProposalEntity>,
+    onAnalyseLearning: () -> Unit,
+    onDecideProposal: (String, Boolean) -> Unit,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
@@ -174,6 +178,30 @@ fun EvolveDashboard(
                         OutlinedButton(onClick = {
                             onSaveOpportunity(opportunity.name, opportunity.steps)
                         }) { Text("SAVE AS DRAFT") }
+                    }
+                }
+            }
+        }
+
+        Text("PERSISTED AUTOMATION PROPOSALS", style = MaterialTheme.typography.titleMedium)
+        Text("These are locally generated drafts. Accepting a proposal records your decision; it does not execute device actions.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        OutlinedButton(onClick = onAnalyseLearning, modifier = Modifier.fillMaxWidth()) {
+            Text("RUN OFFLINE LEARNING ANALYSIS")
+        }
+        if (pendingLearningProposals.isEmpty()) {
+            Text("No pending proposals stored. Collect more device observations, then run analysis.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        } else {
+            pendingLearningProposals.take(8).forEach { proposal ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(proposal.title, color = Color(0xFF39D5C8), fontSize = 13.sp)
+                        Text(proposal.explanation, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        Text("Observed in \${proposal.support} sessions | Confidence \${(proposal.confidence * 100).toInt()}% | Risk \${proposal.riskLevel}",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onDecideProposal(proposal.id, true) }) { Text("ACCEPT DRAFT") }
+                            TextButton(onClick = { onDecideProposal(proposal.id, false) }) { Text("REJECT") }
+                        }
                     }
                 }
             }
