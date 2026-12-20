@@ -24,16 +24,25 @@ class AutomationFlowValidator {
         if (flow.connections.groupBy { it.fromNodeId to it.fromPort }.any { it.value.size > 1 }) {
             issues += FlowValidationIssue("PORT_FANOUT", "Each output port may connect to only one block.")
         }
-        val triggerCount = flow.nodes.count { it.type.family == "TRIGGER" }
-        if (triggerCount == 0) {
+        flow.nodes.filter { it.type == AutomationBlockType.OPAQUE_IMPORTED }.forEach { node ->
+            issues += FlowValidationIssue(
+                "OPAQUE_BLOCK_UNEXECUTABLE",
+                "Imported block '${node.title}' has no verified native implementation and must remain non-executable.",
+                node.id
+            )
+        }
+        val triggerNodes = flow.nodes.filter { it.type.family == "TRIGGER" }
+        if (triggerNodes.isEmpty()) {
             issues += FlowValidationIssue("NO_TRIGGER", "Add at least one trigger block.")
-        } else if (triggerCount > 1) {
+        } else if (triggerNodes.size > 1) {
             issues += FlowValidationIssue("MULTIPLE_TRIGGERS", "A flow must have exactly one entry trigger.")
         }
-
-        // Every block must be reachable from the entry trigger; otherwise it is dead graph data.
-        val entry = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
-        if (entry != null && flow.nodes.isNotEmpty()) {
+        val entry = triggerNodes.firstOrNull()
+        if (entry != null) {
+            if (flow.connections.none { it.fromNodeId == entry.id && it.fromPort == "NEXT" }) {
+                issues += FlowValidationIssue("TRIGGER_OUTPUT_MISSING", "The entry trigger must connect to the first flow block.", entry.id)
+            }
+            // Every block must be reachable from the entry trigger; otherwise it is dead graph data.
             val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
             val reachable = mutableSetOf<String>()
             val pending = ArrayDeque<String>()
