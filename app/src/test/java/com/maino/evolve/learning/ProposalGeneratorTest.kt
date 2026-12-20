@@ -37,4 +37,27 @@ class ProposalGeneratorTest {
         assertEquals("1,2,3,4,5", proposal.trigger.parameters["daysOfWeek"])
     }
 
+    @Test fun warnsWhenProposalIsBasedOnlyOnAppSwitchTransitions() {
+        val pattern = CandidatePattern(
+            sequence = listOf(
+                NormalisedAction(EventType.APP_FOREGROUND, "com.example.mail", "Open:mail"),
+                NormalisedAction(EventType.APP_BACKGROUND, "com.example.mail", "Background:mail")
+            ),
+            support = 4,
+            confidence = 0.7f,
+            possibleTriggers = listOf(TriggerCandidate(TriggerKind.APP_TRANSITION, "After opening mail", 0.5f)),
+            inferredPurpose = "Repeated app-switch pattern (no UI interaction evidence)",
+            timeOfDayHint = null,
+            locationHint = null,
+            firstSeen = Instant.EPOCH,
+            lastSeen = Instant.EPOCH
+        )
+
+        val proposal = ProposalGenerator().generate(pattern)
+
+        assertTrue(proposal.explanation.contains("ordinary app switching rather than a repeatable task"))
+        assertTrue(proposal.editable)
+        assertEquals(RiskLevel.LOW, proposal.riskLevel)
+    }
+
 }
