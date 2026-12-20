@@ -177,7 +177,7 @@ object NexFlowFlowImportAdapter {
             add("IMPORTED_FLOW_DISABLED")
             add("USER_REVIEW_REQUIRED")
             add("NEXFLOW_SCHEMA_VALIDATED")
-            if (sourceTriggers.size > 1 || source.triggerLogic != TriggerLogic.ANY) add("TRIGGER_LOGIC_REQUIRES_REVIEW")
+            if (source.triggerLogic != TriggerLogic.ANY) add("TRIGGER_LOGIC_REQUIRES_REVIEW")
             if (schemaWarnings.isNotEmpty()) add("NEXFLOW_SCHEMA_WARNINGS_PRESENT")
             if (nodes.any { it.type == AutomationBlockType.OPAQUE_IMPORTED }) add("UNSUPPORTED_STEPS_PRESERVED_AS_OPAQUE")
         }
