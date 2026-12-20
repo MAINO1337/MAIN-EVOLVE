@@ -35,12 +35,14 @@ class AutomateFloEditableGraphTest {
         writer.writeSVar32(1)
         writer.writeSVar32(2)
         writer.writeSVar32(1001)
-        writer.writeModifiedUtf8("preserve-me", false)
+        // Object fields are serialized depth-first: finish statement 1 before
+        // continuing statement 0's remaining fields.
         writer.writeSVar64(1)
         writer.writeSVar32(3)
         writer.writeSVar32(4)
         writer.writeSVar32(0)
         writer.writeModifiedUtf8("also-preserve", false)
+        writer.writeModifiedUtf8("preserve-me", false)
         writer.writeSVar32(0) // Preserve a non-statement top-level value.
         writer.writeSVar32(-2) // The final top-level item references statement 1.
         return writer.toByteArray()
