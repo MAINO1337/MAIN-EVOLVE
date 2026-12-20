@@ -90,10 +90,9 @@ object WorkflowEventRouter {
         nodes: List<AutomationNode>,
         eventType: String,
         attributes: String
-    ): AutomationBlockType? = nodes.asSequence()
+    ): AutomationNode? = nodes.asSequence()
         .filter { it.type.family == "TRIGGER" }
         .firstOrNull { matches(it.type, it.config, eventType, attributes) }
-        ?.type
 
     /**
      * Event attributes are a small key=value protocol, not arbitrary input.
@@ -140,9 +139,9 @@ object WorkflowEventRouter {
                         Log.w(TAG, "Skipping approved workflow ${record.id}: saved graph could not be decoded.", error)
                     }
                     .getOrNull() ?: return@forEach
-                val triggerType = hasMatchingTrigger(flow.nodes, eventType, attributes)
+                val triggerNode = hasMatchingTrigger(flow.nodes, eventType, attributes)
                     ?: return@forEach
-                WorkflowScheduler.enqueue(context, record.id, triggerType.name)
+                WorkflowScheduler.enqueue(context, record.id, triggerNode.id)
             }
         }.onFailure { error ->
             // Do not log event attributes: they may contain package/network metadata.
