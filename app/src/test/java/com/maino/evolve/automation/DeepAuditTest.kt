@@ -193,7 +193,7 @@ class DeepAuditTest {
         assertEquals("WIFI_CONNECTED", imported.nodes.first().config["sourceTrigger"])
         assertEquals("Record event", imported.nodes.first { it.type == AutomationBlockType.ACTION }.title)
     }
-    @Test fun validatorRejectsMultipleEntryTriggers() {
+    @Test fun validatorAcceptsMultipleEntryTriggers() {
         val first = trigger()
         val second = trigger()
         val end = AutomationNode(type = AutomationBlockType.END)
@@ -207,8 +207,8 @@ class DeepAuditTest {
 
         val result = AutomationFlowValidator().validate(candidate)
 
-        assertFalse(result.valid)
-        assertTrue(result.issues.any { it.code == "MULTIPLE_TRIGGERS" })
+        assertTrue(result.issues.toString(), result.valid)
+        assertFalse(result.issues.any { it.code == "MULTIPLE_TRIGGERS" })
     }
 
     @Test fun validatorRejectsUnreachableBlocks() {

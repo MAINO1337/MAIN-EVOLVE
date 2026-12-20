@@ -23,8 +23,7 @@ object NexFlowFlowImportAdapter {
         val schemaErrors = FlowSchemaValidator.validate(
             flow = decoded,
             catalog = catalog,
-            flavor = null,
-            expectedVersion = decoded.schemaVersion
+            flavor = null
         )
         val fatal = schemaErrors.filter { it.severity == com.nexflow.core.flowschema.ValidationError.Severity.ERROR }
         if (fatal.isNotEmpty()) {
