@@ -125,5 +125,26 @@ class PackageSchemaTests(unittest.TestCase):
             }, provenance())
 
 
+
+    def test_rejects_unhashable_wire_and_builtin_values(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                    {"f": "field", "op": ["utf"]}
+                ]}
+            }, provenance())
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "builtin", "builtin": ["array"]}
+            }, provenance())
+
+    def test_rejects_legacy_pair_version_overflow(self):
+        with self.assertRaises(MODULE.SchemaError):
+            MODULE.validate({
+                "1000": {"id": 1000, "cls": "x", "kind": "struct", "ops": [
+                    {"f": "args", "op": "varargs", "legacy2": 65536}
+                ]}
+            }, provenance())
+
 if __name__ == "__main__":
     unittest.main()
