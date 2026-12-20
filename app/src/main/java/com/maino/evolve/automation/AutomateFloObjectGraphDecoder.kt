@@ -40,6 +40,21 @@ internal data class FloDecodedFlow(
     val decodedObjectCount: Int = 0
 )
 
+/** Compact byte-offset trail used to diagnose schema drift and stream misalignment. */
+internal data class FloDecodeTrailEntry(
+    val typeId: Int,
+    val className: String,
+    val byteOffset: Int,
+    val depth: Int
+)
+
+internal class FloDecodeException(
+    message: String,
+    val formatVersion: Int,
+    val trail: List<FloDecodeTrailEntry>,
+    cause: Throwable
+) : IllegalArgumentException(message, cause)
+
 internal data class FloObjectNode(
     val typeId: Int,
     val fields: LinkedHashMap<String, Any?> = linkedMapOf()
@@ -65,6 +80,7 @@ internal class AutomateFloObjectGraphDecoder(
 ) {
     private lateinit var reader: FloBinaryReader
     private val objects = ArrayList<FloObjectNode>()
+    private val decodeTrail = ArrayDeque<FloDecodeTrailEntry>()
     private var version = 0
     private var variableLengthUtf = false
     private var depth = 0
@@ -74,25 +90,52 @@ internal class AutomateFloObjectGraphDecoder(
         require(bytes.size <= maxInputBytes) { "Automate .flo file exceeds the configured import limit." }
         reader = FloBinaryReader(bytes, maxFieldBytes)
         objects.clear()
+        decodeTrail.clear()
         depth = 0
+        version = 0
+        try {
+            require(reader.readI32() == MAGIC) { "Invalid Automate .flo signature." }
+            version = reader.readU16()
+            variableLengthUtf = version >= VARLEN_UTF_SINCE
+            val nextId = reader.readSVar64()
+            nextStatementId = nextId
+            val statementCount = reader.readUVarInt(maxCollectionItems)
+            require(statementCount > 0) { "Automate .flo file contains no top-level statements." }
 
-        require(reader.readI32() == MAGIC) { "Invalid Automate .flo signature." }
-        version = reader.readU16()
-        variableLengthUtf = version >= VARLEN_UTF_SINCE
-        val nextId = reader.readSVar64()
-        nextStatementId = nextId
-        val statementCount = reader.readUVarInt(maxCollectionItems)
-        require(statementCount > 0) { "Automate .flo file contains no top-level statements." }
-
-        val statements = ArrayList<Any?>(statementCount)
-        repeat(statementCount) { statements += readObject() }
-        require(reader.remaining == 0) {
-            "Automate .flo stream contains ${reader.remaining} trailing byte(s); refusing a potentially misaligned decode."
+            val statements = ArrayList<Any?>(statementCount)
+            repeat(statementCount) { statements += readObject() }
+            require(reader.remaining == 0) {
+                "Automate .flo stream contains ${reader.remaining} trailing byte(s); refusing a potentially misaligned decode."
+            }
+            return FloDecodedFlow(version, nextId, statements, objects.size)
+        } catch (failure: IllegalArgumentException) {
+            if (failure is FloDecodeException) throw failure
+            val trail = decodeTrail.toList()
+            val context = trail.joinToString("\\n") {
+                "  ${it.typeId} ${it.className} @${it.byteOffset} depth=${it.depth}"
+            }
+            val detail = failure.message ?: "Malformed Automate .flo stream."
+            throw FloDecodeException(
+                buildString {
+                    append(detail)
+                    append("\\nformat v")
+                    append(version)
+                    if (context.isNotEmpty()) {
+                        append(", last objects read:\\n")
+                        append(context)
+                    } else {
+                        append(", no object records decoded before failure.")
+                    }
+                },
+                version,
+                trail,
+                failure
+            )
         }
-        return FloDecodedFlow(version, nextId, statements, objects.size)
     }
 
     private fun readObject(): Any? {
+        val objectOffset = reader.position
         val typeId = reader.readSVar32()
         if (typeId == 0) return null
         if (typeId < 0) {
@@ -103,8 +146,11 @@ internal class AutomateFloObjectGraphDecoder(
         }
 
         require(objects.size < maxObjects) { ".flo object graph exceeds the object limit." }
-        val entry = schema.entries[typeId]
-            ?: throw IllegalArgumentException("Unknown Automate .flo object type ID $typeId; schema update required.")
+        val entry = schema.entries[typeId] ?: run {
+            addTrail(FloDecodeTrailEntry(typeId, "<unknown>", objectOffset, depth))
+            throw IllegalArgumentException("Unknown Automate .flo object type ID $typeId; schema update required.")
+        }
+        addTrail(FloDecodeTrailEntry(typeId, entry.className, objectOffset, depth))
         val node = FloObjectNode(typeId)
         objects += node
 
@@ -132,6 +178,11 @@ internal class AutomateFloObjectGraphDecoder(
             depth--
         }
         return node
+    }
+
+    private fun addTrail(entry: FloDecodeTrailEntry) {
+        if (decodeTrail.size == MAX_TRAIL_ENTRIES) decodeTrail.removeFirst()
+        decodeTrail.addLast(entry)
     }
 
     private fun readValue(op: FloWireOp): Any? = when (op.kind) {
@@ -298,6 +349,7 @@ internal class AutomateFloObjectGraphDecoder(
         private const val VARLEN_UTF_SINCE = 35
         private const val FIRST_STATEMENT_TYPE = 1000
         private const val MAX_CELL = 1_000_000.0
+        private const val MAX_TRAIL_ENTRIES = 24
         private const val HEX = "0123456789abcdef"
     }
 }
