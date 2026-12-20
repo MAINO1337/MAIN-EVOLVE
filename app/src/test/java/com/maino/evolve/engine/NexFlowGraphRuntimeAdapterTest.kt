@@ -114,6 +114,33 @@ class NexFlowGraphRuntimeAdapterTest {
         assertEquals(0, dispatchCount)
     }
 
+    @Test fun sharedNexFlowRateLimiterCapsCallsAcrossAdapterInstances() = runBlocking {
+        val flowId = "rate-limit-test-${System.nanoTime()}"
+        val nodes = buildList {
+            add(node("trigger", AutomationBlockType.TRIGGER, mapOf("event" to "MANUAL")))
+            repeat(6) { index ->
+                add(node("call-$index", AutomationBlockType.DIAL_NUMBER, mapOf("phoneNumber" to "+27123456789")))
+            }
+            add(node("end", AutomationBlockType.END))
+        }
+        val graph = flow(nodes).copy(id = flowId)
+        var dispatchedCalls = 0
+        val dispatcher = WorkflowActionDispatcher {
+            dispatchedCalls++
+            WorkflowActionOutcome(true, "call accepted by test dispatcher")
+        }
+
+        val first = NexFlowGraphRuntimeAdapter().execute(graph, "MANUAL", dispatcher)
+        assertTrue(first.completed)
+        assertEquals(5, dispatchedCalls)
+        assertTrue(first.trace.any { it.contains("rate_limited:5") })
+
+        val second = NexFlowGraphRuntimeAdapter().execute(graph, "MANUAL", dispatcher)
+        assertTrue(second.completed)
+        assertEquals("A new adapter instance must not reset the per-flow call budget.", 5, dispatchedCalls)
+        assertTrue(second.trace.any { it.contains("rate_limited:5") })
+    }
+
     private fun flow(nodes: List<AutomationNode>) = AutomationFlow(
         name = "NexFlow adapter test",
         nodes = nodes,
