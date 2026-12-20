@@ -88,18 +88,18 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
 
     fun start() {
         if (!registered.compareAndSet(false, true)) return
-        initialDefaultNetwork = manager.activeNetwork
-        val initial = initialDefaultNetwork?.let(manager::getNetworkCapabilities)
-        validationTracker.reset(initial?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
-        wifiNetworks.clear()
-        manager.allNetworks.forEach { network ->
-            val capabilities = manager.getNetworkCapabilities(network)
-            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
-                wifiNetworks.add(network)
-            }
-        }
-
         try {
+            initialDefaultNetwork = manager.activeNetwork
+            val initial = initialDefaultNetwork?.let(manager::getNetworkCapabilities)
+            validationTracker.reset(initial?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+            wifiNetworks.clear()
+            manager.allNetworks.forEach { network ->
+                val capabilities = manager.getNetworkCapabilities(network)
+                if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                    wifiNetworks.add(network)
+                }
+            }
+
             manager.registerDefaultNetworkCallback(defaultNetworkCallback)
             manager.registerNetworkCallback(
                 NetworkRequest.Builder()
@@ -149,7 +149,7 @@ class NetworkObserver(context: Context, private val repository: EventRepository)
     private fun record(type: String, summary: String, attributes: String = "") {
         val result = pendingEvents.trySend(ObservedEvent(type, summary, attributes))
         if (result.isFailure) {
-            Log.w(TAG, "Network event queue is full or closed; dropping event type $type.")
+            Log.w(TAG, "Network event queue unavailable; dropping event type $type.")
         }
     }
 
