@@ -77,7 +77,7 @@ internal class AutomateFloEditableGraph private constructor(
         }
         val statementSlots = decoded.statements.indices.filter { index ->
             val node = decoded.statements[index] as? FloObjectNode
-            node != null && node.typeId >= FIRST_STATEMENT_TYPE
+            node != null && nodesById.values.any { it === node }
         }
         require(statementSlots.size == statementIds.size) {
             "Top-level statement slots changed since the editable graph was projected."
@@ -180,7 +180,19 @@ internal class AutomateFloEditableGraph private constructor(
             decoded.objectTable.forEach { resolveNode(it) }
             val statements = decoded.statements.map(resolveValue)
             val materialized = decoded.copy(statements = statements)
-            val statementNodes = decoded.objectTable.filter { it.typeId >= FIRST_STATEMENT_TYPE }
+            fun isStatementEntry(node: FloObjectNode): Boolean {
+                if (node.typeId < FIRST_STATEMENT_TYPE) return false
+                val entry = schema.entries[node.typeId] ?: return false
+                if (entry.kind != FloWireSchemaEntry.Kind.STRUCT) return false
+                fun integerField(name: String) = entry.operations.any { operation ->
+                    operation.field == name && operation.kind in setOf(
+                        FloWireOp.Kind.SVAR32, FloWireOp.Kind.SVAR64,
+                        FloWireOp.Kind.I32, FloWireOp.Kind.I64
+                    )
+                }
+                return integerField("_id") && integerField("_x") && integerField("_y")
+            }
+            val statementNodes = decoded.objectTable.filter(::isStatementEntry)
             val nodesById = LinkedHashMap<String, FloObjectNode>()
             statementNodes.forEach { node ->
                 val rawId = node.fields["_id"] as? Number
@@ -198,9 +210,11 @@ internal class AutomateFloEditableGraph private constructor(
                 }
                 require(nodesById.put(id, node) == null) { "Duplicate Automate statement ID: $id" }
             }
+            val statementNodeSet = Collections.newSetFromMap(IdentityHashMap<FloObjectNode, Boolean>())
+            statementNodeSet.addAll(nodesById.values)
             val topLevelIds = statements.mapNotNull { value ->
                 val node = value as? FloObjectNode ?: return@mapNotNull null
-                if (node.typeId < FIRST_STATEMENT_TYPE) null
+                if (!statementNodeSet.contains(node)) null
                 else (node.fields["_id"] as? Number)?.toLong()?.toString()
             }
             val graph = AutomateFloEditableGraph(

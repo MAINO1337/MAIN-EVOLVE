@@ -85,7 +85,11 @@ class AutomationImportServiceTest {
         )
         val result = AutomationImportService.importWithFloSchema("fixture.flo", writer.toByteArray(), schema)
         assertTrue(result is AutomationImportResult.AutomateFloDecoded)
-        assertEquals(1, (result as AutomationImportResult.AutomateFloDecoded).decoded.decodedObjectCount)
+        val decoded = result as AutomationImportResult.AutomateFloDecoded
+        assertEquals(1, decoded.decoded.decodedObjectCount)
+        assertTrue("Singleton objects are not editable statement blocks", decoded.graph.blocks.isEmpty())
+        assertEquals(1, decoded.flow.nodes.size)
+        assertEquals(AutomationBlockType.OPAQUE_IMPORTED, decoded.flow.nodes.single().type)
     }
 
     @Test fun preservesFloBytesWhenProvidedSchemaCannotDecodePayload() {
