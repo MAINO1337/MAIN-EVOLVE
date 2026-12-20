@@ -50,7 +50,12 @@ object ApprovedProposalFlowFactory {
                 put("observedTriggerKind", triggerKind)
                 val parameters = triggerJson.optJSONObject("parameters") ?: JSONObject()
                 parameters.keys().forEach { key ->
-                    put("trigger.$key", parameters.optString(key).take(128))
+                    val configKey = when {
+                        triggerType == AutomationBlockType.APP_FOREGROUND && key == "package" -> "packageName"
+                        triggerType == AutomationBlockType.TIME_OF_DAY -> key
+                        else -> "trigger.$key"
+                    }
+                    put(configKey, parameters.optString(key).take(128))
                 }
             }
         )
@@ -77,7 +82,14 @@ object ApprovedProposalFlowFactory {
                     put("risk", action.optString("risk", "HIGH"))
                     val parameters = action.optJSONObject("parameters") ?: JSONObject()
                     parameters.keys().forEach { key ->
-                        put("action.$key", parameters.optString(key).take(128))
+                        val configKey = if (blockType == AutomationBlockType.OPEN_APP && key == "package") {
+                            "packageName"
+                        } else if (blockType == AutomationBlockType.OPEN_APP) {
+                            key
+                        } else {
+                            "observed.$key"
+                        }
+                        put(configKey, parameters.optString(key).take(128))
                     }
                 }
             )
