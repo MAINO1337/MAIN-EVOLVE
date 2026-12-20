@@ -17,8 +17,9 @@ class TemporalRoutineDetector(
             Triple(local.hour, local.dayOfWeek.value, session.primaryPackage)
         }
         return buckets.mapNotNull { (key, group) ->
-            if (group.size < minSupport || key.third == null) return@mapNotNull null
-            val (hour, day, packageName) = key
+            if (group.size < minSupport) return@mapNotNull null
+            val (hour, day, _) = key
+            val packageName = key.third ?: return@mapNotNull null
             val first = group.minOf { it.start }
             val last = group.maxOf { it.start }
             val supportRatio = (group.size.toFloat() / sessions.size).coerceIn(0f, 1f)
