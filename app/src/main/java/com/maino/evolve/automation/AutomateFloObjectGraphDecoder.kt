@@ -106,8 +106,8 @@ internal class AutomateFloObjectGraphDecoder(
         objects += node
 
         depth++
-        require(depth <= maxDepth) { ".flo object graph exceeds the nesting-depth limit." }
         try {
+            require(depth <= maxDepth) { ".flo object graph exceeds the nesting-depth limit." }
             when (entry.kind) {
                 FloWireSchemaEntry.Kind.STRUCT -> {
                     entry.operations.forEach { op ->
