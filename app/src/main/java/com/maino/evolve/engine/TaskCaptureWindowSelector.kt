@@ -9,7 +9,7 @@ data class TaskCaptureWindow(
     val events: List<DeviceEvent>
 )
 
-/** Separates explicit Automate This captures from autonomous observation history. */
+/** Selects only the most recent explicit Automate This capture interval. */
 object TaskCaptureWindowSelector {
     private const val START = "TASK_CAPTURE_STARTED"
     private const val STOP = "TASK_CAPTURE_STOPPED"
@@ -22,39 +22,23 @@ object TaskCaptureWindowSelector {
 
     fun isControlEvent(type: String): Boolean = type in CONTROL_EVENTS
 
-    /** Returns every capture interval so older explicit captures never leak into habit learning. */
-    fun all(events: List<DeviceEvent>): List<TaskCaptureWindow> {
+    fun latest(events: List<DeviceEvent>): TaskCaptureWindow? {
         val ordered = events.filter { it.timestamp > 0L }
             .sortedWith(compareBy<DeviceEvent> { it.timestamp }
                 .thenBy { when (it.type) { START -> 0; STOP -> 2; else -> 1 } }
                 .thenBy { it.id })
-        val windows = mutableListOf<TaskCaptureWindow>()
-        var startedAt: Long? = null
-        var captured = mutableListOf<DeviceEvent>()
-
-        for (event in ordered) {
-            when (event.type) {
-                START -> {
-                    // A repeated start closes the prior interval defensively rather
-                    // than merging two user capture sessions into one.
-                    startedAt?.let { previousStart ->
-                        windows += TaskCaptureWindow(previousStart, event.timestamp, false, captured.toList())
-                    }
-                    startedAt = event.timestamp
-                    captured = mutableListOf()
-                }
-                STOP -> {
-                    val start = startedAt ?: continue
-                    windows += TaskCaptureWindow(start, event.timestamp, false, captured.toList())
-                    startedAt = null
-                    captured = mutableListOf()
-                }
-                else -> if (startedAt != null && !isControlEvent(event.type)) captured += event
-            }
-        }
-        startedAt?.let { windows += TaskCaptureWindow(it, null, true, captured.toList()) }
-        return windows
+        val startIndex = ordered.indexOfLast { it.type == START }
+        if (startIndex < 0) return null
+        val stopIndex = (startIndex + 1 until ordered.size)
+            .firstOrNull { ordered[it].type == STOP }
+        val endExclusive = stopIndex ?: ordered.size
+        val captureEvents = ordered.subList(startIndex + 1, endExclusive)
+            .filterNot { isControlEvent(it.type) }
+        return TaskCaptureWindow(
+            startedAt = ordered[startIndex].timestamp,
+            endedAt = stopIndex?.let { ordered[it].timestamp },
+            active = stopIndex == null,
+            events = captureEvents
+        )
     }
-
-    fun latest(events: List<DeviceEvent>): TaskCaptureWindow? = all(events).lastOrNull()
 }

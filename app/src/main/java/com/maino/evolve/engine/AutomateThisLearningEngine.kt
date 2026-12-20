@@ -40,7 +40,6 @@ class AutomateThisLearningEngine(
         val validEvents = events.filter { it.timestamp > 0L && it.type.isNotBlank() }
         val captureWindows = TaskCaptureWindowSelector.all(validEvents)
         val capture = captureWindows.lastOrNull()
-        val captureEventIds = captureWindows.flatMap { window -> window.events.map { it.id } }.toHashSet()
 
         // Split the autonomous timeline at every explicit capture boundary. Merely
         // filtering capture records is insufficient: otherwise events immediately

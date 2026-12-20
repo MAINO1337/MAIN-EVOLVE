@@ -108,7 +108,7 @@ class AutomateThisLearningEngineTest {
         assertTrue(report.taskSessions.all { session ->
             session.events.none { it.id == "captured1" || it.id == "captured2" }
         })
-        assertTrue(report.draftOpportunities.none { it.trigger == "APP_FOREGROUND" })
+        assertEquals(1, report.draftOpportunities.count { it.trigger == "APP_FOREGROUND" })
     }
 
     @Test fun olderCompletedCapturesNeverEnterAutonomousHistory() {

@@ -50,21 +50,6 @@ class TaskCaptureWindowSelectorTest {
         assertEquals(listOf("app"), capture.events.map { it.id })
     }
 
-    @Test fun returnsAllCaptureWindowsAndKeepsTheirEvidenceSeparate() {
-        val windows = TaskCaptureWindowSelector.all(listOf(
-            event("start1", "TASK_CAPTURE_STARTED", 100L),
-            event("first", "APP_FOREGROUND", 200L),
-            event("stop1", "TASK_CAPTURE_STOPPED", 300L),
-            event("start2", "TASK_CAPTURE_STARTED", 400L),
-            event("second", "SCREEN_ON", 500L),
-            event("stop2", "TASK_CAPTURE_STOPPED", 600L)
-        ))
-        assertEquals(2, windows.size)
-        assertEquals(listOf("first"), windows[0].events.map { it.id })
-        assertEquals(listOf("second"), windows[1].events.map { it.id })
-        assertFalse(windows.any { it.active })
-    }
-
     private fun event(id: String, type: String, timestamp: Long) =
         DeviceEvent(id, type, "test", timestamp, type)
 }
