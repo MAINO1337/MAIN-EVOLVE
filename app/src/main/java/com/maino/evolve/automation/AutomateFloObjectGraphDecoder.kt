@@ -189,9 +189,9 @@ internal class AutomateFloObjectGraphDecoder(
 
     private fun readBigIntegerFields(): Map<String, Any> {
         val signWords = reader.readSVar32()
-        val count = kotlin.math.abs(signWords.toLong()).toInt()
-        require(count <= maxCollectionItems) { ".flo big integer exceeds the word limit." }
-        return mapOf("signWords" to signWords, "words" to List(count) { reader.readI32() })
+        val count = kotlin.math.abs(signWords.toLong())
+        require(count <= maxCollectionItems.toLong()) { ".flo big integer exceeds the word limit." }
+        return mapOf("signWords" to signWords, "words" to List(count.toInt()) { reader.readI32() })
     }
 
     private fun readBuiltin(name: String, node: FloObjectNode) {
