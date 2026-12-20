@@ -32,13 +32,16 @@ internal class AutomateFloEditableGraph private constructor(
     private val schema: FloWireSchema,
     private var decoded: FloDecodedFlow,
     private val nodesById: LinkedHashMap<String, FloObjectNode>,
-    var blocks: List<FloEditableBlock>,
-        private set,
-    var connections: List<FloEditableConnection>,
-        private set,
-    var topLevelStatementIds: List<String>,
-        private set
+    initialBlocks: List<FloEditableBlock>,
+    initialConnections: List<FloEditableConnection>,
+    initialTopLevelStatementIds: List<String>
 ) {
+    var blocks: List<FloEditableBlock> = initialBlocks
+        private set
+    var connections: List<FloEditableConnection> = initialConnections
+        private set
+    var topLevelStatementIds: List<String> = initialTopLevelStatementIds
+        private set
     fun moveBlock(statementId: String, x: Int, y: Int) {
         require(abs(x.toLong()) <= MAX_CELL && abs(y.toLong()) <= MAX_CELL) {
             "Automate block position is outside the supported grid range."
@@ -102,18 +105,22 @@ internal class AutomateFloEditableGraph private constructor(
     }
 
     private fun refreshConnections() {
-        connections = nodesById.mapNotNull { (fromId, node) ->
-            val entry = schema.entries[node.typeId] ?: return@mapNotNull null
-            entry.operations.asSequence()
-                .filter { it.kind == FloWireOp.Kind.OBJECT && it.cast == "statement" }
-                .mapNotNull { operation ->
-                    val target = node.fields[operation.field] as? FloObjectNode ?: return@mapNotNull null
+        val refreshed = mutableListOf<FloEditableConnection>()
+        nodesById.forEach { (fromId, node) ->
+            val entry = schema.entries[node.typeId] ?: return@forEach
+            entry.operations.filter {
+                it.kind == FloWireOp.Kind.OBJECT && it.cast == "statement"
+            }.forEach { operation ->
+                val target = node.fields[operation.field] as? FloObjectNode
+                if (target != null) {
                     val toId = (target.fields["_id"] as? Number)?.toLong()?.toString()
-                        ?: return@mapNotNull null
-                    if (toId !in nodesById) null
-                    else FloEditableConnection(fromId, operation.field, toId)
-                }.toList()
-        }.flatten()
+                    if (toId != null && toId in nodesById) {
+                        refreshed += FloEditableConnection(fromId, operation.field, toId)
+                    }
+                }
+            }
+        }
+        connections = refreshed
     }
 
     companion object {
