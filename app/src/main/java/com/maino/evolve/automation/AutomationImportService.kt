@@ -11,21 +11,31 @@ sealed class AutomationImportResult {
         val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
     ) : AutomationImportResult()
     data class AutomateJsonFlow(val imported: AutomateJsonImport) : AutomationImportResult()
+    data class AutomateFloDecoded(val decoded: FloDecodedFlow, val originalBase64: String) : AutomationImportResult()
     data class Unsupported(val message: String) : AutomationImportResult()
 }
 
 object AutomationImportService {
-    fun import(filename: String, bytes: ByteArray): AutomationImportResult {
+    fun import(filename: String, bytes: ByteArray): AutomationImportResult =
+        importInternal(filename, bytes, null)
+
+    internal fun importWithFloSchema(filename: String, bytes: ByteArray, floSchema: FloWireSchema?): AutomationImportResult =
+        importInternal(filename, bytes, floSchema)
+
+    private fun importInternal(filename: String, bytes: ByteArray, floSchema: FloWireSchema?): AutomationImportResult {
         if (bytes.size > 5 * 1024 * 1024) {
             return AutomationImportResult.Unsupported("Import is limited to 5 MB per file.")
         }
         if (filename.endsWith(".flo", ignoreCase = true)) {
             return try {
                 val header = AutomateFloHeaderReader.read(bytes)
-                AutomationImportResult.AutomateFloRecognized(
-                    header = header,
-                    originalBase64 = Base64.getEncoder().encodeToString(bytes)
-                )
+                val originalBase64 = Base64.getEncoder().encodeToString(bytes)
+                if (floSchema == null) {
+                    AutomationImportResult.AutomateFloRecognized(header, originalBase64)
+                } else {
+                    val decoded = AutomateFloObjectGraphDecoder(floSchema).decode(bytes)
+                    AutomationImportResult.AutomateFloDecoded(decoded, originalBase64)
+                }
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")
             }
