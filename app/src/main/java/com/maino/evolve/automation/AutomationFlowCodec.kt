@@ -60,6 +60,18 @@ object AutomationFlowCodec {
             (versionValue as Number).toLong() == VERSION.toLong()) {
             "Unsupported or malformed MAINO flow version."
         }
+        val flowId = root.opt("id")
+        val flowName = root.opt("name")
+        val sourceFormat = root.opt("sourceFormat")
+        val sourceVersion = root.opt("sourceVersion")
+        val sourcePayload = root.opt("sourcePayload")
+        require((flowId == null || flowId is String) &&
+            (flowName == null || flowName is String) &&
+            (sourceFormat == null || sourceFormat is String) &&
+            (sourceVersion == null || sourceVersion is String) &&
+            (sourcePayload == null || sourcePayload is String)) {
+            "Native flow identity, source metadata and source payload must be strings."
+        }
         val nodesValue = root.opt("nodes")
         require(nodesValue is JSONArray) { "Native flow nodes must be a JSON array." }
         val nodesJson = nodesValue as JSONArray
@@ -140,15 +152,15 @@ object AutomationFlowCodec {
                 ?: throw IllegalArgumentException("Native flow constraint at index $index must be a string.")
         }
         return AutomationFlow(
-            id = root.optString("id"),
-            name = root.optString("name", "Imported flow"),
+            id = flowId as? String ?: "",
+            name = flowName as? String ?: "Imported flow",
             nodes = nodes,
             connections = edges,
             variables = variables,
             constraints = constraints,
-            sourceFormat = root.optString("sourceFormat", FORMAT),
-            sourceVersion = root.optString("sourceVersion", VERSION.toString()),
-            sourcePayload = root.optString("sourcePayload").takeIf { root.has("sourcePayload") }
+            sourceFormat = sourceFormat as? String ?: FORMAT,
+            sourceVersion = sourceVersion as? String ?: VERSION.toString(),
+            sourcePayload = sourcePayload as? String
         )
     }
 
