@@ -71,4 +71,11 @@ class AutomateJsonCompatibilityAdapterTest {
             }
         }
     }
+
+    @Test fun rejectsNonObjectBlockConfiguration() {
+        val invalid = """{"blocks":[{"id":"start","type":"flowBegin","config":["not","an","object"]}]}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateJsonCompatibilityAdapter().import(invalid)
+        }
+    }
 }
