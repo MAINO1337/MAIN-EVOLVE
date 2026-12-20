@@ -259,15 +259,17 @@ class WorkflowExecutionWorker(
             return@withContext Result.failure()
         }
 
-        executePersisted(record, trigger, database, approvalRepository)
+        executePersisted(record, trigger, database, approvalRepository, inputData.getString(KEY_TIME_TRIGGER_ID))
     }
 
     private suspend fun executePersisted(
         record: WorkflowRecord,
         trigger: String,
         database: EvolveDatabase,
-        approvalRepository: WorkflowApprovalRepository
+        approvalRepository: WorkflowApprovalRepository,
+        triggerNodeId: String? = null
     ): Result {
+        val runtimeTrigger = triggerNodeId ?: trigger
         val startedAt = System.currentTimeMillis()
         val dao = database.workflowExecutionDao()
         val recoveredAt = System.currentTimeMillis()
@@ -320,7 +322,7 @@ class WorkflowExecutionWorker(
             if (nexFlowAdapter.supports(flow)) {
                 nexFlowAdapter.execute(
                     flow = flow,
-                    trigger = trigger,
+                    trigger = runtimeTrigger,
                     dispatcher = guardedDispatcher,
                     globalVariables = flow.variables.filterKeys { it.startsWith("g:") }
                         .mapKeys { it.key.removePrefix("g:") },
@@ -332,7 +334,7 @@ class WorkflowExecutionWorker(
                     conditionEvaluator = deviceConditionEvaluator
                 )
             } else {
-                runtime.execute(flow, trigger, flow.variables)
+                runtime.execute(flow, runtimeTrigger, flow.variables)
             }
         }.getOrElse { error ->
             persistFailure(record, trigger, startedAt, executionId,
