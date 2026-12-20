@@ -31,6 +31,43 @@ class TemporalRoutineDetectorTest {
         assertTrue(patterns.isEmpty())
     }
 
+    @Test fun routineClustersAcrossAdjacentHourBoundaryWithinTolerance() = runBlocking {
+        val starts = listOf(
+            "2026-01-05T08:55:00Z",
+            "2026-01-06T09:05:00Z",
+            "2026-01-07T08:58:00Z",
+            "2026-01-08T09:02:00Z"
+        )
+        val sessions = starts.mapIndexed { index, value ->
+            val start = Instant.parse(value)
+            ActivitySession("boundary-$index", start, start.plusSeconds(30), emptyList(), "com.example.mail", 30_000)
+        }
+
+        val patterns = TemporalRoutineDetector(minSupport = 4, zoneId = ZoneOffset.UTC).mine(sessions)
+
+        assertEquals(1, patterns.size)
+        assertEquals(4, patterns.single().support)
+        assertEquals(9, patterns.single().timeOfDayHint?.startHour)
+        assertTrue(patterns.single().possibleTriggers.first().description.contains("09:00"))
+    }
+
+    @Test fun routineDoesNotMergeOccurrencesOutsideTheConfiguredTolerance() = runBlocking {
+        val starts = listOf(
+            "2026-01-05T08:00:00Z",
+            "2026-01-06T09:00:00Z",
+            "2026-01-07T08:00:00Z",
+            "2026-01-08T09:00:00Z"
+        )
+        val sessions = starts.mapIndexed { index, value ->
+            val start = Instant.parse(value)
+            ActivitySession("separate-$index", start, start.plusSeconds(30), emptyList(), "com.example.mail", 30_000)
+        }
+
+        val patterns = TemporalRoutineDetector(minSupport = 3, zoneId = ZoneOffset.UTC).mine(sessions)
+
+        assertTrue(patterns.isEmpty())
+    }
+
     @Test fun routineAggregatesSupportAcrossDifferentWeekdays() = runBlocking {
         val starts = listOf(
             "2026-01-05T08:05:00Z", // Monday
