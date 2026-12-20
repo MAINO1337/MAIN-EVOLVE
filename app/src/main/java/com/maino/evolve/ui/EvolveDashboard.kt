@@ -206,7 +206,7 @@ fun EvolveDashboard(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(proposal.title, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(proposal.explanation, color = Color(0xFFD7E2E8), fontSize = 11.sp)
-                        Text("Observed in \${proposal.support} sessions | Confidence \${(proposal.confidence * 100).toInt()}% | Risk \${proposal.riskLevel}",
+                        Text("Observed in ${proposal.support} sessions | Confidence ${(proposal.confidence * 100).toInt()}% | Risk ${proposal.riskLevel}",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { onDecideProposal(proposal.id, true) }) { Text("ACCEPT DRAFT") }
