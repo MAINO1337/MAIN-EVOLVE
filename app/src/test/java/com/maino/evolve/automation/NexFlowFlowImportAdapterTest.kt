@@ -62,6 +62,28 @@ class NexFlowFlowImportAdapterTest {
         assertTrue(AutomationFlowValidator().validate(flow).valid)
     }
 
+    @Test fun doesNotMisrepresentUnsupportedBatteryFiltersAsExecutableTriggers() {
+        val originalTrigger = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}"""
+        val chargingBattery = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "BATTERY", "config": {"charging": "CHARGING", "direction": "BELOW", "level": 20}}"""
+        val unsupportedText = validFlow().replace(originalTrigger, chargingBattery)
+        val unsupported = NexFlowFlowImportAdapter.importDocument(
+            unsupportedText, unsupportedText.toByteArray(), catalog
+        ) as AutomationImportResult.NativeFlow
+        assertEquals(AutomationBlockType.TRIGGER, unsupported.flow.nodes.first().type)
+        val opaqueTrigger = unsupported.flow.nodes.single { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+        assertEquals("TRIGGER_BATTERY", opaqueTrigger.config["unmappedType"])
+
+        val anyBattery = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "BATTERY", "config": {"charging": "ANY", "direction": "BELOW", "level": 20}}"""
+        val supportedText = validFlow().replace(originalTrigger, anyBattery)
+        val supported = NexFlowFlowImportAdapter.importDocument(
+            supportedText, supportedText.toByteArray(), catalog
+        ) as AutomationImportResult.NativeFlow
+        val battery = supported.flow.nodes.first()
+        assertEquals(AutomationBlockType.BATTERY_CHANGED, battery.type)
+        assertEquals("20", battery.config["maximumPercent"])
+        assertFalse("charging" in battery.config)
+    }
+
     @Test fun preservesAllTriggerLogicAsDisabledReviewOnlyGraph() {
         val originalTrigger = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}"""
         val twoTriggers = """{"id": "550e8400-e29b-41d4-a716-446655440001", "type": "APP_LAUNCH", "config": {"package_name": "com.example.app"}}, {"id": "550e8400-e29b-41d4-a716-446655440004", "type": "WIFI", "config": {"event": "DISCONNECTED"}}"""

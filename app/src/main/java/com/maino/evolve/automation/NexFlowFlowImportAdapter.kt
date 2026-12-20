@@ -195,9 +195,15 @@ object NexFlowFlowImportAdapter {
 
     private fun triggerType(type: String, config: Map<String, String>): AutomationBlockType? = when (type) {
         "TIME" -> AutomationBlockType.TIME_OF_DAY
-        "BATTERY" -> if (config["charging"].orEmpty() in setOf("", "ANY") &&
-            config["direction"].orEmpty() in setOf("", "ABOVE", "BELOW")
-        ) AutomationBlockType.BATTERY_CHANGED else null
+        "BATTERY" -> {
+            val charging = config["charging"].orEmpty().uppercase()
+            val direction = config["direction"].orEmpty().uppercase()
+            val level = config["level"]?.toIntOrNull()
+            if (charging in setOf("", "ANY") &&
+                direction in setOf("", "ABOVE", "BELOW") &&
+                (direction.isBlank() || level?.let { it in 0..100 } == true)
+            ) AutomationBlockType.BATTERY_CHANGED else null
+        }
         "WIFI" -> when (config["event"]?.uppercase() ?: config["state"]?.uppercase()) {
             "CONNECTED" -> if (config["ssid"].isNullOrBlank()) AutomationBlockType.WIFI_CONNECTED else null
             "DISCONNECTED" -> if (config["ssid"].isNullOrBlank()) AutomationBlockType.WIFI_DISCONNECTED else null
@@ -206,7 +212,7 @@ object NexFlowFlowImportAdapter {
         "SCREEN" -> if (config["event"]?.uppercase() in setOf("ON", "OFF")) {
             AutomationBlockType.SCREEN_STATE
         } else null
-        "APP_LAUNCH" -> AutomationBlockType.APP_FOREGROUND
+        "APP_LAUNCH" -> if (config["package_name"].isNullOrBlank()) null else AutomationBlockType.APP_FOREGROUND
         "NOTIFICATION_RECEIVED" -> if (config["keyword"].isNullOrBlank()) {
             AutomationBlockType.NOTIFICATION_RECEIVED
         } else null
