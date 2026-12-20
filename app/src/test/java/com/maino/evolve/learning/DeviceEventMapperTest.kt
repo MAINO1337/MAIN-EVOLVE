@@ -1,0 +1,35 @@
+package com.maino.evolve.learning
+
+import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.learning.data.DeviceEventMapper
+import com.maino.evolve.learning.domain.model.EventType
+import org.junit.Assert.*
+import org.junit.Test
+
+class DeviceEventMapperTest {
+    @Test fun mapsStructuredScreenSignalsWithoutSummaryText() {
+        val source = DeviceEvent(
+            id = "1",
+            type = "SCREEN_ON",
+            source = "AndroidSystemBroadcast",
+            timestamp = 1_700_000_000_000L,
+            summary = "This text must not enter learning",
+            attributes = ""
+        )
+        val mapped = requireNotNull(DeviceEventMapper.map(source))
+        assertEquals(EventType.SCREEN_ON, mapped.type)
+        assertTrue(mapped.extras["signal_type"] == "SCREEN_ON")
+        assertFalse(mapped.extras.values.any { it.contains("text must not enter") })
+    }
+
+    @Test fun rejectsUnrecognisedEventsAndFiltersAttributes() {
+        val ignored = DeviceEvent("2", "OBSERVER_STARTED", "service", 1L, "summary", "token=secret")
+        assertNull(DeviceEventMapper.map(ignored))
+
+        val battery = DeviceEvent("3", "BATTERY_STATE", "service", 1L, "Battery=50%", "percent=50;private=message;plugged=true")
+        val mapped = requireNotNull(DeviceEventMapper.map(battery))
+        assertEquals("50", mapped.extras["percent"])
+        assertEquals("true", mapped.extras["plugged"])
+        assertFalse(mapped.extras.containsKey("private"))
+    }
+}
