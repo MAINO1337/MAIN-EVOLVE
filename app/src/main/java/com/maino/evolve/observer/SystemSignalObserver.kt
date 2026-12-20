@@ -4,11 +4,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.maino.evolve.data.EventRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -16,6 +19,22 @@ import java.util.concurrent.atomic.AtomicBoolean
 class SystemSignalObserver(context: Context, private val repository: EventRepository) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingEvents = Channel<ObservedEvent>(capacity = EVENT_QUEUE_CAPACITY)
+    private val eventWriter = scope.launch {
+        for (event in pendingEvents) {
+            runCatching {
+                repository.recordAt(
+                    event.type,
+                    "AndroidSystemBroadcast",
+                    event.summary,
+                    event.attributes,
+                    event.timestamp
+                )
+            }.onFailure { error ->
+                Log.w(TAG, "Could not persist system event type ${event.type}.", error)
+            }
+        }
+    }
     private val registered = AtomicBoolean(false)
 
     private val receiver = object : BroadcastReceiver() {
@@ -59,7 +78,31 @@ class SystemSignalObserver(context: Context, private val repository: EventReposi
         try { appContext.unregisterReceiver(receiver) } catch (_: IllegalArgumentException) { }
     }
 
+    /** Stop callbacks, drain queued observations in order, then release the writer scope. */
+    fun close() {
+        stop()
+        pendingEvents.close()
+        eventWriter.invokeOnCompletion { scope.cancel() }
+    }
+
     private fun record(type: String, summary: String, attributes: String = "") {
-        scope.launch { repository.record(type, "AndroidSystemBroadcast", summary, attributes) }
+        val result = pendingEvents.trySend(
+            ObservedEvent(type, summary, attributes, System.currentTimeMillis())
+        )
+        if (result.isFailure) {
+            Log.w(TAG, "System event queue unavailable; dropping event type $type.")
+        }
+    }
+
+    private data class ObservedEvent(
+        val type: String,
+        val summary: String,
+        val attributes: String,
+        val timestamp: Long
+    )
+
+    companion object {
+        private const val TAG = "SystemSignalObserver"
+        private const val EVENT_QUEUE_CAPACITY = 64
     }
 }
