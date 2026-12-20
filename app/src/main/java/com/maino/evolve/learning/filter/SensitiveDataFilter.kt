@@ -8,6 +8,9 @@ import com.maino.evolve.learning.domain.model.ActivityEvent
  */
 object SensitiveDataFilter {
     private val blockedPackages = setOf("com.android.systemui")
+    private val blockedPackageHints = listOf(
+        "bank", "wallet", "payment", "paypal", "password", "authenticator"
+    )
     private val sensitiveViewHints = listOf(
         "password", "passwd", "pin", "cvv", "card", "otp",
         "secret", "token", "credential", "auth"
@@ -20,6 +23,7 @@ object SensitiveDataFilter {
     fun sanitise(event: ActivityEvent): ActivityEvent? {
         val packageName = event.packageName?.lowercase()
         if (packageName in blockedPackages) return null
+        if (packageName != null && blockedPackageHints.any(packageName::contains)) return null
 
         val viewId = event.viewIdResourceName.orEmpty().lowercase()
         if (sensitiveViewHints.any(viewId::contains)) return null

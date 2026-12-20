@@ -20,6 +20,15 @@ class SensitiveDataFilterTest {
         assertEquals("WIFI", safe.extras["transport"])
     }
 
+    @Test fun financialAndCredentialPackagesAreRejected() {
+        val event = ActivityEvent(
+            timestamp = Instant.EPOCH,
+            type = EventType.APP_FOREGROUND,
+            packageName = "com.example.mobilewallet"
+        )
+        assertNull(SensitiveDataFilter.sanitise(event))
+    }
+
     @Test fun sensitiveViewAndEditorAreRejected() {
         val base = ActivityEvent( timestamp = Instant.EPOCH, type = EventType.UI_CLICK, packageName = "com.example.app" )
         assertNull(SensitiveDataFilter.sanitise(base.copy(viewIdResourceName = "login_password")))

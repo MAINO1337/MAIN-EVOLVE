@@ -3,6 +3,7 @@ package com.maino.evolve.learning.data
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.learning.domain.model.ActivityEvent
 import com.maino.evolve.learning.domain.model.EventType
+import com.maino.evolve.learning.filter.SensitiveDataFilter
 import java.time.Instant
 
 /**
@@ -34,12 +35,14 @@ object DeviceEventMapper {
             put("signal_type", event.type)
             attributes.filterKeys { it != "package" && it != "view_id" }.forEach { (key, value) -> put(key, value) }
         }
-        return ActivityEvent(
+        val mapped = ActivityEvent(
             timestamp = Instant.ofEpochMilli(event.timestamp),
             type = type,
             packageName = attributes["package"],
             viewIdResourceName = attributes["view_id"],
             extras = safeExtras
         )
+        // Apply the central privacy policy before any miner can see this event.
+        return SensitiveDataFilter.sanitise(mapped)
     }
 }

@@ -46,6 +46,28 @@ class DeviceEventMapperTest {
         assertTrue(mapped.extras.values.none { it.contains("compose") })
     }
 
+    @Test fun rejectsSensitivePackagesAndViewIdentifiersBeforeLearning() {
+        val bankEvent = DeviceEvent(
+            id = "6",
+            type = "APP_FOREGROUND",
+            source = "UsageStatsManager",
+            timestamp = 1_700_000_000_000L,
+            summary = "App opened",
+            attributes = "package=com.example.wallet"
+        )
+        assertNull(DeviceEventMapper.map(bankEvent))
+
+        val passwordClick = DeviceEvent(
+            id = "7",
+            type = "UI_CLICK",
+            source = "AccessibilityService",
+            timestamp = 1_700_000_000_000L,
+            summary = "A control was activated.",
+            attributes = "package=com.example.mail;view_id=com.example.mail:id/password"
+        )
+        assertNull(DeviceEventMapper.map(passwordClick))
+    }
+
     @Test fun rejectsUnrecognisedEventsAndFiltersAttributes() {
         val ignored = DeviceEvent("2", "OBSERVER_STARTED", "service", 1L, "summary", "token=secret")
         assertNull(DeviceEventMapper.map(ignored))
