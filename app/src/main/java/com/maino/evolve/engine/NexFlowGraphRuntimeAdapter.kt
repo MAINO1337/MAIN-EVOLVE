@@ -68,7 +68,7 @@ class NexFlowGraphRuntimeAdapter(
         AutomationBlockType.UI_GLOBAL_ACTION to ActionType.UI_GLOBAL_ACTION
     )
 
-    fun supports(flow: AutomationFlow): Boolean {
+    fun supports(flow: AutomationFlow, selectedTriggerId: String? = null): Boolean {
         if (!validator.validate(flow).valid) return false
         // Automate's "=expression" language is not NexFlow's "{{variable}}" language.
         // Preserve source semantics by routing those graphs through EVOLVE's native interpreter.
@@ -77,7 +77,8 @@ class NexFlowGraphRuntimeAdapter(
             }
         ) return false
         val triggers = flow.nodes.filter { it.type.family == "TRIGGER" }
-        return triggers.any { triggerNode ->
+        val selected = selectedTriggerId?.let { id -> triggers.filter { it.id == id } }?.takeIf { it.isNotEmpty() } ?: triggers
+        return selected.any { triggerNode ->
             val ordered = linearActionNodes(flow, triggerNode.id).getOrNull() ?: return@any false
             val firstActionIndex = ordered.indexOfFirst {
                 it.type == AutomationBlockType.SET_VARIABLE || actionTypes.containsKey(it.type)
