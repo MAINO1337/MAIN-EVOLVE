@@ -144,7 +144,8 @@ class AutomateThisLearningEngine(
         require(minimumOccurrences >= 2) { "minimumSequenceOccurrences must be at least 2" }
         val occurrences = segments.flatMap { segment ->
             sequenceDetector.detectSingleOccurrence(segment, maximumGapMillis)
-        }.groupingBy { it.firstEventType to it.secondEventType }.fold(0) { count, _ -> count + 1 }
+        }.groupingBy { it.firstEventType to it.secondEventType }
+            .fold(0) { count, pattern -> count + pattern.occurrences }
         return occurrences.entries.mapNotNull { (pair, count) ->
             if (count < minimumOccurrences) null
             else PatternSequence(pair.first, pair.second, count,
