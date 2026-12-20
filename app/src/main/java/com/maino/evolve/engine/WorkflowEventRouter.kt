@@ -61,6 +61,7 @@ object WorkflowEventRouter {
                 plugged == null || fields["plugged"]?.toBooleanStrictOrNull() == plugged.toBooleanStrict()
             }
             AutomationBlockType.POWER_CONNECTED -> eventType == "POWER_CONNECTED"
+            AutomationBlockType.POWER_DISCONNECTED -> eventType == "POWER_DISCONNECTED"
             AutomationBlockType.SCREEN_STATE -> {
                 val actual = when (eventType) {
                     "SCREEN_ON" -> "ON"
@@ -119,7 +120,7 @@ object WorkflowEventRouter {
     suspend fun route(context: Context, eventType: String, attributes: String = "") {
         val supported = setOf(
             "WIFI_CONNECTED", "WIFI_DISCONNECTED", "BATTERY_STATE", "BATTERY_CHANGED",
-            "POWER_CONNECTED", "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND",
+            "POWER_CONNECTED", "POWER_DISCONNECTED", "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND",
             "NOTIFICATION_RECEIVED"
         )
         if (eventType !in supported || attributes.length > MAX_ATTRIBUTE_LENGTH) return
