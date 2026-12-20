@@ -35,6 +35,7 @@ class DeviceObservationService : Service() {
         if (intent?.action == ACTION_STOP) {
             getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
                 .putBoolean(OBSERVATION_ENABLED, false).apply()
+            com.maino.evolve.learning.worker.LearningWorkScheduler.cancel(applicationContext)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
