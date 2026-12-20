@@ -50,8 +50,13 @@ object ActionCapabilityRegistry {
             AutomationBlockType.TRIGGER,
             AutomationBlockType.WIFI_CONNECTED,
             AutomationBlockType.WIFI_DISCONNECTED,
+            AutomationBlockType.NETWORK_AVAILABLE,
+            AutomationBlockType.NETWORK_LOST,
+            AutomationBlockType.NETWORK_VALIDATED,
+            AutomationBlockType.NETWORK_UNVALIDATED,
             AutomationBlockType.BATTERY_CHANGED,
             AutomationBlockType.POWER_CONNECTED,
+            AutomationBlockType.POWER_DISCONNECTED,
             AutomationBlockType.SCREEN_STATE,
             AutomationBlockType.TIME_OF_DAY ->
                 if (environment.observationEnabled || type == AutomationBlockType.TIME_OF_DAY) {
