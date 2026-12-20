@@ -48,8 +48,12 @@ class AutomateThisLearningEngine(
         val analysisEvents = autonomousSegments.flatten()
         val captureEvents = capture?.events.orEmpty()
 
+        // Mine repeated sequences per bounded task session, not across the
+        // entire autonomous timeline. Otherwise a daily routine appears only
+        // once because the detector sees all days as one long segment.
+        val sessions = autonomousSegments.flatMap { taskSessionAnalyzer.analyse(it) }
         val backgroundSequences = aggregateAutonomousSequences(
-            autonomousSegments,
+            sessions.map { it.events },
             minimumSequenceOccurrences,
             maximumSequenceGapMillis
         )
@@ -64,7 +68,6 @@ class AutomateThisLearningEngine(
             }
             .sortedWith(compareByDescending<PatternSequence> { it.occurrences }.thenBy { it.key })
 
-        val sessions = autonomousSegments.flatMap { taskSessionAnalyzer.analyse(it) }
         val activityHypotheses = activityInferenceEngine.infer(sessions)
         val recurringTaskPatterns = recurringTaskPatternAnalyzer.analyse(sessions)
         val recurrence = recurrenceAnalyzer.analyze(
