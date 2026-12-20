@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.maino.evolve.data.EvolveDatabase
+import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.learning.data.LearningAnalysisCoordinator
 
 /** Periodically mines only locally stored events; it never performs device actions. */
@@ -16,7 +17,8 @@ class LearningAnalysisWorker(
             val database = EvolveDatabase.getInstance(applicationContext)
             val coordinator = LearningAnalysisCoordinator(
                 database.eventDao(),
-                database.learningProposalDao()
+                database.learningProposalDao(),
+                WorkflowRepository(database.workflowDao())
             )
             coordinator.analyseSince()
             coordinator.enforceRetention()
