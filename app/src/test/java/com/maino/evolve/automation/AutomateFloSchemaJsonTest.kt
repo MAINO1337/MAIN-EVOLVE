@@ -39,4 +39,50 @@ class AutomateFloSchemaJsonTest {
             )
         }
     }
+
+    @Test fun rejectsDuplicateStructFieldsAndStructsWithoutOperations() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf"},{"f":"x","op":"svar32"}]}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct"}}"""
+            )
+        }
+    }
+
+    @Test fun rejectsOperationsOnNonStructEntries() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"singleton","ops":[{"f":"x","op":"utf"}]}}"""
+            )
+        }
+    }
+
+    @Test fun rejectsUnverifiedPrimitiveAndBuiltinHandlers() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.CustomPrimitive","kind":"prim"}}"""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.CustomBuiltin","kind":"builtin","builtin":"guess"}}"""
+            )
+        }
+    }
+
+    @Test fun permitsLegacyPairMetadataOnlyOnVarargs() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomateFloSchemaJson.parse(
+                """{"1000":{"id":1000,"cls":"example.Bad","kind":"struct","ops":[{"f":"x","op":"utf","legacy2":35}]}}"""
+            )
+        }
+        val schema = AutomateFloSchemaJson.parse(
+            """{"1000":{"id":1000,"cls":"example.Legacy","kind":"struct","ops":[{"f":"args","op":"varargs","legacy2":35}]}}"""
+        )
+        assertEquals(35, schema.entries.getValue(1000).operations.single().legacyPairBefore)
+    }
 }
