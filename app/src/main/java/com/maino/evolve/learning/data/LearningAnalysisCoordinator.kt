@@ -5,6 +5,7 @@ import com.maino.evolve.data.LearningProposalDao
 import com.maino.evolve.data.LearningProposalEntity
 import com.maino.evolve.learning.domain.SequenceBuilder
 import com.maino.evolve.learning.domain.miner.FrequencySequenceMiner
+import com.maino.evolve.learning.domain.miner.TemporalRoutineDetector
 import com.maino.evolve.learning.domain.model.ProposalStatus
 import com.maino.evolve.learning.domain.proposal.ProposalGenerator
 import kotlinx.coroutines.flow.Flow
@@ -43,10 +44,15 @@ class LearningAnalysisCoordinator(
             return LearningRunSummary(storedEvents.size, events.size, 0, 0, 0)
         }
 
-        val patterns = FrequencySequenceMiner(
+        val frequencyPatterns = FrequencySequenceMiner(
             minSupport = MINIMUM_SUPPORT,
             zoneId = zoneId
         ).mine(sessions)
+        val temporalPatterns = TemporalRoutineDetector(
+            minSupport = TEMPORAL_MINIMUM_SUPPORT,
+            zoneId = zoneId
+        ).mine(sessions)
+        val patterns = (frequencyPatterns + temporalPatterns).distinctBy { it.id }
         val generator = ProposalGenerator()
         var inserted = 0
         patterns.asSequence()
@@ -101,6 +107,7 @@ class LearningAnalysisCoordinator(
         const val MINIMUM_EVENTS = 10
         const val MINIMUM_SUPPORT = 3
         const val MINIMUM_CONFIDENCE = 0.45f
+        const val TEMPORAL_MINIMUM_SUPPORT = 4
         const val DEFAULT_RETENTION_DAYS = 21
         const val DEFAULT_LOOKBACK_SECONDS = 14L * 86_400L
     }
