@@ -33,7 +33,21 @@ object WorkflowEventRouter {
             return actual != null && actual == expected
         }
 
+        fun networkStateFiltersMatch(): Boolean {
+            for (key in listOf("wifi", "validated", "metered")) {
+                val expected = configured(key).takeIf { it.isNotBlank() } ?: continue
+                val expectedBoolean = expected.toBooleanStrictOrNull() ?: return false
+                val actualBoolean = fields[key]?.toBooleanStrictOrNull() ?: return false
+                if (actualBoolean != expectedBoolean) return false
+            }
+            return true
+        }
+
         return when (triggerType) {
+            AutomationBlockType.NETWORK_AVAILABLE -> eventType == "NETWORK_AVAILABLE" && networkStateFiltersMatch()
+            AutomationBlockType.NETWORK_LOST -> eventType == "NETWORK_LOST" && networkStateFiltersMatch()
+            AutomationBlockType.NETWORK_VALIDATED -> eventType == "NETWORK_VALIDATED" && networkStateFiltersMatch()
+            AutomationBlockType.NETWORK_UNVALIDATED -> eventType == "NETWORK_UNVALIDATED" && networkStateFiltersMatch()
             AutomationBlockType.WIFI_CONNECTED ->
                 eventType == "WIFI_CONNECTED" && exactFilter("ssid", "ssid", "wifissid")
             AutomationBlockType.WIFI_DISCONNECTED ->
@@ -119,7 +133,8 @@ object WorkflowEventRouter {
 
     suspend fun route(context: Context, eventType: String, attributes: String = "") {
         val supported = setOf(
-            "WIFI_CONNECTED", "WIFI_DISCONNECTED", "BATTERY_STATE", "BATTERY_CHANGED",
+            "WIFI_CONNECTED", "WIFI_DISCONNECTED", "NETWORK_AVAILABLE", "NETWORK_LOST",
+            "NETWORK_VALIDATED", "NETWORK_UNVALIDATED", "BATTERY_STATE", "BATTERY_CHANGED",
             "POWER_CONNECTED", "POWER_DISCONNECTED", "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND",
             "NOTIFICATION_RECEIVED"
         )

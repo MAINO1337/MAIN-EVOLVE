@@ -17,6 +17,11 @@ class WorkflowEventRouterHardeningTest {
         ))
     }
 
+    @Test fun wifiSsidFilterDoesNotMatchWhenObserverHasNoSsidAttribute() {
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.WIFI_CONNECTED,
+            mapOf("ssid" to "Home"), "WIFI_CONNECTED", "wifi=true;validated=true;metered=false"))
+    }
+
     @Test fun wifiTriggerAcceptsLegacyUnfilteredEvent() {
         assertTrue(WorkflowEventRouter.matches(
             AutomationBlockType.WIFI_DISCONNECTED, emptyMap(), "WIFI_DISCONNECTED", ""

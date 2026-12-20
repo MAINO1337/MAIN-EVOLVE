@@ -30,6 +30,31 @@ class WorkflowEventRouterTest {
         assertFalse(WorkflowEventRouter.matches(AutomationBlockType.SCREEN_STATE, mapOf("state" to "OFF"), "SCREEN_ON", ""))
     }
 
+    @Test fun routesDefaultNetworkAvailabilityAndLoss() {
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_AVAILABLE, emptyMap(), "NETWORK_AVAILABLE", ""))
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_LOST, emptyMap(), "NETWORK_LOST", ""))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_AVAILABLE, emptyMap(), "NETWORK_LOST", ""))
+    }
+
+    @Test fun routesValidatedInternetTransitionsWithCapabilityFilters() {
+        val attributes = "wifi=true;validated=true;metered=false"
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_VALIDATED,
+            mapOf("wifi" to "true", "metered" to "false"), "NETWORK_VALIDATED", attributes))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_VALIDATED,
+            mapOf("wifi" to "false"), "NETWORK_VALIDATED", attributes))
+        assertTrue(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_UNVALIDATED,
+            emptyMap(), "NETWORK_UNVALIDATED", "wifi=false;validated=false;metered=true"))
+    }
+
+    @Test fun networkCapabilityFiltersFailClosedWhenMissingOrMalformed() {
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_VALIDATED,
+            mapOf("wifi" to "true"), "NETWORK_VALIDATED", "validated=true"))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_VALIDATED,
+            mapOf("wifi" to "yes"), "NETWORK_VALIDATED", "wifi=true;validated=true;metered=false"))
+        assertFalse(WorkflowEventRouter.matches(AutomationBlockType.NETWORK_AVAILABLE,
+            mapOf("wifi" to "true"), "NETWORK_AVAILABLE", ""))
+    }
+
     @Test fun supportsMultipleOrEntryTriggersWithoutRequiringExactlyOne() {
         val nodes = listOf(
             com.maino.evolve.automation.AutomationNode(type = AutomationBlockType.WIFI_CONNECTED),
