@@ -26,12 +26,12 @@ class AutomationFlowCodecTest {
         assertEquals(original.connections.map { it.copy(sourceJson = null) }, decoded.connections.map { it.copy(sourceJson = null) })
         assertEquals(original.variables, decoded.variables)
         assertEquals(original.constraints, decoded.constraints)
-        val secondPass = AutomationFlowCodec.encode(AutomationFlowCodec.decode(AutomationFlowCodec.encode(decoded)))
-        assertEquals(AutomationFlowCodec.encode(decoded), secondPass)
+        val encoded = AutomationFlowCodec.encode(decoded)
+        assertEquals(encoded, AutomationFlowCodec.encode(AutomationFlowCodec.decode(encoded)))
     }
 
     @Test fun migratesLegacyStepLists() {
-        val flow = AutomationFlowCodec.decode("TRIGGER:NETWORK_LOST\\nCHECK_NETWORK\\nRECORD_EVENT\\nEND")
+        val flow = AutomationFlowCodec.decode("TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nRECORD_EVENT\nEND")
         assertEquals(4, flow.nodes.size)
         assertEquals(AutomationBlockType.TRIGGER, flow.nodes.first().type)
         assertEquals(AutomationBlockType.END, flow.nodes.last().type)
@@ -40,9 +40,9 @@ class AutomationFlowCodecTest {
 
     @Test fun rejectsNativeGraphsAboveBlockLimit() {
         val nodes = (0..AutomationFlowCodec.MAX_BLOCKS).joinToString(",") { index ->
-            "{\\"id\\":\\"n$index\\",\\"type\\":\\"TRIGGER\\"}"
+            """{"id":"n$index","type":"TRIGGER"}"""
         }
-        val json = "{\\"format\\":\\"MAINO_FLOW\\",\\"version\\":1,\\"name\\":\\"large\\",\\"nodes\\":[$nodes]}"
+        val json = """{"format":"MAINO_FLOW","version":1,"name":"large","nodes":[$nodes]}"""
         val error = runCatching { AutomationFlowCodec.decode(json) }.exceptionOrNull()
         assertNotNull(error)
     }
@@ -51,7 +51,8 @@ class AutomationFlowCodecTest {
         val raw = """
             {
               "format":"MAINO_FLOW","version":1,"id":"fixture","name":"BingoNight",
-              "vendorMetadata":{"schema":"vendor-7","flags":[1,true,{"x":"y"}]},\n              "vendorLabel":"keep me",
+              "vendorMetadata":{"schema":"vendor-7","flags":[1,true,{"x":"y"}]},
+              "vendorLabel":"keep me",
               "nodes":[
                 {"id":"start","type":"TRIGGER","title":"Start","config":{"enabled":true,"threshold":7}},
                 {"id":"vendor-block","type":"AUTOMATE_RANDOM_BLOCK","title":"Vendor block",
@@ -72,7 +73,8 @@ class AutomationFlowCodecTest {
         assertEquals(1, opaque.getJSONObject("config").getJSONArray("options").getInt(0))
         assertTrue(opaque.getJSONObject("vendorPayload").getBoolean("opaque"))
         assertEquals(42, encoded.getJSONArray("connections").getJSONObject(0).getInt("wireId"))
-        assertEquals("vendor-7", encoded.getJSONObject("vendorMetadata").getString("schema"))\n        assertEquals("keep me", encoded.getString("vendorLabel"))
+        assertEquals("vendor-7", encoded.getJSONObject("vendorMetadata").getString("schema"))
+        assertEquals("keep me", encoded.getString("vendorLabel"))
         assertEquals(0, encoded.getJSONObject("variables").getInt("attempts"))
         assertTrue(encoded.getJSONObject("variables").getJSONObject("settings").getBoolean("retry"))
     }
@@ -96,7 +98,7 @@ class AutomationFlowCodecTest {
     }
 
     @Test fun rejectsUnknownNativeFormat() {
-        val error = runCatching { AutomationFlowCodec.decode("{\\"format\\":\\"NOT_MAINS\\"}") }.exceptionOrNull()
+        val error = runCatching { AutomationFlowCodec.decode("""{"format":"NOT_MAINS"}""") }.exceptionOrNull()
         assertNotNull(error)
     }
 }
