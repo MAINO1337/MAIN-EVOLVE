@@ -76,7 +76,9 @@ class MainActivity : ComponentActivity() {
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
-        var pendingExportFilename by mutableStateOf("automation.maino.json")\n        var pendingExportBytes by mutableStateOf<ByteArray?>(null)\n        var pendingBinaryFilename by mutableStateOf("automation.flo")
+        var pendingExportFilename by mutableStateOf("automation.maino.json")
+        var pendingExportBytes by mutableStateOf<ByteArray?>(null)
+        var pendingBinaryFilename by mutableStateOf("automation.flo")
 
         setContent {
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -117,7 +119,7 @@ class MainActivity : ComponentActivity() {
                                                 else -> "PARTIAL — TRAILING DATA"
                                             })
                                             put("decodedBlockCount", result.parsedBlocks.size.toString())
-                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("\\n") { block ->
+                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("\n") { block ->
                                                 val links = block.connections.entries.joinToString { it.key + " → #" + it.value }
                                                 val fields = block.fields.filterValues { it.isNotBlank() }
                                                     .entries.joinToString { it.key + "=" + it.value.take(120) }
