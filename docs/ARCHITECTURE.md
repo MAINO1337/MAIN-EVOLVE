@@ -9,7 +9,7 @@
 - Typed AutomationFlow graph with block IDs, connectors, variables, constraints, and source-format metadata.
 - JSON codec and legacy line-list migration.
 - MacroDroid-inspired trigger/action/constraint interchange adapter.
-- Automate .flo binary signature/header recognition and opaque-source preservation.
+- Bounded Automate .flo v114 object-graph reader with a small verified serializer registry, conservative native translator, and original-source preservation.
 - Shizuku permission-state bridge and allow-listed diagnostic process runner.
 - Virtual-only AutomationFlowSimulator.
 
@@ -19,15 +19,15 @@ The simulator starts from a trigger, traverses graph connectors, evaluates suppo
 ## Import/export
 MAINO native flows use versioned JSON. Legacy line-based workflow drafts are migrated into native nodes when opened.
 MacroDroid-inspired interchange JSON maps a trigger, action array, and constraint array to the same graph. It is not the MacroDroid proprietary encrypted full-backup format.
-LlamaLab .flo uses a binary object graph with versioned block serialization and object back-references. The current reader validates the file signature and header, then preserves original bytes as an opaque attachment. Full block decoding requires a per-block registry and real Automate import validation; unsupported blocks must not be dropped or guessed.
+LlamaLab .flo uses a binary object graph with versioned block serialization and object back-references. EVOLVE currently verifies version 114 and parses a limited registry of 13 serializer/object IDs. The native translator maps five supported block types to editable native nodes; unmapped or unsupported content remains opaque, with original source bytes preserved for exact source export. This is not a general .flo writer, and edits to a translated native graph do not update the original binary. Real Automate app validation and broader real-world fixture coverage remain outstanding.
 
 ## Shizuku and terminal
-The app declares the Shizuku provider and checks binder availability and permission state. The read-only diagnostic terminal requests Shizuku permission only after a user action and passes commands through an exact allow-list. A separate Rish path can install a shell script and DEX into app-private storage, then run user-entered commands after a per-command confirmation. Rish execution has a 15-second timeout and a 12,000-character output cap; it is not restricted to the diagnostic allow-list and can perform actions allowed by the current Shizuku privilege level. Current Rish file checks validate basic script/DEX structure, not cryptographic authenticity; only trusted official distribution files should be installed. UserService migration and real-device compatibility tests remain outstanding. Shizuku ADB privilege is not root and cannot access arbitrary app-private data.
+The app declares the Shizuku provider and checks binder availability and permission state. The read-only diagnostic terminal requests Shizuku permission only after a user action and passes commands through an exact allow-list. A separate Rish path installs a shell script and DEX into app-private storage, then runs user-entered commands after a per-command confirmation. Rish execution has a 15-second timeout and a 12,000-character output cap; it is not restricted to the diagnostic allow-list and can perform actions allowed by the current Shizuku privilege level. Current Rish file checks validate basic script/DEX structure, not cryptographic authenticity; only trusted official distribution files should be installed. UserService migration and real-device compatibility tests remain outstanding. Shizuku ADB privilege is not root and cannot access arbitrary app-private data.
 
 ## Outstanding work before release
-- Complete Automate .flo reader/writer with verified block registry and real-app fixture tests.
+- Expand the partial Automate .flo v114 reader and translator, implement a safe writer only after format semantics are verified, and validate representative fixtures in the real Automate app.
 - MacroDroid native backup compatibility, subject to documented format and licensing constraints.
-- Interactive Rish setup/import and Shizuku UserService integration.
+- Improve trusted Rish setup/import, cryptographic provenance checks and Shizuku UserService integration.
 - Full drag/drop canvas, branch editor, loop builder, and runtime scheduling.
 - Real action adapters with explicit per-action consent, Android permission checks, audit logs, cancellation, and rollback where possible.
 - HONOR GFY-LX2 validation of the user-enabled special-use foreground observation service, notification controls, Doze behavior, and OEM battery restrictions. The special-use subtype requires Play Console review if distributed through Google Play.

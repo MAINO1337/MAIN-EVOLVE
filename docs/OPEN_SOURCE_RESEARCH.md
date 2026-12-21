@@ -44,7 +44,7 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 - Project: https://github.com/stevendejongnl/automate-flo
 - Research finding: reverse-engineered reader/writer for LlamaLab Automate .flo files. Its README describes a binary envelope with big-endian magic/version, signed and unsigned LEB128 varints, object references/back-references, and per-block serializers. The project reports 90 of 423 block types supported and fixture-based import validation against a real Automate installation.
 - Licence status: no repository licence was declared in GitHub repository metadata at review time. EVOLVE therefore does not copy or vendor its source code.
-- Integration decision: use its public format research as a lead for an independently implemented parser, then validate every supported block with real .flo fixtures and round-trip tests. Current EVOLVE support remains header recognition and opaque-byte preservation only. Do not claim full .flo compatibility.
+- Integration decision: use its public format research as a lead for an independently implemented parser. Current EVOLVE support verifies v114 and implements a limited registry of 13 serializer/object IDs; the native translator maps five block types, leaving other content opaque. Original source bytes are preserved for exact source export, but this is not a general .flo writer. Expand support only with verified field layouts, connector semantics and representative real-world fixtures. Do not claim full .flo compatibility.
 - Important distinction: the .flo format is undocumented and reverse-engineered; parser self-consistency is not sufficient. Real Automate import acceptance is the strongest compatibility test.
 
 ### Android UsageStats and Accessibility policy
