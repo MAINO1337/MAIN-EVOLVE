@@ -33,12 +33,14 @@ class EvolveDatabaseInstrumentedTest {
             id = "test-draft",
             name = "Network test",
             steps = "TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nEND",
-            createdAt = 100L
+            createdAt = 100L,
+            userPurpose = "Reconnect the device after a network drop."
         )
         database.workflowDao().upsert(draft)
         val stored = database.workflowDao().observeAll().first()
         assertEquals(1, stored.size)
         assertEquals(draft, stored.single())
+        assertEquals("Reconnect the device after a network drop.", stored.single().userPurpose)
     }
 
     @Test fun deviceEventsCanBePersistedAndCounted() = runBlocking {
