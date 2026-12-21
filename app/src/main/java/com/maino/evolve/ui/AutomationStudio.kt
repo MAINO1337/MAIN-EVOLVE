@@ -213,8 +213,12 @@ fun AutomationStudio(
                         val reserved = SafeConditionExpression.builtInVariableNames
                         if (key.isBlank()) {
                             status = "VARIABLE NAME REQUIRED"
+                        } else if (!SafeConditionExpression.isValidVariableName(key)) {
+                            status = "INVALID VARIABLE NAME: use letters, numbers, underscores or dot-separated names"
                         } else if (key in reserved) {
                             status = "RESERVED DEVICE VARIABLE: " + key
+                        } else if (flowVariables.size >= 250 && key !in flowVariables) {
+                            status = "FLOW VARIABLE LIMIT REACHED"
                         } else {
                             flowVariables = flowVariables + (key to variableValue)
                             variableName = ""
@@ -223,7 +227,8 @@ fun AutomationStudio(
                             status = "VARIABLE SAVED: " + key
                         }
                     },
-                    enabled = variableName.isNotBlank(),
+                    enabled = variableName.isNotBlank() &&
+                        (variableName.trim() in flowVariables || flowVariables.size < 250),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("ADD / UPDATE VARIABLE") }
                 flowVariables.toSortedMap().forEach { (key, value) ->
