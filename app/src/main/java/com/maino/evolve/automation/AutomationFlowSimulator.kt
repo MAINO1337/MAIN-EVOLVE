@@ -21,11 +21,23 @@ class AutomationFlowSimulator(
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500
 ) {
+    init {
+        require(maxSteps in 1..10_000) { "Simulation step budget must be between 1 and 10,000." }
+    }
+
     fun run(
         flow: AutomationFlow,
         trigger: String,
         initialState: VirtualDeviceState = VirtualDeviceState()
     ): AutomationSimulationResult {
+        if (initialState.batteryPercent !in 0..100) {
+            return AutomationSimulationResult(
+                false,
+                listOf("BLOCKED: virtual battery percentage must be between 0 and 100."),
+                initialState,
+                "Invalid virtual device state."
+            )
+        }
         val validation = validator.validate(flow)
         if (!validation.valid) {
             return AutomationSimulationResult(
@@ -49,8 +61,15 @@ class AutomationFlowSimulator(
         )
 
         var state = initialState
-        var currentId = flow.connections.firstOrNull { it.fromNodeId == start.id && it.fromPort == "NEXT" }?.toNodeId
-        val trace = mutableListOf("TRIGGER MATCH: " + trigger)
+        var currentId = edge(flow, start.id, "NEXT")
+        val trace = mutableListOf(
+            "SANDBOX ONLY: no Android services or external actions are invoked.",
+            "TRIGGER MATCH: " + trigger,
+            "VIRTUAL STATE: battery=" + initialState.batteryPercent +
+                "% • wifi=" + initialState.wifiSsid.ifBlank { "disconnected/unknown" } +
+                " • network=" + initialState.networkAvailable +
+                " • charging=" + initialState.charging
+        )
         val visits = mutableMapOf<String, Int>()
         var steps = 0
 
