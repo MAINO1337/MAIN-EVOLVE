@@ -1,6 +1,6 @@
 package com.maino.evolve.automation
 
-import org.junit.Assert.*
+import org.junit.Assert.*\nimport org.json.JSONObject
 import org.junit.Test
 
 class AutomationFlowCodecTest {
@@ -37,6 +37,54 @@ class AutomationFlowCodecTest {
         val json = "{\"format\":\"MAINO_FLOW\",\"version\":1,\"name\":\"large\",\"nodes\":[$nodes]}"
         val error = runCatching { AutomationFlowCodec.decode(json) }.exceptionOrNull()
         assertNotNull(error)
+    }
+
+    @Test fun preservesUnknownNodeTypesTypedConfigAndVendorMetadata() {
+        val raw = """
+            {
+              "format":"MAINO_FLOW","version":1,"id":"fixture","name":"BingoNight",
+              "vendorMetadata":{"schema":"vendor-7","flags":[1,true,{"x":"y"}]},
+              "nodes":[
+                {"id":"start","type":"TRIGGER","title":"Start","config":{"enabled":true,"threshold":7}},
+                {"id":"vendor-block","type":"AUTOMATE_RANDOM_BLOCK","title":"Vendor block",
+                 "config":{"options":[1,2,3],"settings":{"mode":"safe"}},
+                 "vendorPayload":{"opaque":true,"items":["a","b"]}}
+              ],
+              "connections":[{"from":"start","port":"NEXT","to":"vendor-block","wireId":42}],
+              "variables":{"attempts":0,"settings":{"retry":true}},
+              "constraints":["LOCAL_ONLY"]
+            }
+        """.trimIndent()
+
+        val decoded = AutomationFlowCodec.decode(raw)
+        assertEquals(AutomationBlockType.OPAQUE_IMPORTED, decoded.nodes[1].type)
+        val encoded = JSONObject(AutomationFlowCodec.encode(decoded))
+        val opaque = encoded.getJSONArray("nodes").getJSONObject(1)
+        assertEquals("AUTOMATE_RANDOM_BLOCK", opaque.getString("type"))
+        assertEquals(true, opaque.getJSONObject("config").getJSONArray("options").get(0) == 1)
+        assertTrue(opaque.getJSONObject("vendorPayload").getBoolean("opaque"))
+        assertEquals(42, encoded.getJSONArray("connections").getJSONObject(0).getInt("wireId"))
+        assertEquals("vendor-7", encoded.getJSONObject("vendorMetadata").getString("schema"))
+        assertEquals(0, encoded.getJSONObject("variables").getInt("attempts"))
+        assertTrue(encoded.getJSONObject("variables").getJSONObject("settings").getBoolean("retry"))
+    }
+
+    @Test fun editingKnownConfigKeepsUnknownNodeAndRootFields() {
+        val raw = """
+            {"format":"MAINO_FLOW","version":1,"name":"editable",
+             "futureRoot":{"retained":true},
+             "nodes":[{"id":"start","type":"TRIGGER","title":"Start","config":{"enabled":true},
+                       "futureNode":{"retained":true}}]}
+        """.trimIndent()
+        val decoded = AutomationFlowCodec.decode(raw)
+        val edited = decoded.copy(nodes = decoded.nodes.map {
+            it.copy(config = mapOf("enabled" to "false"))
+        })
+        val encoded = JSONObject(AutomationFlowCodec.encode(edited))
+        val node = encoded.getJSONArray("nodes").getJSONObject(0)
+        assertEquals("false", node.getJSONObject("config").getString("enabled"))
+        assertTrue(node.getJSONObject("futureNode").getBoolean("retained"))
+        assertTrue(encoded.getJSONObject("futureRoot").getBoolean("retained"))
     }
 
     @Test fun rejectsUnknownNativeFormat() {
