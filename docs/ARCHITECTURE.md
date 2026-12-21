@@ -98,3 +98,12 @@ The BingoNight regression currently exercises a synthetic, complex native graph 
 ### Multi-entry workflow graphs
 
 The native graph validator accepts multiple independent trigger nodes. Reachability is evaluated from every trigger root, so valid branches rooted at a secondary trigger are no longer rejected as dead graph data. The virtual simulator selects the entry whose declared event/filter or trigger type matches the supplied event, and rejects unmatched events with the available entry set. This remains virtual-only execution; no real device action is enabled by this change.
+
+
+### LlamaLab Automate binary import (bounded partial decoder)
+
+The `.flo` reader follows the publicly documented `LAFl` envelope, big-endian version field, zig-zag signed LEB128 values, unsigned LEB128 lengths, and serializer object references. The Android implementation is independently written; it does not embed the Python source or decompiled proprietary app code from the external reverse-engineering project. That public repository currently has no declared GitHub license, so its source files are not vendored or copied. The external research is used as a technical format reference only.
+
+The first Android registry decodes FlowBeginning (1072), Delay (1046), Kill app (1221), Wi-Fi network connected (1146), Car mode enabled (1201), Show toast (1120), and Assign variable (1012), plus the primitive expression wrappers used by those blocks. It resolves serializer object back-references and exposes statement IDs, layout coordinates, supported fields, and branch/next links for inspection. Input size, object count, string length, nesting depth, and varint width are bounded.
+
+Unknown object types stop parsing at the exact byte offset. Previously decoded blocks are exposed as a partial inspection result, while the original `.flo` bytes remain stored unchanged. The Automation Studio displays the partial graph and can export the exact original `.flo` file. Partial decoding is not equivalent to full Automate compatibility: unsupported block serializers are not skipped or rewritten, and imported flows are not executable. Additional block types require independently verified field layouts and real Automate acceptance fixtures.
