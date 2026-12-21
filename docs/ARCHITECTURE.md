@@ -86,3 +86,10 @@ Only inferred proposals use the guarded lifecycle: DRAFT → REVIEWED → APPROV
 
 APPROVED means the user explicitly accepted the proposal as a design. It does not enable execution, scheduling, Shizuku commands, or device permissions. Simulation remains a separate, virtual-only operation. Imported and manual workflows do not receive inferred-proposal review controls.
 Evolution seed selection follows the same lifecycle boundary: inferred proposals must reach APPROVED before they can seed a genome; unreviewed proposals and archived workflows are excluded. Manual and imported records are eligible only while in DRAFT. The evolution engine still independently validates each candidate against the sandbox allow-list and structural requirements. This is population experimentation only, not device execution.
+
+
+### Lossless native graph import/export
+
+The native JSON codec retains each imported node and connector's original JSON payload, including fields not understood by the current editor. Unknown node type identifiers remain opaque and are written back using their original type name rather than being rewritten as a generic block. Typed configuration and variable values, unknown root-level extension values, and constraint payloads are preserved when unchanged. If a known node configuration is edited, only that configuration is rebuilt; unrelated node/vendor metadata remains intact. This is forward-compatible native interchange preservation, not a claim that MAINO EVOLVE can decode or execute unknown blocks.
+
+The BingoNight regression currently exercises a synthetic, complex native graph containing an unknown block type, nested typed configuration, connector metadata, variables, and vendor extensions. It is not an authentic LlamaLab .flo binary fixture. The real .flo reader remains header recognition plus opaque byte preservation until an actual fixture can be tested against a verified block registry; no unknown binary structures are guessed or discarded.
