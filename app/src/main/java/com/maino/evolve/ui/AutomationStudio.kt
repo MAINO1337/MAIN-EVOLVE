@@ -256,7 +256,7 @@ fun AutomationStudio(
                     )
                     if (node.type == AutomationBlockType.BRANCH || node.type == AutomationBlockType.CONDITION) {
                         Text(
-                            "Condition syntax: battery <= 20 && charging == false • use ==, !=, >, >=, <, <=, &&, ||, ! and parentheses. Text values need quotes; variable names must exist in the sandbox state.",
+                            "Condition syntax: battery <= 20 && charging == false • built-ins: battery, batteryPercent, charging, wifiSsid, networkAvailable, simulatedLogEntries. Also supports flow variables. Operators: ==, !=, >, >=, <, <=, &&, ||, ! and parentheses. Text values need quotes.",
                             color = Color(0xFF91A3AE),
                             fontSize = 10.sp
                         )
