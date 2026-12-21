@@ -120,6 +120,19 @@ class MainActivity : ComponentActivity() {
                                                 else -> "PARTIAL — TRAILING DATA"
                                             })
                                             put("decodedBlockCount", result.parsedBlocks.size.toString())
+                                            put("parsedBlocksJson", org.json.JSONArray().also { array ->
+                                                result.parsedBlocks.forEach { block ->
+                                                    array.put(org.json.JSONObject().apply {
+                                                        put("statementId", block.statementId)
+                                                        put("typeId", block.typeId)
+                                                        put("typeName", block.typeName)
+                                                        put("cellX", block.cellX)
+                                                        put("cellY", block.cellY)
+                                                        put("fields", org.json.JSONObject(block.fields))
+                                                        put("connections", org.json.JSONObject(block.connections))
+                                                    })
+                                                }
+                                            }.toString())
                                             put("decodedBlocks", result.parsedBlocks.take(40).joinToString("\n") { block ->
                                                 val links = block.connections.entries.joinToString { it.key + " → #" + it.value }
                                                 val fields = block.fields.filterValues { it.isNotBlank() }
@@ -271,8 +284,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onExportOriginalFlo = { flow ->
                         val encoded = flow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
-                            ?.config?.get("rawBase64")
-                        if (flow.sourceFormat != "LLAMALAB_FLO_OPAQUE" || encoded.isNullOrBlank()) {
+                            ?.config?.get("rawBase64") ?: flow.sourceExtensions["originalFloBase64"]?.let { raw ->\n                                runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()\n                            }
+                        if (!flow.sourceFormat.startsWith("LLAMALAB_FLO") || encoded.isNullOrBlank()) {
                             Toast.makeText(this@MainActivity, "No original Automate .flo attachment is available.", Toast.LENGTH_LONG).show()
                         } else {
                             lifecycleScope.launch(Dispatchers.Default) {
