@@ -2,6 +2,9 @@ package com.maino.evolve.data
 
 import android.content.Context
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -69,5 +72,72 @@ class EvolveDatabaseInstrumentedTest {
         database.genomeDao().upsert(record)
         assertEquals(record, database.genomeDao().observeRecent().first().single())
         assertEquals(record, database.genomeDao().getRecent().single())
+    }
+
+    @Test fun version4DatabaseMigratesPurposeColumnAndPreservesExistingDraft() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "maino-evolve-migration-4-5-test.db"
+        context.deleteDatabase(databaseName)
+
+        val legacyHelper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(databaseName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            "CREATE TABLE device_events (" +
+                                "id TEXT NOT NULL, type TEXT NOT NULL, source TEXT NOT NULL, " +
+                                "timestamp INTEGER NOT NULL, summary TEXT NOT NULL, attributes TEXT NOT NULL, " +
+                                "PRIMARY KEY(id))"
+                        )
+                        db.execSQL(
+                            "CREATE TABLE workflow_records (" +
+                                "id TEXT NOT NULL, name TEXT NOT NULL, steps TEXT NOT NULL, " +
+                                "createdAt INTEGER NOT NULL, status TEXT NOT NULL, generation INTEGER NOT NULL, " +
+                                "parentIds TEXT NOT NULL, origin TEXT NOT NULL DEFAULT 'MANUAL', " +
+                                "updatedAt INTEGER NOT NULL DEFAULT 0, reviewedAt INTEGER, approvedAt INTEGER, " +
+                                "PRIMARY KEY(id))"
+                        )
+                        db.execSQL(
+                            "CREATE TABLE genome_records (" +
+                                "id TEXT NOT NULL, genes TEXT NOT NULL, parentIds TEXT NOT NULL, " +
+                                "generation INTEGER NOT NULL, fitness REAL NOT NULL, createdAt INTEGER NOT NULL, " +
+                                "PRIMARY KEY(id))"
+                        )
+                        db.execSQL(
+                            "INSERT INTO workflow_records " +
+                                "(id, name, steps, createdAt, status, generation, parentIds, origin, updatedAt) " +
+                                "VALUES ('legacy-draft', 'Legacy inferred draft', " +
+                                "'TRIGGER:NETWORK_LOST\\nCHECK_NETWORK\\nEND', 123, 'DRAFT', 0, '', 'INFERRED', 123)"
+                        )
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        throw AssertionError("The test fixture must start at schema version 4.")
+                    }
+                })
+                .build()
+        )
+        legacyHelper.writableDatabase
+        legacyHelper.close()
+
+        val migratedDatabase = Room.databaseBuilder(
+            context,
+            EvolveDatabase::class.java,
+            databaseName
+        ).addMigrations(EvolveDatabase.MIGRATION_4_5)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val migrated = migratedDatabase.workflowDao().getById("legacy-draft")
+            assertTrue(migrated != null)
+            assertEquals("Legacy inferred draft", migrated?.name)
+            assertEquals("INFERRED", migrated?.origin)
+            assertEquals("", migrated?.userPurpose)
+        } finally {
+            migratedDatabase.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 }
