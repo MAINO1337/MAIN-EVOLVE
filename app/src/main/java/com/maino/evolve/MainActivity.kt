@@ -133,8 +133,7 @@ class MainActivity : ComponentActivity() {
                                                     })
                                                 }
                                             }.toString())
-                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("
-") { block ->
+                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("\n") { block ->
                                                 val links = block.connections.entries.joinToString { it.key + " → #" + it.value }
                                                 val fields = block.fields.filterValues { it.isNotBlank() }
                                                     .entries.joinToString { it.key + "=" + it.value.take(120) }
@@ -334,8 +333,7 @@ class MainActivity : ComponentActivity() {
                             terminalOutput = "Running: " + command
                             val result = ShizukuTerminal().runRaw(this@MainActivity, command)
                             terminalOutput = result.fold(
-                                { "EXIT ${it.exitCode}\
-${it.output}" },
+                                { "EXIT ${it.exitCode}\\\\n${it.output}" },
                                 { "ERROR: ${it.message}" }
                             )
                         }
