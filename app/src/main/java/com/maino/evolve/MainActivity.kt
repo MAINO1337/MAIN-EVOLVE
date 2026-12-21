@@ -322,8 +322,7 @@ class MainActivity : ComponentActivity() {
                             rishOutput = "Running through Rish: " + command
                             val result = RishBridge.run(this@MainActivity, command)
                             rishOutput = result.fold(
-                                { "EXIT " + it.exitCode + "\
-" + it.output },
+                                { "EXIT " + it.exitCode + "\n" + it.output },
                                 { "ERROR: " + it.message }
                             )
                         }
@@ -333,9 +332,9 @@ class MainActivity : ComponentActivity() {
                             terminalOutput = "Running: " + command
                             val result = ShizukuTerminal().runRaw(this@MainActivity, command)
                             terminalOutput = result.fold(
-                                { "EXIT ${it.exitCode}\\\\n${it.output}" },
-                                { "ERROR: ${it.message}" }
-                            )
+                                { "EXIT " + it.exitCode + "\n" + it.output },
+                                { "ERROR: " + it.message }
+                            ))
                         }
                     },
                     onRequestShizukuPermission = {
