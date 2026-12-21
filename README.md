@@ -11,6 +11,7 @@ A local-first Android automation research and creation environment.
 - Kotlin Android application with a Compose terminal-style dashboard.
 - Local Room database for device observations, workflow drafts, and genome populations.
 - User-toggleable foreground observation of network, battery, power, and display signals.
+- Optional Android Usage Access observer for app foreground package context, separately enabled by the user and stored locally.
 - Offline event-pattern and sequence detection.
 - Safe opportunity generation and workflow draft storage.
 - Sandbox-only workflow simulation and safe genome mutation/crossover.
