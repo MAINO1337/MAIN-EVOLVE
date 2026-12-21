@@ -27,6 +27,7 @@ import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
+import com.maino.evolve.engine.LearningEvidenceSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -90,6 +91,7 @@ fun EvolveDashboard(
     }
     val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
     val opportunities = learningReport.draftOpportunities
+    val evidenceSummary = remember(learningEvents, learningReport) { LearningEvidenceSummary.build(learningEvents, learningReport) }
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
@@ -182,6 +184,31 @@ fun EvolveDashboard(
             Text("LATEST RECONSTRUCTED SESSIONS", color = Color(0xFF39D5C8), fontSize = 11.sp)
             learningReport.taskSessions.takeLast(3).reversed().forEach { session ->
                 Text("${session.eventTypes.joinToString(" → ")} | ${session.events.size} signals | context: ${session.contextFingerprint.ifBlank { "none" }}", color = Color(0xFFD7E2E8), fontSize = 10.sp)
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("LEARNING EVIDENCE AUDIT", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text("${evidenceSummary.totalSignals} valid signals | ${evidenceSummary.sessionCount} reconstructed sessions",
+                    color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                Text("${evidenceSummary.appForegroundSignals} app foreground signals | ${evidenceSummary.distinctObservedPackages} distinct packages | ${evidenceSummary.appContextCoveragePercent}% of signals",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text(
+                    if (evidenceSummary.earliestTimestamp != null && evidenceSummary.latestTimestamp != null)
+                        "Evidence window: ${formatLearningTimestamp(evidenceSummary.earliestTimestamp)} — ${formatLearningTimestamp(evidenceSummary.latestTimestamp)}"
+                    else "Evidence window: no valid observations",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp
+                )
+                if (evidenceSummary.topObservedPackages.isNotEmpty()) {
+                    Text("MOST OBSERVED APPS", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                    evidenceSummary.topObservedPackages.forEach { item ->
+                        Text("${item.packageName} · ${item.observations} observations",
+                            color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                    }
+                }
+                Text("Package names are metadata only. Frequency does not establish task purpose or grant permission to automate an app.",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
             }
         }
 
