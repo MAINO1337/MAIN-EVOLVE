@@ -28,6 +28,7 @@ import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
 import com.maino.evolve.engine.LearningEvidenceSummary
+import com.maino.evolve.engine.TriggerWindowAdvisor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -92,6 +93,9 @@ fun EvolveDashboard(
     val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
     val opportunities = learningReport.draftOpportunities
     val evidenceSummary = remember(learningEvents, learningReport) { LearningEvidenceSummary.build(learningEvents, learningReport) }
+    val triggerWindows = remember(learningReport.recurrencePredictions) {
+        TriggerWindowAdvisor().estimate(learningReport.recurrencePredictions)
+    }
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
@@ -159,6 +163,23 @@ fun EvolveDashboard(
             learningReport.recurrencePredictions.take(3).forEach { prediction ->
                 Text("${prediction.eventType}: median interval ${prediction.medianIntervalMillis / 60000L} min | heuristic confidence ${(prediction.confidence * 100).toInt()}%", color = Color(0xFFD7E2E8), fontSize = 11.sp)
             }
+        }
+        if (triggerWindows.isNotEmpty()) {
+            Text("ESTIMATED TRIGGER WINDOWS", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            triggerWindows.take(3).forEach { window ->
+                Text(
+                    "${window.eventType}: ${formatLearningTimestamp(window.earliestAtMillis)} — ${formatLearningTimestamp(window.latestAtMillis)}",
+                    color = Color(0xFFD7E2E8), fontSize = 11.sp
+                )
+                Text(
+                    "Expected: ${formatLearningTimestamp(window.expectedAtMillis)} | ${window.confidenceBand.name} confidence | ${window.observations} observations",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp
+                )
+            }
+            Text(
+                "These are bounded statistical estimates from past intervals, not guaranteed event times. EVOLVE does not schedule or execute actions from these windows.",
+                color = Color(0xFF91A3AE), fontSize = 10.sp
+            )
         }
         if (learningReport.recurringTaskPatterns.isNotEmpty()) {
             Text("REPEATING TASK SHAPES", color = Color(0xFF39D5C8), fontSize = 11.sp)

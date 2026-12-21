@@ -63,3 +63,8 @@ The app-context observer is disabled by default and is independently gated by An
 
 ## Learning evidence review
 The dashboard includes a deterministic evidence inventory built from valid local event records and the current learning report. It exposes signal totals, reconstructed session count, app-foreground signal count, distinct validated package identifiers, an observation time window, and at most five most frequently observed package identifiers. Invalid timestamps, blank event types, and malformed package attributes are excluded from the evidence summary. Package frequency is not interpreted as task intent and does not authorize automation. The summary is presentation-only and does not change workflow state or execution admission.
+
+
+### Recurrence trigger-window estimates
+
+`TriggerWindowAdvisor` converts eligible recurrence predictions into bounded review windows. It derives tolerance from the observed interval-deviation ratio, enforces a minimum tolerance, caps the tolerance at 25% of the median interval by default, clamps timestamp arithmetic, and assigns a descriptive confidence band. Predictions with invalid timestamps, fewer than three observations, invalid intervals, or non-finite confidence/deviation values are excluded. These windows are explanatory estimates only: they do not create schedules, start services, or authorize automation. User review and the existing execution safety gates remain mandatory.
