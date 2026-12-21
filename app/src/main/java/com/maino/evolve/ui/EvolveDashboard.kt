@@ -104,6 +104,13 @@ fun EvolveDashboard(
     }
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
+    val evolutionEligibleCount = workflows.count { workflow ->
+        when (workflow.origin) {
+            "INFERRED" -> workflow.status == "APPROVED"
+            "MANUAL", "IMPORTED" -> workflow.status == "DRAFT"
+            else -> false
+        }
+    }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
     var editingOpportunity by remember { mutableStateOf(false) }
@@ -367,9 +374,10 @@ fun EvolveDashboard(
         }
 
         Text("GENOME EVOLUTION", style = MaterialTheme.typography.titleMedium)
-        Text("Breed only complete, sandbox-safe candidates. The population is stored locally.", color = Color(0xFF91A3AE), fontSize = 12.sp)
-        Button(onClick = onEvolve, enabled = workflows.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-            Text("EVOLVE SAFE POPULATION")
+        Text("Only complete, sandbox-safe manual drafts and explicitly approved inferred proposals are eligible. Archived and unreviewed inferred proposals are excluded.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        Text("Eligible seeds: $evolutionEligibleCount", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        Button(onClick = onEvolve, enabled = evolutionEligibleCount > 0, modifier = Modifier.fillMaxWidth()) {
+            Text("EVOLVE ELIGIBLE SAFE POPULATION")
         }
         if (genomes.isEmpty()) {
             Text("No evolved genomes stored yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
