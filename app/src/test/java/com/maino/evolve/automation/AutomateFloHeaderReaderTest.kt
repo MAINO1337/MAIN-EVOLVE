@@ -69,6 +69,62 @@ class AutomateFloHeaderReaderTest {
         assertEquals("2.5", parsed.blocks[1].fields["durationSeconds"])
     }
 
+    @Test fun decodesAdditionalDecisionAndActionSerializers() {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
+        writeSigned(out, 15L)
+        writeUnsigned(out, 6L)
+
+        // WifiEnabled: statement base, positive, negative, continuity.
+        writeSigned(out, 1147L)
+        writeSigned(out, 10L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+
+        // WifiSetState: statement base, onComplete, state expression.
+        writeSigned(out, 1149L)
+        writeSigned(out, 11L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(1.0) }
+
+        // BatteryLevel: decision base, continuity, min, max, variable.
+        writeSigned(out, 1021L)
+        writeSigned(out, 12L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(0.2) }
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(0.8) }
+        writeSigned(out, 0L)
+
+        // BluetoothEnabled: same verified intermittent-decision base.
+        writeSigned(out, 1155L)
+        writeSigned(out, 13L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+
+        // ScreenBrightnessSet: action base plus four expression fields.
+        writeSigned(out, 1114L)
+        writeSigned(out, 14L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(0.5) }
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+
+        // LogAppend: action base, message expression, logging option.
+        writeSigned(out, 1093L)
+        writeSigned(out, 15L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 106L); writeUtf(out, "diagnostic")
+        writeSigned(out, 0L)
+
+        val parsed = AutomateFloBinaryReader.read(out.toByteArray())
+        assertTrue(parsed.complete)
+        assertEquals(6, parsed.blocks.size)
+        assertEquals("Wi-Fi enabled?", parsed.blocks[0].typeName)
+        assertEquals("1.0", parsed.blocks[1].fields["state"])
+        assertEquals("0.2", parsed.blocks[2].fields["minLevel"])
+        assertEquals("0.8", parsed.blocks[2].fields["maxLevel"])
+        assertEquals("Bluetooth enabled?", parsed.blocks[3].typeName)
+        assertEquals("0.5", parsed.blocks[4].fields["level"])
+        assertEquals("diagnostic", parsed.blocks[5].fields["message"])
+    }
+
     @Test fun unknownBlockStopsDecodeButRetainsParsedPrefixAndOriginalFile() {
         val bytes = validDelayFlow(9999L)
         val result = AutomationImportService.import("fixture.flo", bytes)
