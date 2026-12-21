@@ -1,5 +1,6 @@
 package com.maino.evolve.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -12,8 +13,8 @@ data class WorkflowRecord(
     val status: String = WorkflowStatus.DRAFT,
     val generation: Int = 0,
     val parentIds: String = "",
-    val origin: String = WorkflowOrigin.MANUAL,
-    val updatedAt: Long = createdAt,
+    @ColumnInfo(defaultValue = "'MANUAL'") val origin: String = WorkflowOrigin.MANUAL,
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = createdAt,
     val reviewedAt: Long? = null,
     val approvedAt: Long? = null
 )
