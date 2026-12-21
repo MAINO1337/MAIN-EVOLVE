@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
-        var pendingExportFilename by mutableStateOf("automation.maino.json")
+        var pendingExportFilename by mutableStateOf("automation.maino.json")\n        var pendingExportBytes by mutableStateOf<ByteArray?>(null)\n        var pendingBinaryFilename by mutableStateOf("automation.flo")
 
         setContent {
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -183,6 +183,28 @@ class MainActivity : ComponentActivity() {
                 pendingExportText = null
             }
 
+            val originalFloExportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/octet-stream")
+            ) { uri ->
+                val bytes = pendingExportBytes
+                if (uri != null && bytes != null) lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(bytes)
+                        } ?: error("Unable to open .flo export destination.")
+                    }.onSuccess {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Original Automate .flo exported without modification.", Toast.LENGTH_LONG).show()
+                        }
+                    }.onFailure {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Original .flo export failed: " + it.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                pendingExportBytes = null
+            }
+
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
             val learningEvents by eventRepository.observeLearningEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
@@ -242,6 +264,26 @@ class MainActivity : ComponentActivity() {
                         pendingExportText = MacroDroidStyleAdapter.exportMacroJson(flow)
                         pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".macro.json"
                         exportLauncher.launch(pendingExportFilename)
+                    },
+                    onExportOriginalFlo = { flow ->
+                        val encoded = flow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+                            ?.config?.get("rawBase64")
+                        if (flow.sourceFormat != "LLAMALAB_FLO_OPAQUE" || encoded.isNullOrBlank()) {
+                            Toast.makeText(this@MainActivity, "No original Automate .flo attachment is available.", Toast.LENGTH_LONG).show()
+                        } else {
+                            lifecycleScope.launch(Dispatchers.Default) {
+                                val decoded = runCatching { java.util.Base64.getDecoder().decode(encoded) }
+                                withContext(Dispatchers.Main) {
+                                    decoded.onSuccess { bytes ->
+                                        pendingExportBytes = bytes
+                                        pendingBinaryFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".flo"
+                                        originalFloExportLauncher.launch(pendingBinaryFilename)
+                                    }.onFailure {
+                                        Toast.makeText(this@MainActivity, "Original .flo attachment is corrupt: " + it.message, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
                     },
                     onClearHistory = {
                         updateObservationEnabled(false)
