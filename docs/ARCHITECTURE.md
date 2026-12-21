@@ -77,3 +77,12 @@ Inferred automation opportunities retain their source sequence and observed occu
 ### Editable inferred proposal review
 
 A review-ready opportunity opens an editable proposal dialog before it is persisted. The user can change the draft name and step sequence, but the validator requires a supported trigger, a bounded non-empty step list, an explicit END terminator, and allow-listed sandbox operations. Unsupported and side-effecting steps remain blocked even when manually entered. A successful save creates only a local DRAFT record; it does not approve, schedule, or execute the workflow. The original observation remains evidence for the suggestion, not authorization to perform actions.
+
+### Inferred proposal lifecycle and persistence
+
+Workflow records carry an origin (MANUAL, IMPORTED, or INFERRED), lifecycle status, last-updated timestamp, and nullable review/approval timestamps. Database schema v4 migrates existing records without discarding their content; existing records default to MANUAL and retain their prior status.
+
+Only inferred proposals use the guarded lifecycle: DRAFT → REVIEWED → APPROVED, with archive available from each non-archived state. Transitions are enforced in the repository and atomically compare the expected prior status in Room, preventing stale UI actions from overwriting a concurrent change. Editing a draft revalidates its steps and resets it to DRAFT, clearing previous review and approval timestamps. Archived proposals are terminal.
+
+APPROVED means the user explicitly accepted the proposal as a design. It does not enable execution, scheduling, Shizuku commands, or device permissions. Simulation remains a separate, virtual-only operation. Imported and manual workflows do not receive inferred-proposal review controls.
+Evolution seed selection follows the same lifecycle boundary: inferred proposals must reach APPROVED before they can seed a genome; unreviewed proposals and archived workflows are excluded. Manual and imported records are eligible only while in DRAFT. The evolution engine still independently validates each candidate against the sandbox allow-list and structural requirements. This is population experimentation only, not device execution.
