@@ -49,3 +49,6 @@ See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md), [architectur
 
 
 Learning intelligence also presents bounded recurrence trigger windows. They summarize historical timing variation for review; they are not schedules and never execute automations.
+
+
+Automatically inferred opportunities now pass an evidence and sandbox-safety review before the dashboard enables saving them as drafts. Weak candidates request more observations; unsupported or side-effecting steps are blocked. Saving a draft never enables execution.
