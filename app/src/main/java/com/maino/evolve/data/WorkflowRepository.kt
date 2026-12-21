@@ -30,7 +30,9 @@ class WorkflowRepository(
         )
     }
 
-    suspend fun saveInferredDraft(name: String, steps: List<String>): Result<String> {
+    suspend fun saveInferredDraft(name: String, steps: List<String>, userPurpose: String): Result<String> {
+        val purpose = userPurpose.trim()
+        if (purpose.isBlank() || purpose.length > 500) return Result.failure(IllegalArgumentException("Explain the task purpose in 1–500 characters."))
         val validation = draftValidator.validate(name, steps.joinToString("\n"))
         if (!validation.isValid) return Result.failure(IllegalArgumentException(validation.findings.joinToString(" ")))
         val now = System.currentTimeMillis()
@@ -43,17 +45,20 @@ class WorkflowRepository(
                 createdAt = now,
                 status = WorkflowStatus.DRAFT,
                 origin = WorkflowOrigin.INFERRED,
-                updatedAt = now
+                updatedAt = now,
+                userPurpose = purpose
             )
         )
         return Result.success(id)
     }
 
-    suspend fun updateInferredDraft(id: String, name: String, steps: List<String>): Result<Unit> {
+    suspend fun updateInferredDraft(id: String, name: String, steps: List<String>, userPurpose: String): Result<Unit> {
+        val purpose = userPurpose.trim()
+        if (purpose.isBlank() || purpose.length > 500) return Result.failure(IllegalArgumentException("Explain the task purpose in 1–500 characters."))
         val validation = draftValidator.validate(name, steps.joinToString("\n"))
         if (!validation.isValid) return Result.failure(IllegalArgumentException(validation.findings.joinToString(" ")))
         val updated = dao.updateInferredDraft(
-            id, name.trim(), validation.normalizedSteps.joinToString("\n"), System.currentTimeMillis()
+            id, name.trim(), validation.normalizedSteps.joinToString("\n"), purpose, System.currentTimeMillis()
         )
         return if (updated == 1) Result.success(Unit)
         else Result.failure(IllegalStateException("This inferred draft is no longer editable. Refresh and review its current status."))
@@ -69,6 +74,7 @@ class WorkflowRepository(
             return Result.failure(IllegalStateException("Invalid workflow transition: ${current.status} → $targetStatus"))
         }
         if (targetStatus == WorkflowStatus.REVIEWED || targetStatus == WorkflowStatus.APPROVED) {
+            if (current.userPurpose.isBlank()) return Result.failure(IllegalStateException("Confirm the task purpose before reviewing or approving this proposal."))
             if (current.origin == WorkflowOrigin.INFERRED) {
                 val validation = draftValidator.validate(current.name, current.steps)
                 if (!validation.isValid) return Result.failure(IllegalArgumentException(validation.findings.joinToString(" ")))

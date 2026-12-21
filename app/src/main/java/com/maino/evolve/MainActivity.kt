@@ -249,15 +249,15 @@ class MainActivity : ComponentActivity() {
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
-                    onSaveOpportunity = { name, steps ->
+                    onSaveOpportunity = { name, steps, purpose ->
                         lifecycleScope.launch {
-                            workflowRepository.saveInferredDraft(name, steps)
+                            workflowRepository.saveInferredDraft(name, steps, purpose)
                                 .onFailure { Toast.makeText(this@MainActivity, "Draft rejected: ${it.message}", Toast.LENGTH_LONG).show() }
                         }
                     },
-                    onUpdateInferredDraft = { id, name, steps ->
+                    onUpdateInferredDraft = { id, name, steps, purpose ->
                         lifecycleScope.launch {
-                            workflowRepository.updateInferredDraft(id, name, steps)
+                            workflowRepository.updateInferredDraft(id, name, steps, purpose)
                                 .onFailure { Toast.makeText(this@MainActivity, "Draft update rejected: ${it.message}", Toast.LENGTH_LONG).show() }
                         }
                     },

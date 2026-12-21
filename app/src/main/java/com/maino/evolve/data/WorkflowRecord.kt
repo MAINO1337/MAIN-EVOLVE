@@ -16,7 +16,8 @@ data class WorkflowRecord(
     @ColumnInfo(defaultValue = "'MANUAL'") val origin: String = WorkflowOrigin.MANUAL,
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = createdAt,
     val reviewedAt: Long? = null,
-    val approvedAt: Long? = null
+    val approvedAt: Long? = null,
+    @ColumnInfo(defaultValue = "''") val userPurpose: String = ""
 )
 
 object WorkflowStatus {
