@@ -11,6 +11,9 @@ object SafeConditionExpression {
 
     data class Evaluation(val success: Boolean, val value: Boolean = false, val error: String? = null)
 
+    fun isValidVariableName(name: String): Boolean =
+        name.matches(Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*"))
+
     private enum class Kind { IDENTIFIER, NUMBER, STRING, OPERATOR, LEFT, RIGHT }
     private data class Token(val kind: Kind, val text: String)
 
