@@ -295,6 +295,7 @@ fun EvolveDashboard(
                                 editingWorkflowId = null
                                 editedOpportunityName = opportunity.name
                                 editedOpportunitySteps = opportunity.steps.joinToString("\n")
+                                editedOpportunityPurpose = ""
                                 editingOpportunity = true
                             },
                             enabled = review.status == OpportunityReviewStatus.READY_FOR_REVIEW
@@ -538,8 +539,11 @@ fun EvolveDashboard(
                             }
                             if (workflow.origin == "INFERRED") {
                                 when (workflow.status) {
-                                    "DRAFT" -> OutlinedButton(onClick = { onTransitionWorkflowStatus(workflow.id, "REVIEWED") }) {
-                                        Text("MARK REVIEWED")
+                                    "DRAFT" -> OutlinedButton(
+                                        onClick = { onTransitionWorkflowStatus(workflow.id, "REVIEWED") },
+                                        enabled = workflow.userPurpose.isNotBlank()
+                                    ) {
+                                        Text(if (workflow.userPurpose.isNotBlank()) "MARK REVIEWED" else "ADD PURPOSE BEFORE REVIEW")
                                     }
                                     "REVIEWED" -> OutlinedButton(onClick = { pendingApprovalWorkflowId = workflow.id }) {
                                         Text("APPROVE — KEEP INACTIVE")
