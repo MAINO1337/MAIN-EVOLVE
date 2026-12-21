@@ -68,3 +68,8 @@ The dashboard includes a deterministic evidence inventory built from valid local
 ### Recurrence trigger-window estimates
 
 `TriggerWindowAdvisor` converts eligible recurrence predictions into bounded review windows. It derives tolerance from the observed interval-deviation ratio, enforces a minimum tolerance, caps the tolerance at 25% of the median interval by default, clamps timestamp arithmetic, and assigns a descriptive confidence band. Predictions with invalid timestamps, fewer than three observations, invalid intervals, or non-finite confidence/deviation values are excluded. These windows are explanatory estimates only: they do not create schedules, start services, or authorize automation. User review and the existing execution safety gates remain mandatory.
+
+
+### Evidence-gated opportunity review
+
+Inferred automation opportunities retain their source sequence and observed occurrence count. `OpportunityReviewEngine` validates the trigger-to-first-step relationship, confidence range, evidence count, bounded step count/length, and every step against `WorkflowSafetyGate`. Proposals with fewer than three observations or confidence below 0.50 remain in a needs-more-evidence state. Unsupported or side-effecting steps are blocked. Only ready proposals expose the save-as-draft action in the dashboard. Saving persists a local draft for manual editing; it does not approve, schedule, or execute the workflow.
