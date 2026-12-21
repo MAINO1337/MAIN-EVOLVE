@@ -4,6 +4,7 @@
 - Compose dashboard and Automation Studio.
 - Room-backed observation, workflow, and genome repositories.
 - User-controlled foreground service for local network, battery, power, and display observation.
+- Optional UsageStatsManager observer for foreground app package metadata, gated by Android Usage Access and a separate in-app opt-in.
 - Offline pattern detection, opportunity generation, and genome evolution.
 - Typed AutomationFlow graph with block IDs, connectors, variables, constraints, and source-format metadata.
 - JSON codec and legacy line-list migration.
@@ -54,3 +55,7 @@ The learning report now derives conservative activity classes from paired event 
 
 ## Automate This: recurring task-shape analysis
 Separate reconstructed sessions are now grouped by their normalized event-type signature. A recurrence candidate requires at least three sessions and at least two valid consecutive intervals; the latest interval must also be within the configured 1-minute to 90-day range. Median interval, median absolute deviation, a conservative capped heuristic evidence score, and a next-occurrence estimate are recorded. Context fingerprints are shown as supporting context only and are not treated as proof of purpose. The estimate is informational and does not schedule or execute an automation.
+
+
+## Optional app activity context
+The app-context observer is disabled by default and is independently gated by Android Usage Access plus an in-app switch. It polls UsageStatsManager every 30 seconds only while the foreground observation service is active. Only external `ACTIVITY_RESUMED` package names are stored; the app's own package, activity class names, screen contents, notifications, keystrokes and messages are excluded. A persisted polling cursor prevents historical backfill after observation is paused, and deterministic event IDs make overlapping reads idempotent. Revoked access is recorded and stops the observer. This metadata can help correlate repeated foreground-app sequences with device-state sessions, but it does not establish task purpose or user intent.
