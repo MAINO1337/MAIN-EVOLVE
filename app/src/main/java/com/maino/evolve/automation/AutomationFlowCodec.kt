@@ -96,10 +96,7 @@ object AutomationFlowCodec {
             val type = runCatching { AutomationBlockType.valueOf(rawType) }
                 .getOrElse { AutomationBlockType.OPAQUE_IMPORTED }
             val configJson = item.optJSONObject("config") ?: JSONObject()
-            val config = normalizeConfig(configJson) +
-                if (type == AutomationBlockType.OPAQUE_IMPORTED && rawType != AutomationBlockType.OPAQUE_IMPORTED.name) {
-                    mapOf("unmappedType" to rawType)
-                } else emptyMap()
+            val config = normalizeConfig(configJson)
             AutomationNode(
                 id = item.optString("id"),
                 type = type,
