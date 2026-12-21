@@ -93,3 +93,8 @@ Evolution seed selection follows the same lifecycle boundary: inferred proposals
 The native JSON codec retains each imported node and connector's original JSON payload, including fields not understood by the current editor. Unknown node type identifiers remain opaque and are written back using their original type name rather than being rewritten as a generic block. Typed configuration and variable values, unknown root-level extension values, and constraint payloads are preserved when unchanged. If a known node configuration is edited, only that configuration is rebuilt; unrelated node/vendor metadata remains intact. This is forward-compatible native interchange preservation, not a claim that MAINO EVOLVE can decode or execute unknown blocks.
 
 The BingoNight regression currently exercises a synthetic, complex native graph containing an unknown block type, nested typed configuration, connector metadata, variables, and vendor extensions. It is not an authentic LlamaLab .flo binary fixture. The real .flo reader remains header recognition plus opaque byte preservation until an actual fixture can be tested against a verified block registry; no unknown binary structures are guessed or discarded.
+
+
+### Multi-entry workflow graphs
+
+The native graph validator accepts multiple independent trigger nodes. Reachability is evaluated from every trigger root, so valid branches rooted at a secondary trigger are no longer rejected as dead graph data. The virtual simulator selects the entry whose declared event/filter or trigger type matches the supplied event, and rejects unmatched events with the available entry set. This remains virtual-only execution; no real device action is enabled by this change.
