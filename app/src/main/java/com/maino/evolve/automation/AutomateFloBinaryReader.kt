@@ -123,7 +123,6 @@ object AutomateFloBinaryReader {
     private class Parser(private val bytes: ByteArray) {
         private val cursor = Cursor(bytes)
         private val seen = ArrayList<FloObject>()
-        private val completedObjectIndexes = HashSet<Int>()
         private val scalarValues = IdentityHashMap<FloObject, String>()
         private var version = 0
         private val blockTypeNames = mapOf(
@@ -175,16 +174,13 @@ object AutomateFloBinaryReader {
             if (typeId < 0L) {
                 require(typeId != Long.MIN_VALUE) { "Invalid Automate .flo object back-reference." }
                 val index = -typeId - 1
-                require(index in 0 until seen.size.toLong() && index.toInt() in completedObjectIndexes) {
-                    "Automate .flo back-reference does not target a previously completed object."
-                }
+                require(index in 0 until seen.size.toLong()) { "Automate .flo contains an invalid object back-reference." }
                 return FloValue.ObjectValue(seen[index.toInt()])
             }
             if (seen.size >= MAX_OBJECTS) throw IllegalArgumentException("Automate .flo object count exceeds the safety limit.")
             val intType = typeId.takeIf { it <= Int.MAX_VALUE }?.toInt()
                 ?: throw UnsupportedObject(typeId, offset)
             val obj = FloObject(intType)
-            val objectIndex = seen.size
             seen += obj
             when (intType) {
                 1 -> obj.fields["value"] = scalar(cursor.readByte().let {
@@ -256,7 +252,6 @@ object AutomateFloBinaryReader {
                 }
                 else -> throw UnsupportedObject(typeId, offset)
             }
-            completedObjectIndexes += objectIndex
             return FloValue.ObjectValue(obj)
         }
 
