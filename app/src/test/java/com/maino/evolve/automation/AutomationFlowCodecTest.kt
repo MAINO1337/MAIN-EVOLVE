@@ -101,4 +101,14 @@ class AutomationFlowCodecTest {
         val error = runCatching { AutomationFlowCodec.decode("""{"format":"NOT_MAINS"}""") }.exceptionOrNull()
         assertNotNull(error)
     }
+    @Test fun editingOneVariablePreservesUntouchedTypedVariableValues() {
+        val raw = """{"format":"MAINO_FLOW","version":1,"name":"typed vars","nodes":[{"id":"t","type":"TRIGGER"}],"variables":{"counter":0,"flags":{"enabled":true},"label":"original"}}"""
+        val decoded = AutomationFlowCodec.decode(raw)
+        val edited = decoded.copy(variables = decoded.variables + ("label" to "updated"))
+        val variables = JSONObject(AutomationFlowCodec.encode(edited)).getJSONObject("variables")
+        assertEquals(0, variables.getInt("counter"))
+        assertTrue(variables.getJSONObject("flags").getBoolean("enabled"))
+        assertEquals("updated", variables.getString("label"))
+    }
+
 }
