@@ -29,6 +29,8 @@ import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
 import com.maino.evolve.engine.LearningEvidenceSummary
 import com.maino.evolve.engine.TriggerWindowAdvisor
+import com.maino.evolve.engine.OpportunityReviewEngine
+import com.maino.evolve.engine.OpportunityReviewStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -92,6 +94,7 @@ fun EvolveDashboard(
     }
     val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
     val opportunities = learningReport.draftOpportunities
+    val opportunityReviews = remember(opportunities) { OpportunityReviewEngine().reviewAll(opportunities) }
     val evidenceSummary = remember(learningEvents, learningReport) { LearningEvidenceSummary.build(learningEvents, learningReport) }
     val triggerWindows = remember(learningReport.recurrencePredictions) {
         TriggerWindowAdvisor().estimate(learningReport.recurrencePredictions)
@@ -237,16 +240,39 @@ fun EvolveDashboard(
         if (opportunities.isEmpty()) {
             Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
-            opportunities.take(3).forEach { opportunity ->
+            opportunityReviews.take(3).forEach { review ->
+                val opportunity = review.opportunity
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
-                        Text("Trigger: ${opportunity.trigger} | Confidence: ${(opportunity.confidence * 100).toInt()}%",
+                        Text("Trigger: ${opportunity.trigger} | Confidence: ${review.confidencePercent}% | Observed: ${review.evidenceOccurrences} times",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
-                        OutlinedButton(onClick = {
-                            onSaveOpportunity(opportunity.name, opportunity.steps)
-                        }) { Text("SAVE AS DRAFT") }
+                        Text(
+                            when (review.status) {
+                                OpportunityReviewStatus.READY_FOR_REVIEW -> "READY FOR YOUR REVIEW"
+                                OpportunityReviewStatus.NEEDS_MORE_EVIDENCE -> "MORE OBSERVATIONS REQUIRED"
+                                OpportunityReviewStatus.BLOCKED -> "BLOCKED BY SAFETY VALIDATION"
+                            },
+                            color = when (review.status) {
+                                OpportunityReviewStatus.READY_FOR_REVIEW -> Color(0xFF8DE6C5)
+                                OpportunityReviewStatus.NEEDS_MORE_EVIDENCE -> Color(0xFFE6C27A)
+                                OpportunityReviewStatus.BLOCKED -> Color(0xFFFF8A80)
+                            },
+                            fontSize = 10.sp
+                        )
+                        Text(review.explanation, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        if (review.safetyFindings.isNotEmpty()) {
+                            review.safetyFindings.forEach { finding ->
+                                Text("• " + finding, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { onSaveOpportunity(opportunity.name, opportunity.steps) },
+                            enabled = review.status == OpportunityReviewStatus.READY_FOR_REVIEW
+                        ) {
+                            Text(if (review.status == OpportunityReviewStatus.READY_FOR_REVIEW) "SAVE REVIEWABLE DRAFT" else "NOT READY TO SAVE")
+                        }
                     }
                 }
             }
