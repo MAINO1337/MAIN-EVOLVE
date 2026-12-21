@@ -106,19 +106,36 @@ class MainActivity : ComponentActivity() {
                                     AutomationNode(
                                         type = AutomationBlockType.OPAQUE_IMPORTED,
                                         title = "Automate .flo source attachment",
-                                        config = mapOf(
-                                            "rawBase64" to result.originalBase64,
-                                            "blockCount" to result.header.topLevelObjectCount.toString(),
-                                            "automateVersion" to result.header.version.toString(),
-                                            "nextStatementId" to result.header.nextStatementId.toString()
-                                        )
+                                        config = buildMap {
+                                            put("rawBase64", result.originalBase64)
+                                            put("blockCount", result.header.topLevelObjectCount.toString())
+                                            put("automateVersion", result.header.version.toString())
+                                            put("nextStatementId", result.header.nextStatementId.toString())
+                                            put("decoderStatus", when {
+                                                result.complete -> "COMPLETE"
+                                                result.unsupportedTypeId != null -> "PARTIAL — UNKNOWN TYPE"
+                                                else -> "PARTIAL — TRAILING DATA"
+                                            })
+                                            put("decodedBlockCount", result.parsedBlocks.size.toString())
+                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("\\n") { block ->
+                                                val links = block.connections.entries.joinToString { it.key + " → #" + it.value }
+                                                val fields = block.fields.filterValues { it.isNotBlank() }
+                                                    .entries.joinToString { it.key + "=" + it.value.take(120) }
+                                                "#" + block.statementId + " " + block.typeName +
+                                                    (if (fields.isBlank()) "" else " | " + fields) +
+                                                    (if (links.isBlank()) "" else " | " + links)
+                                            })
+                                            put("unsupportedTypeId", result.unsupportedTypeId?.toString() ?: "")
+                                            put("failureOffset", result.failureOffset?.toString() ?: "")
+                                            put("trailingBytes", result.trailingBytes.toString())
+                                        }
                                     )
                                 ),
                                 sourceFormat = "LLAMALAB_FLO_OPAQUE",
                                 sourceVersion = result.header.version.toString()
                             )
                             workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
