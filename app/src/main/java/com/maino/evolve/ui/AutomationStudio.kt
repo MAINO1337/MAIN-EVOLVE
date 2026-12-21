@@ -39,6 +39,7 @@ import com.maino.evolve.automation.AutomationFlowSimulator
 import com.maino.evolve.automation.AutomationFlowValidator
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.AutomationSimulationResult
+import com.maino.evolve.automation.SafeConditionExpression
 import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
 
@@ -209,7 +210,7 @@ fun AutomationStudio(
                 Button(
                     onClick = {
                         val key = variableName.trim()
-                        val reserved = setOf("battery", "batteryPercent", "charging", "wifiSsid", "networkAvailable", "simulatedLogEntries")
+                        val reserved = SafeConditionExpression.builtInVariableNames
                         if (key.isBlank()) {
                             status = "VARIABLE NAME REQUIRED"
                         } else if (key in reserved) {
