@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maino.evolve.automation.AutomateFloBlockSummary
+import com.maino.evolve.automation.AutomateFloNativeTranslator
+import org.json.JSONArray
+import org.json.JSONObject
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationConnection
 import com.maino.evolve.automation.AutomationFlow
@@ -34,6 +39,7 @@ import com.maino.evolve.automation.AutomationFlowSimulator
 import com.maino.evolve.automation.AutomationFlowValidator
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.AutomationSimulationResult
+import com.maino.evolve.automation.SafeConditionExpression
 import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
 
@@ -44,6 +50,7 @@ fun AutomationStudio(
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
     onExportMacro: (AutomationFlow) -> Unit,
+    onExportFlo: (AutomationFlow) -> Unit,
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
@@ -58,10 +65,19 @@ fun AutomationStudio(
     var edges by remember(selectedRecord?.id, selectedRecord?.steps) {
         mutableStateOf(loadedFlow?.connections ?: emptyList())
     }
+    var flowVariables by remember(selectedRecord?.id, selectedRecord?.steps) {
+        mutableStateOf(loadedFlow?.variables.orEmpty())
+    }
+    var variableName by remember(selectedRecord?.id) { mutableStateOf("") }
+    var variableValue by remember(selectedRecord?.id) { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
     var simulationTrigger by remember { mutableStateOf("MANUAL") }
+    var sandboxBattery by remember { mutableStateOf("75") }
+    var sandboxSsid by remember { mutableStateOf("") }
+    var sandboxNetworkAvailable by remember { mutableStateOf(true) }
+    var sandboxCharging by remember { mutableStateOf(false) }
     var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
     val validator = remember { AutomationFlowValidator() }
     val simulator = remember { AutomationFlowSimulator() }
@@ -70,7 +86,13 @@ fun AutomationStudio(
         name = name,
         nodes = nodes,
         connections = edges,
-        sourceFormat = "MAINO_FLOW_V1"
+        variables = flowVariables,
+        constraints = loadedFlow?.constraints.orEmpty(),
+        sourceFormat = loadedFlow?.sourceFormat ?: "MAINO_FLOW_V1",
+        sourceVersion = loadedFlow?.sourceVersion ?: "1",
+        sourceExtensions = loadedFlow?.sourceExtensions.orEmpty(),
+        sourceVariablesJson = loadedFlow?.sourceVariablesJson,
+        sourceConstraintsJson = loadedFlow?.sourceConstraintsJson
     )
     val validation = validator.validate(currentFlow)
 
@@ -90,7 +112,7 @@ fun AutomationStudio(
                 Text("ENGINE STATUS", color = Color(0xFF39D5C8), fontSize = 11.sp)
                 Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Automate .flo: header recognition + opaque preservation; block decoder in progress", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Automate .flo: partial decoder for format v114; unknown blocks and versions are retained unchanged", color = Color(0xFFE6C27A), fontSize = 11.sp)
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
@@ -100,6 +122,54 @@ fun AutomationStudio(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onExportMacro(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT MACRO JSON") }
+            OutlinedButton(
+                onClick = { onExportFlo(currentFlow) },
+                enabled = (currentFlow.sourceFormat.startsWith("LLAMALAB_FLO") &&
+                    currentFlow.nodes.any { it.config["rawBase64"].orEmpty().isNotBlank() }) ||
+                    currentFlow.sourceExtensions.containsKey("originalFloBase64"),
+                modifier = Modifier.weight(1f)
+            ) { Text("EXPORT ORIGINAL .FLO") }
+        }
+        val floSource = currentFlow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+        val floJson = floSource?.config?.get("parsedBlocksJson")
+        if (!floJson.isNullOrBlank() && currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE") {
+            Button(
+                onClick = {
+                    val translated = runCatching {
+                        val array = JSONArray(floJson)
+                        val blocks = (0 until array.length()).map { index ->
+                            val item = array.getJSONObject(index)
+                            val fields = item.optJSONObject("fields") ?: JSONObject()
+                            val links = item.optJSONObject("connections") ?: JSONObject()
+                            AutomateFloBlockSummary(
+                                statementId = item.getLong("statementId"),
+                                typeId = item.getInt("typeId"),
+                                typeName = item.getString("typeName"),
+                                cellX = item.optLong("cellX"),
+                                cellY = item.optLong("cellY"),
+                                fields = fields.keys().asSequence().associateWith { fields.getString(it) },
+                                connections = links.keys().asSequence().associateWith { links.getLong(it) }
+                            )
+                        }
+                        AutomateFloNativeTranslator.translate(
+                            name = name,
+                            blocks = blocks,
+                            sourceVersion = currentFlow.sourceVersion.toIntOrNull() ?: 114,
+                            originalBase64 = floSource?.config?.get("rawBase64").orEmpty()
+                        )
+                    }
+                    translated.onSuccess { report ->
+                        onSave(report.flow)
+                        status = "TRANSLATED ${report.convertedCount} BLOCKS • ${report.opaqueCount} OPAQUE • ORIGINAL RETAINED"
+                        simulationResult = null
+                    }.onFailure { error ->
+                        status = "TRANSLATION REJECTED: " + (error.message ?: "invalid graph")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("CONVERT TO EDITABLE NATIVE DRAFT") }
+            Text("Conversion preserves graph links and source bytes. Unmapped blocks remain opaque; no device actions are executed.",
+                color = Color(0xFFE6C27A), fontSize = 10.sp)
         }
         if (workflows.isNotEmpty()) {
             Text("SAVED AUTOMATIONS", style = MaterialTheme.typography.titleMedium)
@@ -119,6 +189,76 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        if (selectedRecord?.origin == "INFERRED") {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("USER-CONFIRMED TASK PURPOSE", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                    Text(selectedRecord.userPurpose.ifBlank { "Purpose not yet confirmed." }, color = Color(0xFFD7E2E8), fontSize = 12.sp)
+                    Text("Purpose is context only. Workflow approval and execution permissions remain separate.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("FLOW VARIABLES", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text("Define reusable starting values for branch conditions. Runtime SET VARIABLE blocks can update these values during a simulation.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                OutlinedTextField(
+                    value = variableName,
+                    onValueChange = { variableName = it.take(128) },
+                    label = { Text("Variable name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = variableValue,
+                    onValueChange = { variableValue = it.take(512) },
+                    label = { Text("Initial value") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        val key = variableName.trim()
+                        val reserved = SafeConditionExpression.builtInVariableNames
+                        if (key.isBlank()) {
+                            status = "VARIABLE NAME REQUIRED"
+                        } else if (!SafeConditionExpression.isValidVariableName(key)) {
+                            status = "INVALID VARIABLE NAME: use letters, numbers, underscores or dot-separated names"
+                        } else if (key in reserved) {
+                            status = "RESERVED DEVICE VARIABLE: " + key
+                        } else if (flowVariables.size >= 250 && key !in flowVariables) {
+                            status = "FLOW VARIABLE LIMIT REACHED"
+                        } else {
+                            flowVariables = flowVariables + (key to variableValue)
+                            variableName = ""
+                            variableValue = ""
+                            simulationResult = null
+                            status = "VARIABLE SAVED: " + key
+                        }
+                    },
+                    enabled = variableName.isNotBlank() &&
+                        (variableName.trim() in flowVariables || flowVariables.size < 250),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ADD / UPDATE VARIABLE") }
+                flowVariables.toSortedMap().forEach { (key, value) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(key, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                            Text(value, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        }
+                        OutlinedButton(onClick = {
+                            variableName = key
+                            variableValue = value
+                        }) { Text("EDIT") }
+                        OutlinedButton(onClick = {
+                            flowVariables = flowVariables - key
+                            simulationResult = null
+                            status = "VARIABLE REMOVED: " + key
+                        }) { Text("REMOVE") }
+                    }
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("BLOCK PALETTE", style = MaterialTheme.typography.titleMedium)
             Button(onClick = { menuExpanded = true }) { Text("ADD BLOCK +") }
@@ -190,6 +330,13 @@ fun AutomationStudio(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    if (node.type == AutomationBlockType.BRANCH || node.type == AutomationBlockType.CONDITION) {
+                        Text(
+                            "Condition syntax: battery <= 20 && charging == false • built-ins: battery, batteryPercent, charging, wifiSsid, networkAvailable, simulatedLogEntries. Also supports flow variables. Operators: ==, !=, >, >=, <, <=, &&, ||, ! and parentheses. Text values need quotes.",
+                            color = Color(0xFF91A3AE),
+                            fontSize = 10.sp
+                        )
+                    }
                     val ports = when (node.type) {
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION,
                         AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
@@ -233,6 +380,28 @@ fun AutomationStudio(
                     if (node.type == AutomationBlockType.OPAQUE_IMPORTED) {
                         Text("Imported block retained as opaque data. It cannot run or be edited until its source block type is supported.",
                             color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        if (currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE") {
+                            Text(
+                                "Automate version " + (node.config["automateVersion"] ?: "unknown") +
+                                    " • " + (node.config["decodedBlockCount"] ?: "0") +
+                                    " block(s) decoded • " + (node.config["decoderStatus"] ?: "OPAQUE"),
+                                color = Color(0xFF39D5C8), fontSize = 10.sp
+                            )
+                            node.config["unsupportedVersion"]?.takeIf { it.isNotBlank() }?.let {
+                                Text("Format version " + it + " is not verified for decoding. Original binary is retained.",
+                                    color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            }
+                            node.config["unsupportedTypeId"]?.takeIf { it.isNotBlank() }?.let {
+                                Text("Stopped safely at unsupported object type " + it +
+                                    " (byte " + (node.config["failureOffset"] ?: "?") + ").",
+                                    color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            }
+                            node.config["decodedBlocks"]?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                            }
+                            Text("Original .flo bytes remain attached for lossless export; decoded blocks are inspection-only.",
+                                color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
                     }
                     OutlinedButton(onClick = {
                         nodes = nodes.filterNot { it.id == node.id }
@@ -267,8 +436,50 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        Text("VIRTUAL DEVICE STATE", style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = sandboxBattery,
+            onValueChange = { sandboxBattery = it.filter(Char::isDigit).take(3) },
+            label = { Text("Battery percentage (0–100)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = sandboxSsid,
+            onValueChange = { sandboxSsid = it.take(128) },
+            label = { Text("Connected Wi-Fi SSID") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Network available", color = Color(0xFFD7E2E8))
+            Checkbox(checked = sandboxNetworkAvailable, onCheckedChange = { sandboxNetworkAvailable = it })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Device charging", color = Color(0xFFD7E2E8))
+            Checkbox(checked = sandboxCharging, onCheckedChange = { sandboxCharging = it })
+        }
         Button(
-            onClick = { simulationResult = simulator.run(currentFlow, simulationTrigger, VirtualDeviceState()) },
+            onClick = {
+                val battery = sandboxBattery.toIntOrNull()
+                if (battery == null || battery !in 0..100) {
+                    simulationResult = AutomationSimulationResult(
+                        false, listOf("BLOCKED: battery percentage must be between 0 and 100."),
+                        VirtualDeviceState(), "Invalid virtual battery percentage."
+                    )
+                } else {
+                    simulationResult = simulator.run(
+                        currentFlow,
+                        simulationTrigger,
+                        VirtualDeviceState(
+                            networkAvailable = sandboxNetworkAvailable,
+                            batteryPercent = battery,
+                            charging = sandboxCharging,
+                            wifiSsid = sandboxSsid
+                        )
+                    )
+                }
+            },
             enabled = validation.valid,
             modifier = Modifier.fillMaxWidth()
         ) { Text("RUN VIRTUAL FLOW") }
@@ -280,7 +491,7 @@ fun AutomationStudio(
         }
         Text(status, color = Color(0xFF39D5C8), fontSize = 10.sp)
         Text(
-            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
+            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Sandbox inputs never read or modify live device state. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
             color = Color(0xFF91A3AE), fontSize = 10.sp
         )
     }

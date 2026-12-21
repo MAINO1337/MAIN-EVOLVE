@@ -27,6 +27,11 @@ import com.maino.evolve.engine.SimulationResult
 import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
+import com.maino.evolve.engine.LearningEvidenceSummary
+import com.maino.evolve.engine.TriggerWindowAdvisor
+import com.maino.evolve.engine.OpportunityReviewEngine
+import com.maino.evolve.engine.OpportunityReviewStatus
+import com.maino.evolve.engine.OpportunityDraftValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -45,14 +50,21 @@ fun EvolveDashboard(
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
+    appActivityObservationEnabled: Boolean,
+    usageAccessGranted: Boolean,
+    onAppActivityObservationToggle: (Boolean) -> Unit,
+    onRequestUsageAccess: () -> Unit,
     onCreateWorkflow: () -> Unit,
-    onSaveOpportunity: (String, List<String>) -> Unit,
+    onSaveOpportunity: (String, List<String>, String) -> Unit,
+    onUpdateInferredDraft: (String, String, List<String>, String) -> Unit,
+    onTransitionWorkflowStatus: (String, String) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     onExportMacroFlow: (AutomationFlow) -> Unit,
+    onExportOriginalFlo: (AutomationFlow) -> Unit,
     shizukuTerminalState: String,
     terminalOutput: String,
     rishReady: Boolean,
@@ -71,6 +83,7 @@ fun EvolveDashboard(
             onImport = onImportAutomationFlow,
             onExport = onExportAutomationFlow,
             onExportMacro = onExportMacroFlow,
+            onExportFlo = onExportOriginalFlo,
             onClose = { showAutomationStudio = false }
         )
         return
@@ -86,10 +99,33 @@ fun EvolveDashboard(
     }
     val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
     val opportunities = learningReport.draftOpportunities
+    val opportunityReviews = remember(opportunities) { OpportunityReviewEngine().reviewAll(opportunities) }
+    val evidenceSummary = remember(learningEvents, learningReport) { LearningEvidenceSummary.build(learningEvents, learningReport) }
+    val triggerWindows = remember(learningReport.recurrencePredictions) {
+        TriggerWindowAdvisor().estimate(learningReport.recurrencePredictions)
+    }
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
+    val evolutionEligibleCount = workflows.count { workflow ->
+        val lifecycleEligible = when (workflow.origin) {
+            "INFERRED" -> workflow.status == "APPROVED"
+            "MANUAL", "IMPORTED" -> workflow.status == "DRAFT"
+            else -> false
+        }
+        lifecycleEligible && !workflow.steps.trimStart().startsWith("{")
+    }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
+    var editingOpportunity by remember { mutableStateOf(false) }
+    var editingWorkflowId by remember { mutableStateOf<String?>(null) }
+    var pendingApprovalWorkflowId by remember { mutableStateOf<String?>(null) }
+    var editedOpportunityName by remember { mutableStateOf("") }
+    var editedOpportunitySteps by remember { mutableStateOf("") }
+    var editedOpportunityPurpose by remember { mutableStateOf("") }
+    val purposeValid = editedOpportunityPurpose.trim().isNotEmpty() && editedOpportunityPurpose.trim().length <= 500
+    val editedDraftValidation = remember(editedOpportunityName, editedOpportunitySteps) {
+        OpportunityDraftValidator().validate(editedOpportunityName, editedOpportunitySteps)
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -119,6 +155,27 @@ fun EvolveDashboard(
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
         Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("OPTIONAL APP ACTIVITY CONTEXT", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text(if (usageAccessGranted) "Usage Access: granted" else "Usage Access: not granted",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text("Records app package names when apps enter the foreground. It does not read screen text, activity names, notifications, keystrokes or messages. Data stays on this device and is used only while device observation is active.",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (appActivityObservationEnabled) "App context enabled" else "App context disabled",
+                        color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                    Switch(
+                        checked = appActivityObservationEnabled,
+                        onCheckedChange = onAppActivityObservationToggle,
+                        enabled = usageAccessGranted || appActivityObservationEnabled
+                    )
+                }
+                Button(onClick = onRequestUsageAccess, enabled = !usageAccessGranted) {
+                    Text(if (usageAccessGranted) "USAGE ACCESS GRANTED" else "GRANT USAGE ACCESS")
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("OBSERVED EVENTS", totalEventCount.toString(), Modifier.weight(1f))
             MetricCard("PATTERNS", patterns.size.toString(), Modifier.weight(1f))
@@ -132,6 +189,23 @@ fun EvolveDashboard(
             learningReport.recurrencePredictions.take(3).forEach { prediction ->
                 Text("${prediction.eventType}: median interval ${prediction.medianIntervalMillis / 60000L} min | heuristic confidence ${(prediction.confidence * 100).toInt()}%", color = Color(0xFFD7E2E8), fontSize = 11.sp)
             }
+        }
+        if (triggerWindows.isNotEmpty()) {
+            Text("ESTIMATED TRIGGER WINDOWS", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            triggerWindows.take(3).forEach { window ->
+                Text(
+                    "${window.eventType}: ${formatLearningTimestamp(window.earliestAtMillis)} — ${formatLearningTimestamp(window.latestAtMillis)}",
+                    color = Color(0xFFD7E2E8), fontSize = 11.sp
+                )
+                Text(
+                    "Expected: ${formatLearningTimestamp(window.expectedAtMillis)} | ${window.confidenceBand.name} confidence | ${window.observations} observations",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp
+                )
+            }
+            Text(
+                "These are bounded statistical estimates from past intervals, not guaranteed event times. EVOLVE does not schedule or execute actions from these windows.",
+                color = Color(0xFF91A3AE), fontSize = 10.sp
+            )
         }
         if (learningReport.recurringTaskPatterns.isNotEmpty()) {
             Text("REPEATING TASK SHAPES", color = Color(0xFF39D5C8), fontSize = 11.sp)
@@ -160,23 +234,155 @@ fun EvolveDashboard(
             }
         }
 
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("LEARNING EVIDENCE AUDIT", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text("${evidenceSummary.totalSignals} valid signals | ${evidenceSummary.sessionCount} reconstructed sessions",
+                    color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                Text("${evidenceSummary.appForegroundSignals} app foreground signals | ${evidenceSummary.distinctObservedPackages} distinct packages | ${evidenceSummary.appContextCoveragePercent}% of signals",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text(
+                    if (evidenceSummary.earliestTimestamp != null && evidenceSummary.latestTimestamp != null)
+                        "Evidence window: ${formatLearningTimestamp(evidenceSummary.earliestTimestamp)} — ${formatLearningTimestamp(evidenceSummary.latestTimestamp)}"
+                    else "Evidence window: no valid observations",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp
+                )
+                if (evidenceSummary.topObservedPackages.isNotEmpty()) {
+                    Text("MOST OBSERVED APPS", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                    evidenceSummary.topObservedPackages.forEach { item ->
+                        Text("${item.packageName} · ${item.observations} observations",
+                            color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                    }
+                }
+                Text("Package names are metadata only. Frequency does not establish task purpose or grant permission to automate an app.",
+                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+            }
+        }
+
         Text("AUTO-DISCOVERED OPPORTUNITIES", style = MaterialTheme.typography.titleMedium)
         if (opportunities.isEmpty()) {
             Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
-            opportunities.take(3).forEach { opportunity ->
+            opportunityReviews.take(3).forEach { review ->
+                val opportunity = review.opportunity
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
-                        Text("Trigger: ${opportunity.trigger} | Confidence: ${(opportunity.confidence * 100).toInt()}%",
+                        Text("Trigger: ${opportunity.trigger} | Confidence: ${review.confidencePercent}% | Observed: ${review.evidenceOccurrences} times",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
-                        OutlinedButton(onClick = {
-                            onSaveOpportunity(opportunity.name, opportunity.steps)
-                        }) { Text("SAVE AS DRAFT") }
+                        Text(
+                            when (review.status) {
+                                OpportunityReviewStatus.READY_FOR_REVIEW -> "READY FOR YOUR REVIEW"
+                                OpportunityReviewStatus.NEEDS_MORE_EVIDENCE -> "MORE OBSERVATIONS REQUIRED"
+                                OpportunityReviewStatus.BLOCKED -> "BLOCKED BY SAFETY VALIDATION"
+                            },
+                            color = when (review.status) {
+                                OpportunityReviewStatus.READY_FOR_REVIEW -> Color(0xFF8DE6C5)
+                                OpportunityReviewStatus.NEEDS_MORE_EVIDENCE -> Color(0xFFE6C27A)
+                                OpportunityReviewStatus.BLOCKED -> Color(0xFFFF8A80)
+                            },
+                            fontSize = 10.sp
+                        )
+                        Text(review.explanation, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        if (review.safetyFindings.isNotEmpty()) {
+                            review.safetyFindings.forEach { finding ->
+                                Text("• " + finding, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                editingWorkflowId = null
+                                editedOpportunityName = opportunity.name
+                                editedOpportunitySteps = opportunity.steps.joinToString("\n")
+                                editedOpportunityPurpose = ""
+                                editingOpportunity = true
+                            },
+                            enabled = review.status == OpportunityReviewStatus.READY_FOR_REVIEW
+                        ) {
+                            Text(if (review.status == OpportunityReviewStatus.READY_FOR_REVIEW) "REVIEW / EDIT DRAFT" else "NOT READY TO SAVE")
+                        }
                     }
                 }
             }
+        }
+
+        if (editingOpportunity) {
+            AlertDialog(
+                onDismissRequest = { editingOpportunity = false },
+                title = { Text(if (editingWorkflowId == null) "Review inferred automation" else "Edit saved proposal") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Edit the proposal before it is stored. Only allow-listed sandbox steps are accepted; saving never runs the workflow.",
+                            color = Color(0xFF91A3AE), fontSize = 11.sp)
+                        OutlinedTextField(
+                            value = editedOpportunityName,
+                            onValueChange = { editedOpportunityName = it.take(100) },
+                            label = { Text("Draft name") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = editedOpportunityPurpose,
+                            onValueChange = { editedOpportunityPurpose = it.take(500) },
+                            label = { Text("What is the real purpose of this task?") },
+                            minLines = 2,
+                            maxLines = 4
+                        )
+                        Text("Describe what you are trying to achieve, not just the device signals. This explanation is stored with the draft and never authorizes execution.",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        OutlinedTextField(
+                            value = editedOpportunitySteps,
+                            onValueChange = { editedOpportunitySteps = it.take(8192) },
+                            label = { Text("Trigger and workflow steps") },
+                            minLines = 4,
+                            maxLines = 8
+                        )
+                        editedDraftValidation.findings.forEach { finding ->
+                            Text("• $finding", color = Color(0xFFFF8A80), fontSize = 10.sp)
+                        }
+                        if (!purposeValid) Text("Purpose is required (1–500 characters) before this proposal can be saved or reviewed.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        if (editedDraftValidation.isValid && purposeValid) {
+                            Text("VALIDATED — local draft only; no approval, schedule, or execution.",
+                                color = Color(0xFF8DE6C5), fontSize = 10.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = editedDraftValidation.isValid && purposeValid,
+                        onClick = {
+                            val existingId = editingWorkflowId
+                            if (existingId == null) {
+                                onSaveOpportunity(editedOpportunityName.trim(), editedDraftValidation.normalizedSteps, editedOpportunityPurpose.trim())
+                            } else {
+                                onUpdateInferredDraft(existingId, editedOpportunityName.trim(), editedDraftValidation.normalizedSteps, editedOpportunityPurpose.trim())
+                            }
+                            editingOpportunity = false
+                            editingWorkflowId = null
+                        }
+                    ) { Text("SAVE DRAFT") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editingOpportunity = false; editingWorkflowId = null }) { Text("CANCEL") }
+                }
+            )
+        }
+
+        if (pendingApprovalWorkflowId != null) {
+            AlertDialog(
+                onDismissRequest = { pendingApprovalWorkflowId = null },
+                title = { Text("Approve this workflow proposal?") },
+                text = { Text("Approval records your explicit review decision only. MAINO EVOLVE does not execute, schedule, or grant device permissions to this workflow.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingApprovalWorkflowId?.let { onTransitionWorkflowStatus(it, "APPROVED") }
+                        pendingApprovalWorkflowId = null
+                    }) { Text("APPROVE — KEEP INACTIVE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingApprovalWorkflowId = null }) { Text("CANCEL") }
+                }
+            )
         }
 
         OutlinedButton(onClick = { showAutomationStudio = true }, modifier = Modifier.fillMaxWidth()) {
@@ -184,9 +390,10 @@ fun EvolveDashboard(
         }
 
         Text("GENOME EVOLUTION", style = MaterialTheme.typography.titleMedium)
-        Text("Breed only complete, sandbox-safe candidates. The population is stored locally.", color = Color(0xFF91A3AE), fontSize = 12.sp)
-        Button(onClick = onEvolve, enabled = workflows.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-            Text("EVOLVE SAFE POPULATION")
+        Text("Only complete, sandbox-safe manual drafts and explicitly approved inferred proposals are eligible. Archived and unreviewed inferred proposals are excluded.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        Text("Eligible seeds: $evolutionEligibleCount", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        Button(onClick = onEvolve, enabled = evolutionEligibleCount > 0, modifier = Modifier.fillMaxWidth()) {
+            Text("EVOLVE ELIGIBLE SAFE POPULATION")
         }
         if (genomes.isEmpty()) {
             Text("No evolved genomes stored yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
@@ -299,6 +506,19 @@ fun EvolveDashboard(
                                 Text(workflow.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                                 Text(workflow.status, color = Color(0xFF91A3AE), fontSize = 10.sp)
                             }
+                            if (workflow.origin == "INFERRED") {
+                                Text("USER-CONFIRMED PURPOSE: " + workflow.userPurpose.ifBlank { "Not provided" }, color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                                Text(
+                                    "INFERRED PROPOSAL · ${workflow.status} · UPDATED ${formatLearningTimestamp(workflow.updatedAt)}",
+                                    color = Color(0xFF91A3AE), fontSize = 9.sp
+                                )
+                                if (workflow.reviewedAt != null) {
+                                    Text("Reviewed: ${formatLearningTimestamp(workflow.reviewedAt)}", color = Color(0xFF91A3AE), fontSize = 9.sp)
+                                }
+                                if (workflow.approvedAt != null) {
+                                    Text("Approved: ${formatLearningTimestamp(workflow.approvedAt)} — NOT EXECUTABLE", color = Color(0xFFE6C27A), fontSize = 9.sp)
+                                }
+                            }
                             steps.forEach { step ->
                                 val decision = safetyGate.evaluate(step)
                                 Text(
@@ -308,6 +528,31 @@ fun EvolveDashboard(
                                 )
                             }
                             if (rejected != null) Text(rejected.reason, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            if (workflow.origin == "INFERRED" && workflow.status != "ARCHIVED" && workflow.status != "APPROVED") {
+                                OutlinedButton(onClick = {
+                                    editingWorkflowId = workflow.id
+                                    editedOpportunityName = workflow.name
+                                    editedOpportunitySteps = workflow.steps
+                                    editedOpportunityPurpose = workflow.userPurpose
+                                    editingOpportunity = true
+                                }) { Text("EDIT PROPOSAL") }
+                            }
+                            if (workflow.origin == "INFERRED") {
+                                when (workflow.status) {
+                                    "DRAFT" -> OutlinedButton(
+                                        onClick = { onTransitionWorkflowStatus(workflow.id, "REVIEWED") },
+                                        enabled = workflow.userPurpose.isNotBlank()
+                                    ) {
+                                        Text(if (workflow.userPurpose.isNotBlank()) "MARK REVIEWED" else "ADD PURPOSE BEFORE REVIEW")
+                                    }
+                                    "REVIEWED" -> OutlinedButton(onClick = { pendingApprovalWorkflowId = workflow.id }) {
+                                        Text("APPROVE — KEEP INACTIVE")
+                                    }
+                                }
+                                if (workflow.status != "ARCHIVED") {
+                                    TextButton(onClick = { onTransitionWorkflowStatus(workflow.id, "ARCHIVED") }) { Text("ARCHIVE") }
+                                }
+                            }
                             OutlinedButton(onClick = {
                                 val trigger = steps.firstOrNull()?.removePrefix("TRIGGER:") ?: ""
                                 simulationResults = simulationResults + (workflow.id to simulator.run(

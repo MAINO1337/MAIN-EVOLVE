@@ -11,6 +11,8 @@ A local-first Android automation research and creation environment.
 - Kotlin Android application with a Compose terminal-style dashboard.
 - Local Room database for device observations, workflow drafts, and genome populations.
 - User-toggleable foreground observation of network, battery, power, and display signals.
+- Optional Android Usage Access observer for app foreground package context, separately enabled by the user and stored locally.
+- Dashboard learning-evidence audit with validated app metadata counts, evidence window, and bounded top-package frequency summary.
 - Offline event-pattern and sequence detection.
 - Safe opportunity generation and workflow draft storage.
 - Sandbox-only workflow simulation and safe genome mutation/crossover.
@@ -44,3 +46,9 @@ A local-first Android automation research and creation environment.
 GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. The emulator job uses software CPU emulation when hardware acceleration is unavailable. A debug APK artifact is assembled and uploaded only if all verification jobs pass; this is not a signed release build.
 
 See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md), [architecture](docs/ARCHITECTURE.md), and [open-source research and integration policy](docs/OPEN_SOURCE_RESEARCH.md).
+
+
+Learning intelligence also presents bounded recurrence trigger windows. They summarize historical timing variation for review; they are not schedules and never execute automations.
+
+
+Automatically inferred opportunities now pass an evidence and sandbox-safety review before the dashboard enables saving them as drafts. Weak candidates request more observations; unsupported or side-effecting steps are blocked. Saving a draft never enables execution.

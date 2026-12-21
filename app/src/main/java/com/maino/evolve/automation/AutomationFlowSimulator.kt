@@ -21,11 +21,23 @@ class AutomationFlowSimulator(
     private val validator: AutomationFlowValidator = AutomationFlowValidator(),
     private val maxSteps: Int = 500
 ) {
+    init {
+        require(maxSteps in 1..10_000) { "Simulation step budget must be between 1 and 10,000." }
+    }
+
     fun run(
         flow: AutomationFlow,
         trigger: String,
         initialState: VirtualDeviceState = VirtualDeviceState()
     ): AutomationSimulationResult {
+        if (initialState.batteryPercent !in 0..100) {
+            return AutomationSimulationResult(
+                false,
+                listOf("BLOCKED: virtual battery percentage must be between 0 and 100."),
+                initialState,
+                "Invalid virtual device state."
+            )
+        }
         val validation = validator.validate(flow)
         if (!validation.valid) {
             return AutomationSimulationResult(
@@ -35,19 +47,29 @@ class AutomationFlowSimulator(
         }
 
         val byId = flow.nodes.associateBy { it.id }
-        val start = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
-            ?: return AutomationSimulationResult(false, listOf("BLOCKED: no trigger"), initialState, "No trigger.")
-        val expected = start.config["event"] ?: start.config["filter"] ?: start.type.name
-        if (trigger != expected && trigger != start.type.name && !(start.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")) {
-            return AutomationSimulationResult(
-                false, listOf("TRIGGER MISMATCH: expected " + expected + ", received " + trigger),
-                initialState, "Trigger did not match."
-            )
-        }
+        val triggerNodes = flow.nodes.filter { it.type.family == "TRIGGER" }
+        val start = triggerNodes.firstOrNull { candidate ->
+            val expected = candidate.config["event"] ?: candidate.config["filter"] ?: candidate.type.name
+            trigger == expected || trigger == candidate.type.name ||
+                (candidate.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
+        } ?: return AutomationSimulationResult(
+            false,
+            listOf("TRIGGER MISMATCH: received $trigger; available entries: " +
+                triggerNodes.joinToString { it.config["event"] ?: it.config["filter"] ?: it.type.name }),
+            initialState,
+            "Trigger did not match any available entry."
+        )
 
         var state = initialState
-        var currentId = flow.connections.firstOrNull { it.fromNodeId == start.id && it.fromPort == "NEXT" }?.toNodeId
-        val trace = mutableListOf("TRIGGER MATCH: " + trigger)
+        var currentId = edge(flow, start.id, "NEXT")
+        val trace = mutableListOf(
+            "SANDBOX ONLY: no Android services or external actions are invoked.",
+            "TRIGGER MATCH: " + trigger,
+            "VIRTUAL STATE: battery=" + initialState.batteryPercent +
+                "% • wifi=" + initialState.wifiSsid.ifBlank { "disconnected/unknown" } +
+                " • network=" + initialState.networkAvailable +
+                " • charging=" + initialState.charging
+        )
         val visits = mutableMapOf<String, Int>()
         var steps = 0
 
@@ -92,7 +114,20 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> {
                     val expression = node.config["expression"].orEmpty()
-                    val passed = state.variables[expression] == "true" || expression.equals("true", true)
+                    val conditionVariables = flow.variables + state.variables + mapOf(
+                        "battery" to state.batteryPercent.toString(),
+                        "batteryPercent" to state.batteryPercent.toString(),
+                        "charging" to state.charging.toString(),
+                        "wifiSsid" to state.wifiSsid,
+                        "networkAvailable" to state.networkAvailable.toString(),
+                        "simulatedLogEntries" to state.simulatedLogEntries.toString()
+                    )
+                    val evaluation = SafeConditionExpression.evaluate(expression, conditionVariables)
+                    if (!evaluation.success) {
+                        val reason = "Condition evaluation failed: " + evaluation.error
+                        return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                    }
+                    val passed = evaluation.value
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
                 }

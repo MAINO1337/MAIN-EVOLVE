@@ -4,6 +4,7 @@
 - Compose dashboard and Automation Studio.
 - Room-backed observation, workflow, and genome repositories.
 - User-controlled foreground service for local network, battery, power, and display observation.
+- Optional UsageStatsManager observer for foreground app package metadata, gated by Android Usage Access and a separate in-app opt-in.
 - Offline pattern detection, opportunity generation, and genome evolution.
 - Typed AutomationFlow graph with block IDs, connectors, variables, constraints, and source-format metadata.
 - JSON codec and legacy line-list migration.
@@ -54,3 +55,55 @@ The learning report now derives conservative activity classes from paired event 
 
 ## Automate This: recurring task-shape analysis
 Separate reconstructed sessions are now grouped by their normalized event-type signature. A recurrence candidate requires at least three sessions and at least two valid consecutive intervals; the latest interval must also be within the configured 1-minute to 90-day range. Median interval, median absolute deviation, a conservative capped heuristic evidence score, and a next-occurrence estimate are recorded. Context fingerprints are shown as supporting context only and are not treated as proof of purpose. The estimate is informational and does not schedule or execute an automation.
+
+
+## Optional app activity context
+The app-context observer is disabled by default and is independently gated by Android Usage Access plus an in-app switch. It polls UsageStatsManager every 30 seconds only while the foreground observation service is active. Only external `ACTIVITY_RESUMED` package names are stored; the app's own package, activity class names, screen contents, notifications, keystrokes and messages are excluded. A persisted polling cursor prevents historical backfill after observation is paused, and deterministic event IDs make overlapping reads idempotent. Revoked access is recorded and stops the observer. This metadata can help correlate repeated foreground-app sequences with device-state sessions, but it does not establish task purpose or user intent.
+
+
+## Learning evidence review
+The dashboard includes a deterministic evidence inventory built from valid local event records and the current learning report. It exposes signal totals, reconstructed session count, app-foreground signal count, distinct validated package identifiers, an observation time window, and at most five most frequently observed package identifiers. Invalid timestamps, blank event types, and malformed package attributes are excluded from the evidence summary. Package frequency is not interpreted as task intent and does not authorize automation. The summary is presentation-only and does not change workflow state or execution admission.
+
+
+### Recurrence trigger-window estimates
+
+`TriggerWindowAdvisor` converts eligible recurrence predictions into bounded review windows. It derives tolerance from the observed interval-deviation ratio, enforces a minimum tolerance, caps the tolerance at 25% of the median interval by default, clamps timestamp arithmetic, and assigns a descriptive confidence band. Predictions with invalid timestamps, fewer than three observations, invalid intervals, or non-finite confidence/deviation values are excluded. These windows are explanatory estimates only: they do not create schedules, start services, or authorize automation. User review and the existing execution safety gates remain mandatory.
+
+
+### Evidence-gated opportunity review
+
+Inferred automation opportunities retain their source sequence and observed occurrence count. `OpportunityReviewEngine` validates the trigger-to-first-step relationship, confidence range, evidence count, bounded step count/length, and every step against `WorkflowSafetyGate`. Proposals with fewer than three observations or confidence below 0.50 remain in a needs-more-evidence state. Unsupported or side-effecting steps are blocked. Only ready proposals expose the save-as-draft action in the dashboard. Saving persists a local draft for manual editing; it does not approve, schedule, or execute the workflow.
+
+### Editable inferred proposal review
+
+A review-ready opportunity opens an editable proposal dialog before it is persisted. The user can change the draft name and step sequence, but the validator requires a supported trigger, a bounded non-empty step list, an explicit END terminator, and allow-listed sandbox operations. Unsupported and side-effecting steps remain blocked even when manually entered. A successful save creates only a local DRAFT record; it does not approve, schedule, or execute the workflow. The original observation remains evidence for the suggestion, not authorization to perform actions.
+
+### Inferred proposal lifecycle and persistence
+
+Workflow records carry an origin (MANUAL, IMPORTED, or INFERRED), lifecycle status, last-updated timestamp, and nullable review/approval timestamps. Database schema v4 migrates existing records without discarding their content; existing records default to MANUAL and retain their prior status.
+
+Only inferred proposals use the guarded lifecycle: DRAFT → REVIEWED → APPROVED, with archive available from each non-archived state. Transitions are enforced in the repository and atomically compare the expected prior status in Room, preventing stale UI actions from overwriting a concurrent change. Editing a draft revalidates its steps and resets it to DRAFT, clearing previous review and approval timestamps. Archived proposals are terminal.
+
+APPROVED means the user explicitly accepted the proposal as a design. It does not enable execution, scheduling, Shizuku commands, or device permissions. Simulation remains a separate, virtual-only operation. Imported and manual workflows do not receive inferred-proposal review controls.
+Evolution seed selection follows the same lifecycle boundary: inferred proposals must reach APPROVED before they can seed a genome; unreviewed proposals and archived workflows are excluded. Manual and imported records are eligible only while in DRAFT. The evolution engine still independently validates each candidate against the sandbox allow-list and structural requirements. This is population experimentation only, not device execution.
+
+
+### Lossless native graph import/export
+
+The native JSON codec retains each imported node and connector's original JSON payload, including fields not understood by the current editor. Unknown node type identifiers remain opaque and are written back using their original type name rather than being rewritten as a generic block. Typed configuration and variable values, unknown root-level extension values, and constraint payloads are preserved when unchanged. If a known node configuration is edited, only that configuration is rebuilt; unrelated node/vendor metadata remains intact. This is forward-compatible native interchange preservation, not a claim that MAINO EVOLVE can decode or execute unknown blocks.
+
+The BingoNight regression currently exercises a synthetic, complex native graph containing an unknown block type, nested typed configuration, connector metadata, variables, and vendor extensions. It is not an authentic LlamaLab .flo binary fixture. The partial `.flo` reader is implemented separately in stacked PR #25. Its limited registry is not full binary compatibility; no unknown binary structures are guessed, skipped, or discarded.
+
+
+### Multi-entry workflow graphs
+
+The native graph validator accepts multiple independent trigger nodes. Reachability is evaluated from every trigger root, so valid branches rooted at a secondary trigger are no longer rejected as dead graph data. The virtual simulator selects the entry whose declared event/filter or trigger type matches the supplied event, and rejects unmatched events with the available entry set. This remains virtual-only execution; no real device action is enabled by this change.
+
+
+### LlamaLab Automate binary import (bounded partial decoder)
+
+The `.flo` reader follows the publicly documented `LAFl` envelope, big-endian version field, zig-zag signed LEB128 values, unsigned LEB128 lengths, and serializer object references. The Android implementation is independently written; it does not embed the Python source or decompiled proprietary app code from the external reverse-engineering project. That public repository currently has no declared GitHub license, so its source files are not vendored or copied. The external research is used as a technical format reference only.
+
+The Android registry currently decodes 13 block serializers for binary format version 114 only:  FlowBeginning (1072), Delay (1046), Kill app (1221), Wi-Fi network connected (1146), Car mode enabled (1201), Show toast (1120), Assign variable (1012), Battery level (1021), Wi-Fi enabled (1147), Set Wi-Fi state (1149), Bluetooth enabled (1155), Set screen brightness (1114), and Append to log (1093), plus the primitive expression wrappers used by those blocks. It resolves serializer object back-references and exposes statement IDs, layout coordinates, supported fields, and branch/next links for inspection. Input size, object count, string length, nesting depth, and varint width are bounded.
+
+Other format versions remain opaque until their serializer field layouts are verified. Unknown object types stop parsing at the exact byte offset. Previously decoded blocks are exposed as a partial inspection result, while the original `.flo` bytes remain stored unchanged. The Automation Studio displays the partial graph and can export the exact original `.flo` file. Partial decoding is not equivalent to full Automate compatibility: unsupported block serializers are not skipped or rewritten, and imported flows are not executable. Additional block types require independently verified field layouts and real Automate acceptance fixtures.
