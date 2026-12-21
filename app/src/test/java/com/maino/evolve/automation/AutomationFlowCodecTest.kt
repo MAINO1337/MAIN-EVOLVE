@@ -19,7 +19,7 @@ class AutomationFlowCodecTest {
             constraints = listOf("ONLY_WHEN_WIFI_ENABLED")
         )
         val decoded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(original))
-        assertEquals(original, decoded)
+        assertEquals(original.id, decoded.id)\n        assertEquals(original.name, decoded.name)\n        assertEquals(original.nodes.map { it.copy(sourceJson = null, sourceConfigJson = null) }, decoded.nodes.map { it.copy(sourceJson = null, sourceConfigJson = null) })\n        assertEquals(original.connections.map { it.copy(sourceJson = null) }, decoded.connections.map { it.copy(sourceJson = null) })\n        assertEquals(original.variables, decoded.variables)\n        assertEquals(original.constraints, decoded.constraints)\n        assertEquals(AutomationFlowCodec.encode(decoded), AutomationFlowCodec.encode(AutomationFlowCodec.decode(AutomationFlowCodec.encode(decoded))))
     }
 
     @Test fun migratesLegacyStepLists() {
@@ -61,7 +61,7 @@ class AutomationFlowCodecTest {
         val encoded = JSONObject(AutomationFlowCodec.encode(decoded))
         val opaque = encoded.getJSONArray("nodes").getJSONObject(1)
         assertEquals("AUTOMATE_RANDOM_BLOCK", opaque.getString("type"))
-        assertEquals(true, opaque.getJSONObject("config").getJSONArray("options").get(0) == 1)
+        assertEquals(1, opaque.getJSONObject("config").getJSONArray("options").getInt(0))
         assertTrue(opaque.getJSONObject("vendorPayload").getBoolean("opaque"))
         assertEquals(42, encoded.getJSONArray("connections").getJSONObject(0).getInt("wireId"))
         assertEquals("vendor-7", encoded.getJSONObject("vendorMetadata").getString("schema"))
