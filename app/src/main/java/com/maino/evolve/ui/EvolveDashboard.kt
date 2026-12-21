@@ -56,6 +56,8 @@ fun EvolveDashboard(
     onRequestUsageAccess: () -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>) -> Unit,
+    onUpdateInferredDraft: (String, String, List<String>) -> Unit,
+    onTransitionWorkflowStatus: (String, String) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
@@ -105,6 +107,8 @@ fun EvolveDashboard(
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
     var editingOpportunity by remember { mutableStateOf(false) }
+    var editingWorkflowId by remember { mutableStateOf<String?>(null) }
+    var pendingApprovalWorkflowId by remember { mutableStateOf<String?>(null) }
     var editedOpportunityName by remember { mutableStateOf("") }
     var editedOpportunitySteps by remember { mutableStateOf("") }
     val editedDraftValidation = remember(editedOpportunityName, editedOpportunitySteps) {
@@ -276,6 +280,7 @@ fun EvolveDashboard(
                         }
                         OutlinedButton(
                             onClick = {
+                                editingWorkflowId = null
                                 editedOpportunityName = opportunity.name
                                 editedOpportunitySteps = opportunity.steps.joinToString("\n")
                                 editingOpportunity = true
@@ -292,7 +297,7 @@ fun EvolveDashboard(
         if (editingOpportunity) {
             AlertDialog(
                 onDismissRequest = { editingOpportunity = false },
-                title = { Text("Review inferred automation") },
+                title = { Text(if (editingWorkflowId == null) "Review inferred automation" else "Edit saved proposal") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Edit the proposal before it is stored. Only allow-listed sandbox steps are accepted; saving never runs the workflow.",
@@ -323,13 +328,36 @@ fun EvolveDashboard(
                     TextButton(
                         enabled = editedDraftValidation.isValid,
                         onClick = {
-                            onSaveOpportunity(editedOpportunityName.trim(), editedDraftValidation.normalizedSteps)
+                            val existingId = editingWorkflowId
+                            if (existingId == null) {
+                                onSaveOpportunity(editedOpportunityName.trim(), editedDraftValidation.normalizedSteps)
+                            } else {
+                                onUpdateInferredDraft(existingId, editedOpportunityName.trim(), editedDraftValidation.normalizedSteps)
+                            }
                             editingOpportunity = false
+                            editingWorkflowId = null
                         }
                     ) { Text("SAVE DRAFT") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingOpportunity = false }) { Text("CANCEL") }
+                    TextButton(onClick = { editingOpportunity = false; editingWorkflowId = null }) { Text("CANCEL") }
+                }
+            )
+        }
+
+        if (pendingApprovalWorkflowId != null) {
+            AlertDialog(
+                onDismissRequest = { pendingApprovalWorkflowId = null },
+                title = { Text("Approve this workflow proposal?") },
+                text = { Text("Approval records your explicit review decision only. MAINO EVOLVE does not execute, schedule, or grant device permissions to this workflow.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingApprovalWorkflowId?.let { onTransitionWorkflowStatus(it, "APPROVED") }
+                        pendingApprovalWorkflowId = null
+                    }) { Text("APPROVE — KEEP INACTIVE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingApprovalWorkflowId = null }) { Text("CANCEL") }
                 }
             )
         }
@@ -454,6 +482,18 @@ fun EvolveDashboard(
                                 Text(workflow.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                                 Text(workflow.status, color = Color(0xFF91A3AE), fontSize = 10.sp)
                             }
+                            if (workflow.origin == "INFERRED") {
+                                Text(
+                                    "INFERRED PROPOSAL · ${workflow.status} · UPDATED ${formatLearningTimestamp(workflow.updatedAt)}",
+                                    color = Color(0xFF91A3AE), fontSize = 9.sp
+                                )
+                                if (workflow.reviewedAt != null) {
+                                    Text("Reviewed: ${formatLearningTimestamp(workflow.reviewedAt)}", color = Color(0xFF91A3AE), fontSize = 9.sp)
+                                }
+                                if (workflow.approvedAt != null) {
+                                    Text("Approved: ${formatLearningTimestamp(workflow.approvedAt)} — NOT EXECUTABLE", color = Color(0xFFE6C27A), fontSize = 9.sp)
+                                }
+                            }
                             steps.forEach { step ->
                                 val decision = safetyGate.evaluate(step)
                                 Text(
@@ -463,6 +503,27 @@ fun EvolveDashboard(
                                 )
                             }
                             if (rejected != null) Text(rejected.reason, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            if (workflow.origin == "INFERRED" && workflow.status != "ARCHIVED" && workflow.status != "APPROVED") {
+                                OutlinedButton(onClick = {
+                                    editingWorkflowId = workflow.id
+                                    editedOpportunityName = workflow.name
+                                    editedOpportunitySteps = workflow.steps
+                                    editingOpportunity = true
+                                }) { Text("EDIT PROPOSAL") }
+                            }
+                            if (workflow.origin == "INFERRED") {
+                                when (workflow.status) {
+                                    "DRAFT" -> OutlinedButton(onClick = { onTransitionWorkflowStatus(workflow.id, "REVIEWED") }) {
+                                        Text("MARK REVIEWED")
+                                    }
+                                    "REVIEWED" -> OutlinedButton(onClick = { pendingApprovalWorkflowId = workflow.id }) {
+                                        Text("APPROVE — KEEP INACTIVE")
+                                    }
+                                }
+                                if (workflow.status != "ARCHIVED") {
+                                    TextButton(onClick = { onTransitionWorkflowStatus(workflow.id, "ARCHIVED") }) { Text("ARCHIVE") }
+                                }
+                            }
                             OutlinedButton(onClick = {
                                 val trigger = steps.firstOrNull()?.removePrefix("TRIGGER:") ?: ""
                                 simulationResults = simulationResults + (workflow.id to simulator.run(
