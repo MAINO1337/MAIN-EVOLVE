@@ -48,7 +48,15 @@ internal fun mergeGenomeSeeds(
     previousPopulation: List<Genome>,
     drafts: List<WorkflowRecord>
 ): List<Genome> {
-    val draftSeeds = drafts.mapNotNull { draft ->
+    val draftSeeds = drafts.asSequence()
+        .filter { draft ->
+            when (draft.origin) {
+                WorkflowOrigin.INFERRED -> draft.status == WorkflowStatus.APPROVED
+                WorkflowOrigin.MANUAL, WorkflowOrigin.IMPORTED -> draft.status == WorkflowStatus.DRAFT
+                else -> false
+            }
+        }
+        .mapNotNull { draft ->
         val lines = draft.steps.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
         if (lines.isEmpty() || lines.first().startsWith("{")) return@mapNotNull null
         Genome(
@@ -58,5 +66,5 @@ internal fun mergeGenomeSeeds(
             generation = draft.generation
         )
     }
-    return (previousPopulation + draftSeeds).distinctBy { it.id }
+    return (previousPopulation + draftSeeds.toList()).distinctBy { it.id }
 }
