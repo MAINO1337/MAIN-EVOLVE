@@ -133,7 +133,8 @@ class MainActivity : ComponentActivity() {
                                                     })
                                                 }
                                             }.toString())
-                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("\n") { block ->
+                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("
+") { block ->
                                                 val links = block.connections.entries.joinToString { it.key + " → #" + it.value }
                                                 val fields = block.fields.filterValues { it.isNotBlank() }
                                                     .entries.joinToString { it.key + "=" + it.value.take(120) }
@@ -284,7 +285,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onExportOriginalFlo = { flow ->
                         val encoded = flow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
-                            ?.config?.get("rawBase64") ?: flow.sourceExtensions["originalFloBase64"]?.let { raw ->\n                                runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()\n                            }
+                            ?.config?.get("rawBase64") ?: flow.sourceExtensions["originalFloBase64"]?.let { raw ->
+                                runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()
+                            }
                         if (!flow.sourceFormat.startsWith("LLAMALAB_FLO") || encoded.isNullOrBlank()) {
                             Toast.makeText(this@MainActivity, "No original Automate .flo attachment is available.", Toast.LENGTH_LONG).show()
                         } else {
@@ -320,7 +323,8 @@ class MainActivity : ComponentActivity() {
                             rishOutput = "Running through Rish: " + command
                             val result = RishBridge.run(this@MainActivity, command)
                             rishOutput = result.fold(
-                                { "EXIT " + it.exitCode + "\\n" + it.output },
+                                { "EXIT " + it.exitCode + "\
+" + it.output },
                                 { "ERROR: " + it.message }
                             )
                         }
@@ -330,7 +334,8 @@ class MainActivity : ComponentActivity() {
                             terminalOutput = "Running: " + command
                             val result = ShizukuTerminal().runRaw(this@MainActivity, command)
                             terminalOutput = result.fold(
-                                { "EXIT ${it.exitCode}\\n${it.output}" },
+                                { "EXIT ${it.exitCode}\
+${it.output}" },
                                 { "ERROR: ${it.message}" }
                             )
                         }
