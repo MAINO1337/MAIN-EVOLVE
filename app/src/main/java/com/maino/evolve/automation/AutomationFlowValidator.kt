@@ -9,6 +9,7 @@ class AutomationFlowValidator {
         if (flow.nodes.isEmpty()) issues += FlowValidationIssue("NO_BLOCKS", "Add at least one block.")
         if (flow.nodes.size > 250) issues += FlowValidationIssue("TOO_MANY_BLOCKS", "A flow is limited to 250 blocks.")
         if (flow.connections.size > 750) issues += FlowValidationIssue("TOO_MANY_CONNECTIONS", "A flow is limited to 750 connections.")
+        if (flow.variables.size > 250) issues += FlowValidationIssue("TOO_MANY_VARIABLES", "A flow is limited to 250 variables.")
         flow.variables.keys.forEach { key ->
             if (key.isBlank() || key.length > 128) {
                 issues += FlowValidationIssue("FLOW_VARIABLE_NAME_INVALID", "Flow variable names must contain 1–128 characters.")
