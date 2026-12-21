@@ -62,6 +62,9 @@ class WorkflowRepository(
     suspend fun transitionStatus(id: String, targetStatus: String): Result<Unit> {
         val current = dao.getById(id)
             ?: return Result.failure(IllegalArgumentException("Workflow no longer exists."))
+        if (current.origin != WorkflowOrigin.INFERRED) {
+            return Result.failure(IllegalStateException("Lifecycle review actions are reserved for inferred proposals."))
+        }
         if (!WorkflowLifecyclePolicy.canTransition(current.status, targetStatus)) {
             return Result.failure(IllegalStateException("Invalid workflow transition: ${current.status} → $targetStatus"))
         }
