@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
                                             put("nextStatementId", result.header.nextStatementId.toString())
                                             put("decoderStatus", when {
                                                 result.complete -> "COMPLETE"
+                                                result.unsupportedVersion != null -> "OPAQUE — UNSUPPORTED VERSION"
                                                 result.unsupportedTypeId != null -> "PARTIAL — UNKNOWN TYPE"
                                                 else -> "PARTIAL — TRAILING DATA"
                                             })
@@ -128,6 +129,7 @@ class MainActivity : ComponentActivity() {
                                                     (if (links.isBlank()) "" else " | " + links)
                                             })
                                             put("unsupportedTypeId", result.unsupportedTypeId?.toString() ?: "")
+                                            put("unsupportedVersion", result.unsupportedVersion?.toString() ?: "")
                                             put("failureOffset", result.failureOffset?.toString() ?: "")
                                             put("trailingBytes", result.trailingBytes.toString())
                                         }
