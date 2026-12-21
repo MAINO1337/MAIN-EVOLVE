@@ -114,7 +114,20 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> {
                     val expression = node.config["expression"].orEmpty()
-                    val passed = state.variables[expression] == "true" || expression.equals("true", true)
+                    val conditionVariables = flow.variables + state.variables + mapOf(
+                        "battery" to state.batteryPercent.toString(),
+                        "batteryPercent" to state.batteryPercent.toString(),
+                        "charging" to state.charging.toString(),
+                        "wifiSsid" to state.wifiSsid,
+                        "networkAvailable" to state.networkAvailable.toString(),
+                        "simulatedLogEntries" to state.simulatedLogEntries.toString()
+                    )
+                    val evaluation = SafeConditionExpression.evaluate(expression, conditionVariables)
+                    if (!evaluation.success) {
+                        val reason = "Condition evaluation failed: " + evaluation.error
+                        return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                    }
+                    val passed = evaluation.value
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
                 }

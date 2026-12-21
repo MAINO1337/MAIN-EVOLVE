@@ -61,8 +61,13 @@ class AutomationFlowValidator {
                     if (!ports.containsAll(setOf("YES", "NO"))) {
                         issues += FlowValidationIssue("BRANCH_OUTPUT_MISSING", "Branch blocks require both YES and NO connections.", node.id)
                     }
-                    if (node.config["expression"].isNullOrBlank()) {
+                    val expression = node.config["expression"].orEmpty()
+                    if (expression.isBlank()) {
                         issues += FlowValidationIssue("BRANCH_EXPRESSION_EMPTY", "Branch blocks need an expression to evaluate.", node.id)
+                    } else {
+                        SafeConditionExpression.validateSyntax(expression)?.let { error ->
+                            issues += FlowValidationIssue("BRANCH_EXPRESSION_INVALID", "Invalid condition expression: $error", node.id)
+                        }
                     }
                 }
                 AutomationBlockType.CHECK_NETWORK,
