@@ -31,4 +31,24 @@ class GenomeSeedMergerTest {
         val drafts = listOf(WorkflowRecord("graph", "Native graph", """{"version":1}""", 10L))
         assertTrue(mergeGenomeSeeds(emptyList(), drafts).isEmpty())
     }
+
+    @Test fun inferredProposalsRequireExplicitApprovalBeforeEvolution() {
+        val drafts = listOf(
+            WorkflowRecord("inferred-draft", "Draft", "TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nEND", 10L,
+                origin = WorkflowOrigin.INFERRED),
+            WorkflowRecord("inferred-reviewed", "Reviewed", "TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nEND", 11L,
+                status = WorkflowStatus.REVIEWED, origin = WorkflowOrigin.INFERRED),
+            WorkflowRecord("inferred-approved", "Approved", "TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nEND", 12L,
+                status = WorkflowStatus.APPROVED, origin = WorkflowOrigin.INFERRED)
+        )
+        assertEquals(listOf("inferred-approved"), mergeGenomeSeeds(emptyList(), drafts).map { it.id })
+    }
+
+    @Test fun archivedManualWorkflowsAreNeverEvolutionSeeds() {
+        val archived = WorkflowRecord(
+            "archived", "Archived", "TRIGGER:SCREEN_ON\nEND", 10L,
+            status = WorkflowStatus.ARCHIVED, origin = WorkflowOrigin.MANUAL
+        )
+        assertTrue(mergeGenomeSeeds(emptyList(), listOf(archived)).isEmpty())
+    }
 }
