@@ -43,7 +43,8 @@ fun AutomationStudio(
     onSave: (AutomationFlow) -> Unit,
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
-    onExportMacro: (AutomationFlow) -> Unit,\n    onExportFlo: (AutomationFlow) -> Unit,
+    onExportMacro: (AutomationFlow) -> Unit,
+    onExportFlo: (AutomationFlow) -> Unit,
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
