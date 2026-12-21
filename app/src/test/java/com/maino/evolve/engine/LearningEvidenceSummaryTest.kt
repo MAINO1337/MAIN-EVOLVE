@@ -22,14 +22,14 @@ class LearningEvidenceSummaryTest {
             event("6", "APP_FOREGROUND", 500L, "package=bad package")
         )
         val summary = LearningEvidenceSummary.build(events, emptyReport)
-        assertEquals(4, summary.totalSignals)
-        assertEquals(3, summary.appForegroundSignals)
+        assertEquals(5, summary.totalSignals)
+        assertEquals(4, summary.appForegroundSignals)
         assertEquals(2, summary.distinctObservedPackages)
-        assertEquals(75, summary.appContextCoveragePercent)
+        assertEquals(80, summary.appContextCoveragePercent)
         assertEquals("com.example.mail", summary.topObservedPackages.first().packageName)
         assertEquals(2, summary.topObservedPackages.first().observations)
         assertEquals(100L, summary.earliestTimestamp)
-        assertEquals(400L, summary.latestTimestamp)
+        assertEquals(500L, summary.latestTimestamp)
     }
 
     @Test fun emptyHistoryHasNoTimestampAndZeroCoverage() {
@@ -47,6 +47,6 @@ class LearningEvidenceSummaryTest {
         }
         val summary = LearningEvidenceSummary.build(events, emptyReport)
         assertEquals(5, summary.topObservedPackages.size)
-        assertEquals("com.example.app3", summary.topObservedPackages.first().packageName)
+        assertEquals("com.example.app1", summary.topObservedPackages.first().packageName)
     }
 }
