@@ -102,7 +102,11 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.AutomateFloRecognized -> {
-                            val flow = AutomationFlow(
+                            val translationAttempt = runCatching {
+                                AutomationImportService.translateRecognizedFlo(filename.removeSuffix(".flo"), result)
+                            }
+                            val translated = translationAttempt.getOrNull()
+                            val flow = translated?.flow ?: AutomationFlow(
                                 name = filename.removeSuffix(".flo"),
                                 nodes = listOf(
                                     AutomationNode(
@@ -152,7 +156,14 @@ class MainActivity : ComponentActivity() {
                                 sourceVersion = result.header.version.toString()
                             )
                             workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                            val importMessage = when {
+                                translated != null -> "Imported editable .flo graph: ${translated.convertedCount} native, ${translated.opaqueCount} opaque block(s). Original binary preserved." +
+                                    if (translated.warnings.isEmpty()) "" else " ${translated.warnings.size} compatibility warning(s) retained."
+                                translationAttempt.isFailure -> "Native .flo conversion failed; original attachment preserved. " +
+                                    (translationAttempt.exceptionOrNull()?.message ?: "Unknown conversion error.")
+                                else -> result.message
+                            }
+                            Toast.makeText(this@MainActivity, importMessage, Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()

@@ -75,4 +75,57 @@ class AutomateFloNativeTranslatorTest {
         assertTrue(result.flow.connections.isEmpty())
         assertTrue(result.warnings.any { it.contains("missing statement 999") })
     }
+
+    @Test
+    fun importServiceBuildsEditableGraphAndRetainsPartialDecodeDiagnostics() {
+        val recognized = AutomationImportResult.AutomateFloRecognized(
+            header = AutomateFloHeader(114, 3L, 2),
+            originalBase64 = "YWJj",
+            parsedBlocks = listOf(
+                AutomateFloBlockSummary(
+                    1L, 1072, "Flow beginning", 0L, 0L,
+                    emptyMap(), mapOf("onComplete" to 2L)
+                ),
+                AutomateFloBlockSummary(
+                    2L, 1146, "Wi-Fi network connected?", 1L, 0L,
+                    mapOf("ssid" to "Workshop"), emptyMap()
+                )
+            ),
+            complete = false,
+            unsupportedTypeId = 9999L,
+            failureOffset = 42
+        )
+
+        val report = requireNotNull(
+            AutomationImportService.translateRecognizedFlo("Workshop flow", recognized)
+        )
+
+        assertEquals(2, report.flow.nodes.size)
+        assertEquals(AutomationBlockType.TRIGGER, report.flow.nodes[0].type)
+        assertEquals(AutomationBlockType.CHECK_WIFI_SSID, report.flow.nodes[1].type)
+        assertEquals("Workshop", report.flow.nodes[1].config["ssid"])
+        assertEquals("flo-2", report.flow.connections.single().toNodeId)
+        assertEquals("LLAMALAB_FLO_TRANSLATED_V114", report.flow.sourceFormat)
+        assertTrue(report.flow.sourceExtensions.containsKey("originalFloBase64"))
+        val diagnostics = org.json.JSONObject(
+            report.flow.sourceExtensions.getValue("floImportDiagnostics")
+        )
+        assertFalse(diagnostics.getBoolean("complete"))
+        assertEquals(9999L, diagnostics.getLong("unsupportedTypeId"))
+        assertEquals(42, diagnostics.getInt("failureOffset"))
+    }
+
+    @Test
+    fun importServiceLeavesUnsupportedFloVersionsOpaque() {
+        val recognized = AutomationImportResult.AutomateFloRecognized(
+            header = AutomateFloHeader(115, 3L, 1),
+            originalBase64 = "YWJj",
+            unsupportedVersion = 115
+        )
+
+        assertEquals(
+            null,
+            AutomationImportService.translateRecognizedFlo("Future flow", recognized)
+        )
+    }
 }

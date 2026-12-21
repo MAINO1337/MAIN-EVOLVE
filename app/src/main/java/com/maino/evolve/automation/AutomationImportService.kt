@@ -82,6 +82,39 @@ object AutomationImportService {
         }
     }
 
+    /**
+     * Converts the verified portion of an Automate v114 import into the native
+     * editable graph. Unsupported versions and files with no safely decoded
+     * blocks remain eligible for opaque-source preservation by the caller.
+     */
+    fun translateRecognizedFlo(
+        name: String,
+        result: AutomationImportResult.AutomateFloRecognized
+    ): AutomateFloNativeTranslator.TranslationReport? {
+        if (result.header.version != 114 || result.parsedBlocks.isEmpty()) return null
+        val report = AutomateFloNativeTranslator.translate(
+            name = name,
+            blocks = result.parsedBlocks,
+            sourceVersion = result.header.version,
+            originalBase64 = result.originalBase64
+        )
+        val diagnostics = JSONObject()
+            .put("complete", result.complete)
+            .put("topLevelObjectCount", result.header.topLevelObjectCount)
+            .put("decodedBlockCount", result.parsedBlocks.size)
+            .put("unsupportedTypeId", result.unsupportedTypeId)
+            .put("unsupportedVersion", result.unsupportedVersion)
+            .put("failureOffset", result.failureOffset)
+            .put("trailingBytes", result.trailingBytes)
+            .put("warnings", org.json.JSONArray().also { array -> report.warnings.forEach(array::put) })
+        return report.copy(
+            flow = report.flow.copy(
+                sourceExtensions = report.flow.sourceExtensions +
+                    ("floImportDiagnostics" to diagnostics.toString())
+            )
+        )
+    }
+
     private fun validateImportedFlow(flow: AutomationFlow): AutomationImportResult {
         val validation = AutomationFlowValidator().validate(flow)
         if (!validation.valid) {
