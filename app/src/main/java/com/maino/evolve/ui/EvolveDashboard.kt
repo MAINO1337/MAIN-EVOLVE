@@ -105,11 +105,12 @@ fun EvolveDashboard(
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
     val evolutionEligibleCount = workflows.count { workflow ->
-        when (workflow.origin) {
+        val lifecycleEligible = when (workflow.origin) {
             "INFERRED" -> workflow.status == "APPROVED"
             "MANUAL", "IMPORTED" -> workflow.status == "DRAFT"
             else -> false
         }
+        lifecycleEligible && !workflow.steps.trimStart().startsWith("{")
     }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
