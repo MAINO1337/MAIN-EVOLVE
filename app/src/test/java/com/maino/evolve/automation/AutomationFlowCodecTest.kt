@@ -111,4 +111,14 @@ class AutomationFlowCodecTest {
         assertEquals("updated", variables.getString("label"))
     }
 
+    @Test fun rejectsEncodingMoreThan250Variables() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val flow = AutomationFlow(
+            name = "Too many variables",
+            nodes = listOf(trigger),
+            variables = (1..251).associate { "v$it" to it.toString() }
+        )
+        assertTrue(runCatching { AutomationFlowCodec.encode(flow) }.isFailure)
+    }
+
 }
