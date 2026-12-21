@@ -75,7 +75,7 @@ class AutomationFlowSimulatorTest {
         )
         val result = simulator.run(flow, "POWER_CONNECTED")
         assertTrue(result.completed)
-        assertTrue(result.trace.first().contains("POWER_CONNECTED"))
+        assertTrue(result.trace.any { it.contains("POWER_CONNECTED") })
     }
 
     @Test fun rejectsTriggerMismatch() {
@@ -88,4 +88,36 @@ class AutomationFlowSimulatorTest {
         )
         assertFalse(simulator.run(flow, "WIFI_DISCONNECTED").completed)
     }
+    @Test fun rejectsInvalidVirtualBatteryState() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Invalid state",
+            nodes = listOf(trigger, end),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
+        val result = simulator.run(flow, "MANUAL", VirtualDeviceState(batteryPercent = 101))
+        assertFalse(result.completed)
+        assertEquals("Invalid virtual device state.", result.blockedReason)
+    }
+
+    @Test fun rejectsUnsafeSimulationStepBudgets() {
+        assertTrue(runCatching { AutomationFlowSimulator(maxSteps = 0) }.isFailure)
+        assertTrue(runCatching { AutomationFlowSimulator(maxSteps = 10_001) }.isFailure)
+    }
+
+    @Test fun traceIdentifiesVirtualOnlyExecutionAndInputState() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Trace",
+            nodes = listOf(trigger, end),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
+        val result = simulator.run(flow, "MANUAL", VirtualDeviceState(batteryPercent = 42, wifiSsid = "Lab"))
+        assertTrue(result.completed)
+        assertTrue(result.trace.any { it.startsWith("SANDBOX ONLY:") })
+        assertTrue(result.trace.any { it.contains("battery=42%") && it.contains("Lab") })
+    }
+
 }
