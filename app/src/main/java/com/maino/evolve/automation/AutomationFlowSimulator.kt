@@ -45,7 +45,7 @@ class AutomationFlowSimulator(
             listOf("TRIGGER MISMATCH: received $trigger; available entries: " +
                 triggerNodes.joinToString { it.config["event"] ?: it.config["filter"] ?: it.type.name }),
             initialState,
-            "No entry trigger matched."
+            "Trigger did not match any available entry."
         )
 
         var state = initialState
