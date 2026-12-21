@@ -62,8 +62,17 @@ object AutomationFlowCodec {
         val originalVariables = flow.sourceVariablesJson?.let {
             runCatching { JSONObject(it) }.getOrNull()
         }
-        val variables = if (originalVariables != null && normalizeConfig(originalVariables) == flow.variables) {
-            originalVariables
+        val variables = if (originalVariables != null) {
+            JSONObject().also { target ->
+                flow.variables.forEach { (key, value) ->
+                    val originalValue = originalVariables.opt(key)
+                    if (originalValue != null && originalValue.toString() == value) {
+                        target.put(key, originalValue)
+                    } else {
+                        target.put(key, value)
+                    }
+                }
+            }
         } else {
             JSONObject().also { target -> flow.variables.forEach { (key, value) -> target.put(key, value) } }
         }
