@@ -46,3 +46,6 @@ A local-first Android automation research and creation environment.
 GitHub Actions runs JVM unit tests, Android emulator instrumentation tests, and Android lint. The emulator job uses software CPU emulation when hardware acceleration is unavailable. A debug APK artifact is assembled and uploaded only if all verification jobs pass; this is not a signed release build.
 
 See [Automation Studio technical notes](docs/AUTOMATION_STUDIO.md), [architecture](docs/ARCHITECTURE.md), and [open-source research and integration policy](docs/OPEN_SOURCE_RESEARCH.md).
+
+
+Learning intelligence also presents bounded recurrence trigger windows. They summarize historical timing variation for review; they are not schedules and never execute automations.
