@@ -253,6 +253,10 @@ fun AutomationStudio(
                                     " block(s) decoded • " + (node.config["decoderStatus"] ?: "OPAQUE"),
                                 color = Color(0xFF39D5C8), fontSize = 10.sp
                             )
+                            node.config["unsupportedVersion"]?.takeIf { it.isNotBlank() }?.let {
+                                Text("Format version " + it + " is not verified for decoding. Original binary is retained.",
+                                    color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            }
                             node.config["unsupportedTypeId"]?.takeIf { it.isNotBlank() }?.let {
                                 Text("Stopped safely at unsupported object type " + it +
                                     " (byte " + (node.config["failureOffset"] ?: "?") + ").",
