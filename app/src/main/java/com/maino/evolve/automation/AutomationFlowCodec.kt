@@ -147,7 +147,9 @@ object AutomationFlowCodec {
     private fun normalizeConstraints(json: JSONArray): List<String> =
         (0 until json.length()).map { index -> json.get(index).toString() }
 
-    private fun encodeJsonValue(value: Any): String = JSONArray().put(value).toString().let { it.substring(1, it.length - 1) }\n\n    private fun parseJsonValue(raw: String): Any = JSONTokener(raw).nextValue()
+    private fun encodeJsonValue(value: Any): String = JSONArray().put(value).toString().let { it.substring(1, it.length - 1) }
+
+    private fun parseJsonValue(raw: String): Any = JSONTokener(raw).nextValue()
 
     fun fromLegacySteps(raw: String): AutomationFlow {
         val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
