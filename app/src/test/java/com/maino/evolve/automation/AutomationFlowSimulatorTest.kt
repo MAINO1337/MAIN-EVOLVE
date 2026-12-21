@@ -194,7 +194,7 @@ class AutomationFlowSimulatorTest {
         val flow = AutomationFlow(
             name = "Variable precedence",
             nodes = listOf(trigger, branch, yes, no, noEnd),
-            variables = mapOf("mode" to "idle", "battery" to "99"),
+            variables = mapOf("mode" to "idle"),
             connections = listOf(
                 AutomationConnection(trigger.id, "NEXT", branch.id),
                 AutomationConnection(branch.id, "YES", yes.id),
