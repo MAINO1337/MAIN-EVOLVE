@@ -64,6 +64,7 @@ fun EvolveDashboard(
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     onExportMacroFlow: (AutomationFlow) -> Unit,
+    onExportOriginalFlo: (AutomationFlow) -> Unit,
     shizukuTerminalState: String,
     terminalOutput: String,
     rishReady: Boolean,
@@ -82,6 +83,7 @@ fun EvolveDashboard(
             onImport = onImportAutomationFlow,
             onExport = onExportAutomationFlow,
             onExportMacro = onExportMacroFlow,
+            onExportFlo = onExportOriginalFlo,
             onClose = { showAutomationStudio = false }
         )
         return

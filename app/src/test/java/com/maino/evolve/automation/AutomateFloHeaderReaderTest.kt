@@ -6,20 +6,134 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
 class AutomateFloHeaderReaderTest {
+    private fun writeUnsigned(out: ByteArrayOutputStream, value: Long) {
+        var remaining = value
+        while ((remaining and -128L) != 0L) {
+            out.write(((remaining and 0x7F) or 0x80).toInt())
+            remaining = remaining ushr 7
+        }
+        out.write((remaining and 0x7F).toInt())
+    }
+
+    private fun writeSigned(out: ByteArrayOutputStream, value: Long) {
+        writeUnsigned(out, (value shl 1) xor (value shr 63))
+    }
+
+    private fun writeUtf(out: ByteArrayOutputStream, value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        writeUnsigned(out, bytes.size.toLong())
+        out.write(bytes)
+    }
+
+    private fun validDelayFlow(unknownChildType: Long? = null): ByteArray {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
+        writeSigned(out, 2L)
+        writeUnsigned(out, 1L)
+        writeSigned(out, 1072L)
+        writeSigned(out, 1L); writeSigned(out, 0L); writeSigned(out, 0L)
+        if (unknownChildType != null) {
+            writeSigned(out, unknownChildType)
+            return out.toByteArray()
+        }
+        writeSigned(out, 1046L)
+        writeSigned(out, 2L); writeSigned(out, 0L); writeSigned(out, 6L)
+        writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 104L)
+        DataOutputStream(out).use { it.writeDouble(2.5) }
+        writeUtf(out, "BingoNight fixture")
+        out.write(0)
+        out.write(0)
+        writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        return out.toByteArray()
+    }
+
     @Test fun readsAutomateHeaderAndZigZagValues() {
-        val bytes = ByteArrayOutputStream().also { buffer ->
-            DataOutputStream(buffer).use { out ->
-                out.writeInt(0x4C41466C)
-                out.writeShort(114)
-                out.writeByte(10) // zigzag(5)
-                out.writeByte(3) // three top-level objects
-                out.writeByte(0) // start of serialized block payload
-            }
-        }.toByteArray()
-        val header = AutomateFloHeaderReader.read(bytes)
+        val header = AutomateFloHeaderReader.read(validDelayFlow())
         assertEquals(114, header.version)
-        assertEquals(5L, header.nextStatementId)
-        assertEquals(3, header.topLevelObjectCount)
+        assertEquals(2L, header.nextStatementId)
+        assertEquals(1, header.topLevelObjectCount)
+    }
+
+    @Test fun decodesKnownFlowBeginningAndDelayBlocks() {
+        val parsed = AutomateFloBinaryReader.read(validDelayFlow())
+        assertTrue(parsed.complete)
+        assertEquals(2, parsed.blocks.size)
+        assertEquals("Flow beginning", parsed.blocks[0].typeName)
+        assertEquals("BingoNight fixture", parsed.blocks[0].fields["title"])
+        assertEquals(2L, parsed.blocks[0].connections["onComplete"])
+        assertEquals("Delay", parsed.blocks[1].typeName)
+        assertEquals("2.5", parsed.blocks[1].fields["durationSeconds"])
+    }
+
+    @Test fun decodesAdditionalDecisionAndActionSerializers() {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
+        writeSigned(out, 15L)
+        writeUnsigned(out, 6L)
+
+        // WifiEnabled: statement base, positive, negative, continuity.
+        writeSigned(out, 1147L)
+        writeSigned(out, 10L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+
+        // WifiSetState: statement base, onComplete, state expression.
+        writeSigned(out, 1149L)
+        writeSigned(out, 11L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(1.0) }
+
+        // BatteryLevel: decision base, continuity, min, max, variable.
+        writeSigned(out, 1021L)
+        writeSigned(out, 12L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(0.2) }
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(0.8) }
+        writeSigned(out, 0L)
+
+        // BluetoothEnabled: same verified intermittent-decision base.
+        writeSigned(out, 1155L)
+        writeSigned(out, 13L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+
+        // ScreenBrightnessSet: action base plus four expression fields.
+        writeSigned(out, 1114L)
+        writeSigned(out, 14L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 104L); DataOutputStream(out).use { it.writeDouble(0.5) }
+        writeSigned(out, 0L); writeSigned(out, 0L); writeSigned(out, 0L)
+
+        // LogAppend: action base, message expression, logging option.
+        writeSigned(out, 1093L)
+        writeSigned(out, 15L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 106L); writeUtf(out, "diagnostic")
+        writeSigned(out, 0L)
+
+        val parsed = AutomateFloBinaryReader.read(out.toByteArray())
+        assertTrue(parsed.complete)
+        assertEquals(6, parsed.blocks.size)
+        assertEquals("Wi-Fi enabled?", parsed.blocks[0].typeName)
+        assertEquals("1.0", parsed.blocks[1].fields["state"])
+        assertEquals("0.2", parsed.blocks[2].fields["minLevel"])
+        assertEquals("0.8", parsed.blocks[2].fields["maxLevel"])
+        assertEquals("Bluetooth enabled?", parsed.blocks[3].typeName)
+        assertEquals("0.5", parsed.blocks[4].fields["level"])
+        assertEquals("diagnostic", parsed.blocks[5].fields["message"])
+    }
+
+    @Test fun unknownBlockStopsDecodeButRetainsParsedPrefixAndOriginalFile() {
+        val bytes = validDelayFlow(9999L)
+        val result = AutomationImportService.import("fixture.flo", bytes)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val decoded = result as AutomationImportResult.AutomateFloRecognized
+        assertFalse(decoded.complete)
+        assertEquals(9999L, decoded.unsupportedTypeId)
+        assertEquals(1, decoded.parsedBlocks.size)
+        assertEquals(bytes.toList(), java.util.Base64.getDecoder().decode(decoded.originalBase64).toList())
     }
 
     @Test fun rejectsWrongMagic() {
