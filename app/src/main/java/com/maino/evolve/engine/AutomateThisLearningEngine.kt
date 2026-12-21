@@ -41,8 +41,10 @@ class AutomateThisLearningEngine(
         val sessions = taskSessionAnalyzer.analyse(validEvents)
         val activityHypotheses = activityInferenceEngine.infer(sessions)
         val recurringTaskPatterns = recurringTaskPatternAnalyzer.analyse(sessions)
+        // App foreground signals are package-specific. Recurrence is derived
+        // from package-aware session patterns rather than a generic event-type bucket.
         val recurrence = recurrenceAnalyzer.analyze(
-            validEvents,
+            validEvents.filter { it.type != "APP_FOREGROUND" },
             minimumObservations = minimumRecurrenceObservations
         )
         return AutomateThisLearningReport(
