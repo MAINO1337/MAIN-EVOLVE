@@ -133,4 +133,33 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).issues.any { it.code == "OUTPUT_MISSING" })
     }
 
+    @Test fun rejectsReservedAndInvalidFlowVariableNames() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Invalid variables",
+            nodes = listOf(trigger, end),
+            variables = mapOf("battery" to "99", "" to "empty"),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
+        val codes = validator.validate(flow).issues.map { it.code }
+        assertTrue("RESERVED_VARIABLE_NAME" in codes)
+        assertTrue("FLOW_VARIABLE_NAME_INVALID" in codes)
+    }
+
+    @Test fun rejectsSetVariableBlocksThatShadowDeviceState() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val set = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "charging", "value" to "true"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Reserved variable",
+            nodes = listOf(trigger, set, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", set.id),
+                AutomationConnection(set.id, "NEXT", end.id)
+            )
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "RESERVED_VARIABLE_NAME" })
+    }
+
 }
