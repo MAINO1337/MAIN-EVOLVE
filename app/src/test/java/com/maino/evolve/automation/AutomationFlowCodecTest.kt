@@ -1,6 +1,7 @@
 package com.maino.evolve.automation
 
-import org.junit.Assert.*\nimport org.json.JSONObject
+import org.junit.Assert.*
+import org.json.JSONObject
 import org.junit.Test
 
 class AutomationFlowCodecTest {
@@ -19,7 +20,13 @@ class AutomationFlowCodecTest {
             constraints = listOf("ONLY_WHEN_WIFI_ENABLED")
         )
         val decoded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(original))
-        assertEquals(original.id, decoded.id)\n        assertEquals(original.name, decoded.name)\n        assertEquals(original.nodes.map { it.copy(sourceJson = null, sourceConfigJson = null) }, decoded.nodes.map { it.copy(sourceJson = null, sourceConfigJson = null) })\n        assertEquals(original.connections.map { it.copy(sourceJson = null) }, decoded.connections.map { it.copy(sourceJson = null) })\n        assertEquals(original.variables, decoded.variables)\n        assertEquals(original.constraints, decoded.constraints)\n        assertEquals(AutomationFlowCodec.encode(decoded), AutomationFlowCodec.encode(AutomationFlowCodec.decode(AutomationFlowCodec.encode(decoded))))
+        assertEquals(original.id, decoded.id)
+        assertEquals(original.name, decoded.name)
+        assertEquals(original.nodes.map { it.copy(sourceJson = null, sourceConfigJson = null) }, decoded.nodes.map { it.copy(sourceJson = null, sourceConfigJson = null) })
+        assertEquals(original.connections.map { it.copy(sourceJson = null) }, decoded.connections.map { it.copy(sourceJson = null) })
+        assertEquals(original.variables, decoded.variables)
+        assertEquals(original.constraints, decoded.constraints)
+        assertEquals(AutomationFlowCodec.encode(decoded), AutomationFlowCodec.encode(AutomationFlowCodec.decode(AutomationFlowCodec.encode(decoded))))
     }
 
     @Test fun migratesLegacyStepLists() {
