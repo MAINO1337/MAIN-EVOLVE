@@ -11,6 +11,7 @@ sealed class AutomationImportResult {
         val parsedBlocks: List<AutomateFloBlockSummary> = emptyList(),
         val complete: Boolean = false,
         val unsupportedTypeId: Long? = null,
+        val unsupportedVersion: Int? = null,
         val failureOffset: Int? = null,
         val trailingBytes: Int = 0,
         val message: String = "Automate file recognized. Supported blocks are decoded; the original binary is retained."
@@ -27,6 +28,15 @@ object AutomationImportService {
             return try {
                 val parsed = try {
                     AutomateFloBinaryReader.read(bytes)
+                } catch (unsupportedVersion: AutomateFloUnsupportedVersionException) {
+                    return AutomationImportResult.AutomateFloRecognized(
+                        header = AutomateFloHeaderReader.read(bytes),
+                        originalBase64 = Base64.getEncoder().encodeToString(bytes),
+                        unsupportedVersion = unsupportedVersion.version,
+                        failureOffset = unsupportedVersion.byteOffset,
+                        message = "Automate .flo format version " + unsupportedVersion.version +
+                            " is not verified by this decoder. Original binary retained unchanged."
+                    )
                 } catch (unsupported: AutomateFloUnsupportedTypeException) {
                     return AutomationImportResult.AutomateFloRecognized(
                         header = AutomateFloHeaderReader.read(bytes),
