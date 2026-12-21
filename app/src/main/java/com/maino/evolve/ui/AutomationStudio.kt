@@ -189,6 +189,15 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        if (selectedRecord?.origin == "INFERRED") {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("USER-CONFIRMED TASK PURPOSE", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                    Text(selectedRecord.userPurpose.ifBlank { "Purpose not yet confirmed." }, color = Color(0xFFD7E2E8), fontSize = 12.sp)
+                    Text("Purpose is context only. Workflow approval and execution permissions remain separate.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                }
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("FLOW VARIABLES", color = Color(0xFF39D5C8), fontSize = 11.sp)
