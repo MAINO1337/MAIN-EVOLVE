@@ -73,3 +73,7 @@ The dashboard includes a deterministic evidence inventory built from valid local
 ### Evidence-gated opportunity review
 
 Inferred automation opportunities retain their source sequence and observed occurrence count. `OpportunityReviewEngine` validates the trigger-to-first-step relationship, confidence range, evidence count, bounded step count/length, and every step against `WorkflowSafetyGate`. Proposals with fewer than three observations or confidence below 0.50 remain in a needs-more-evidence state. Unsupported or side-effecting steps are blocked. Only ready proposals expose the save-as-draft action in the dashboard. Saving persists a local draft for manual editing; it does not approve, schedule, or execute the workflow.
+
+### Editable inferred proposal review
+
+A review-ready opportunity opens an editable proposal dialog before it is persisted. The user can change the draft name and step sequence, but the validator requires a supported trigger, a bounded non-empty step list, an explicit END terminator, and allow-listed sandbox operations. Unsupported and side-effecting steps remain blocked even when manually entered. A successful save creates only a local DRAFT record; it does not approve, schedule, or execute the workflow. The original observation remains evidence for the suggestion, not authorization to perform actions.
