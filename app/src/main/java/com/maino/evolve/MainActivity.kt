@@ -332,9 +332,9 @@ class MainActivity : ComponentActivity() {
                             terminalOutput = "Running: " + command
                             val result = ShizukuTerminal().runRaw(this@MainActivity, command)
                             terminalOutput = result.fold(
-                                { "EXIT \${it.exitCode}\n\${it.output}" },
-                                { "ERROR: \${it.message}" }
-                            ))
+                                { "EXIT " + it.exitCode + "\n" + it.output },
+                                { "ERROR: " + it.message }
+                            )))
                         }
                     },
                     onRequestShizukuPermission = {
