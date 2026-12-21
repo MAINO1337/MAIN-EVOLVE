@@ -39,6 +39,9 @@ class AutomateFloUnsupportedTypeException(
     val decodedBlocks: List<AutomateFloBlockSummary>
 ) : IllegalArgumentException("Unsupported Automate object type " + typeId + " at byte " + byteOffset + ".")
 
+class AutomateFloUnsupportedVersionException(val version: Int, val byteOffset: Int) :
+    IllegalArgumentException("Automate .flo format version " + version + " is not verified for decoding.")
+
 object AutomateFloBinaryReader {
     private const val MAX_FILE_BYTES = 5 * 1024 * 1024
     private const val MAX_OBJECTS = 10_000
@@ -143,6 +146,7 @@ object AutomateFloBinaryReader {
             require(cursor.readInt32() == 0x4C41466C) { "Invalid Automate .flo signature." }
             version = cursor.readUnsignedShort()
             require(version in 1..10_000) { "Unsupported Automate .flo version value." }
+            if (version != 114) throw AutomateFloUnsupportedVersionException(version, cursor.position - 2)
             val nextId = cursor.readSignedVarInt()
             val rootCount = cursor.readUnsignedVarInt()
             require(rootCount in 1..MAX_OBJECTS.toLong()) { "Automate .flo declares an invalid top-level object count." }
