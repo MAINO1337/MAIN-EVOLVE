@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,10 @@ fun AutomationStudio(
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
     var simulationTrigger by remember { mutableStateOf("MANUAL") }
+    var sandboxBattery by remember { mutableStateOf("75") }
+    var sandboxSsid by remember { mutableStateOf("") }
+    var sandboxNetworkAvailable by remember { mutableStateOf(true) }
+    var sandboxCharging by remember { mutableStateOf(false) }
     var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
     val validator = remember { AutomationFlowValidator() }
     val simulator = remember { AutomationFlowSimulator() }
@@ -348,8 +353,50 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        Text("VIRTUAL DEVICE STATE", style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = sandboxBattery,
+            onValueChange = { sandboxBattery = it.filter(Char::isDigit).take(3) },
+            label = { Text("Battery percentage (0–100)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = sandboxSsid,
+            onValueChange = { sandboxSsid = it.take(128) },
+            label = { Text("Connected Wi-Fi SSID") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Network available", color = Color(0xFFD7E2E8))
+            Checkbox(checked = sandboxNetworkAvailable, onCheckedChange = { sandboxNetworkAvailable = it })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Device charging", color = Color(0xFFD7E2E8))
+            Checkbox(checked = sandboxCharging, onCheckedChange = { sandboxCharging = it })
+        }
         Button(
-            onClick = { simulationResult = simulator.run(currentFlow, simulationTrigger, VirtualDeviceState()) },
+            onClick = {
+                val battery = sandboxBattery.toIntOrNull()
+                if (battery == null || battery !in 0..100) {
+                    simulationResult = AutomationSimulationResult(
+                        false, listOf("BLOCKED: battery percentage must be between 0 and 100."),
+                        VirtualDeviceState(), "Invalid virtual battery percentage."
+                    )
+                } else {
+                    simulationResult = simulator.run(
+                        currentFlow,
+                        simulationTrigger,
+                        VirtualDeviceState(
+                            networkAvailable = sandboxNetworkAvailable,
+                            batteryPercent = battery,
+                            charging = sandboxCharging,
+                            wifiSsid = sandboxSsid
+                        )
+                    )
+                }
+            },
             enabled = validation.valid,
             modifier = Modifier.fillMaxWidth()
         ) { Text("RUN VIRTUAL FLOW") }
@@ -361,7 +408,7 @@ fun AutomationStudio(
         }
         Text(status, color = Color(0xFF39D5C8), fontSize = 10.sp)
         Text(
-            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
+            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Sandbox inputs never read or modify live device state. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
             color = Color(0xFF91A3AE), fontSize = 10.sp
         )
     }
