@@ -107,16 +107,9 @@ object AutomateFloNativeTranslator {
     private fun nativeType(typeId: Int): AutomationBlockType? = when (typeId) {
         1072 -> AutomationBlockType.TRIGGER
         1046 -> AutomationBlockType.WAIT
-        1221 -> AutomationBlockType.OPEN_APP
         1146 -> AutomationBlockType.CHECK_WIFI_SSID
-        1120 -> AutomationBlockType.SHOW_NOTIFICATION
         1012 -> AutomationBlockType.SET_VARIABLE
         1021 -> AutomationBlockType.CHECK_BATTERY
-        1147 -> AutomationBlockType.CHECK_NETWORK
-        1149 -> AutomationBlockType.ACTION
-        1155 -> AutomationBlockType.CONDITION
-        1114 -> AutomationBlockType.ACTION
-        1093 -> AutomationBlockType.LOG_EVENT
         // Car-mode semantics are intentionally not guessed into a native condition.
         else -> null
     }
