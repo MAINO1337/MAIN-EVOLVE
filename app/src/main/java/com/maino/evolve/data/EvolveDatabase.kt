@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class EvolveDatabase : RoomDatabase() {
@@ -40,13 +40,23 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN origin TEXT NOT NULL DEFAULT 'MANUAL'")
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN reviewedAt INTEGER")
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN approvedAt INTEGER")
+                database.execSQL("UPDATE workflow_records SET updatedAt = createdAt WHERE updatedAt = 0")
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }
