@@ -9,6 +9,13 @@ class AutomationFlowValidator {
         if (flow.nodes.isEmpty()) issues += FlowValidationIssue("NO_BLOCKS", "Add at least one block.")
         if (flow.nodes.size > 250) issues += FlowValidationIssue("TOO_MANY_BLOCKS", "A flow is limited to 250 blocks.")
         if (flow.connections.size > 750) issues += FlowValidationIssue("TOO_MANY_CONNECTIONS", "A flow is limited to 750 connections.")
+        flow.variables.keys.forEach { key ->
+            if (key.isBlank() || key.length > 128) {
+                issues += FlowValidationIssue("FLOW_VARIABLE_NAME_INVALID", "Flow variable names must contain 1–128 characters.")
+            } else if (key in SafeConditionExpression.builtInVariableNames) {
+                issues += FlowValidationIssue("RESERVED_VARIABLE_NAME", "Flow variable '$key' is reserved for virtual device state.")
+            }
+        }
         if (flow.nodes.any { it.id.isBlank() }) issues += FlowValidationIssue("EMPTY_BLOCK_ID", "Every block must have a non-empty ID.")
         val ids = flow.nodes.map { it.id }
         if (ids.size != ids.distinct().size) issues += FlowValidationIssue("DUPLICATE_IDS", "Block IDs must be unique.")
@@ -110,6 +117,8 @@ class AutomationFlowValidator {
                     val variableName = node.config["name"].orEmpty()
                     if (variableName.isBlank() || variableName.length > 128) {
                         issues += FlowValidationIssue("VARIABLE_NAME_INVALID", "Variable name must contain 1–128 characters.", node.id)
+                    } else if (variableName in SafeConditionExpression.builtInVariableNames) {
+                        issues += FlowValidationIssue("RESERVED_VARIABLE_NAME", "Variable name is reserved for virtual device state.", node.id)
                     }
                     if ("NEXT" !in ports) issues += FlowValidationIssue("OUTPUT_MISSING", "Variable blocks need a NEXT connection.", node.id)
                 }
