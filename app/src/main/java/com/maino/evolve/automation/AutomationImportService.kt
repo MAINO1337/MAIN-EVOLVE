@@ -8,7 +8,13 @@ sealed class AutomationImportResult {
     data class AutomateFloRecognized(
         val header: AutomateFloHeader,
         val originalBase64: String,
-        val message: String = "Automate file recognized. Its binary block graph is preserved, but this build does not yet decode every Automate block."
+        val parsedBlocks: List<AutomateFloBlockSummary> = emptyList(),
+        val complete: Boolean = false,
+        val unsupportedTypeId: Long? = null,
+        val unsupportedVersion: Int? = null,
+        val failureOffset: Int? = null,
+        val trailingBytes: Int = 0,
+        val message: String = "Automate file recognized. Supported blocks are decoded; the original binary is retained."
     ) : AutomationImportResult()
     data class Unsupported(val message: String) : AutomationImportResult()
 }
@@ -20,10 +26,41 @@ object AutomationImportService {
         }
         if (filename.endsWith(".flo", ignoreCase = true)) {
             return try {
-                val header = AutomateFloHeaderReader.read(bytes)
+                val parsed = try {
+                    AutomateFloBinaryReader.read(bytes)
+                } catch (unsupportedVersion: AutomateFloUnsupportedVersionException) {
+                    return AutomationImportResult.AutomateFloRecognized(
+                        header = AutomateFloHeaderReader.read(bytes),
+                        originalBase64 = Base64.getEncoder().encodeToString(bytes),
+                        unsupportedVersion = unsupportedVersion.version,
+                        failureOffset = unsupportedVersion.byteOffset,
+                        message = "Automate .flo format version " + unsupportedVersion.version +
+                            " is not verified by this decoder. Original binary retained unchanged."
+                    )
+                } catch (unsupported: AutomateFloUnsupportedTypeException) {
+                    return AutomationImportResult.AutomateFloRecognized(
+                        header = AutomateFloHeaderReader.read(bytes),
+                        originalBase64 = Base64.getEncoder().encodeToString(bytes),
+                        parsedBlocks = unsupported.decodedBlocks,
+                        complete = false,
+                        unsupportedTypeId = unsupported.typeId,
+                        failureOffset = unsupported.byteOffset,
+                        message = "Partially decoded. Unknown object type " + unsupported.typeId +
+                            " at byte " + unsupported.byteOffset + "; original binary retained."
+                    )
+                }
                 AutomationImportResult.AutomateFloRecognized(
-                    header = header,
-                    originalBase64 = Base64.getEncoder().encodeToString(bytes)
+                    header = parsed.header,
+                    originalBase64 = Base64.getEncoder().encodeToString(bytes),
+                    parsedBlocks = parsed.blocks,
+                    complete = parsed.complete,
+                    trailingBytes = parsed.trailingBytes,
+                    message = if (parsed.complete) {
+                        "Supported Automate blocks decoded. Original binary retained."
+                    } else {
+                        "Decoded supported blocks, but " + parsed.trailingBytes +
+                            " trailing byte(s) remain. Original binary retained."
+                    }
                 )
             } catch (error: Exception) {
                 AutomationImportResult.Unsupported(error.message ?: "Invalid .flo file.")
