@@ -114,7 +114,12 @@ class AutomationFlowSimulator(
                 }
                 AutomationBlockType.BRANCH, AutomationBlockType.CONDITION -> {
                     val expression = node.config["expression"].orEmpty()
-                    val passed = state.variables[expression] == "true" || expression.equals("true", true)
+                    val evaluation = SafeConditionExpression.evaluate(expression, state.variables)
+                    if (!evaluation.success) {
+                        val reason = "Condition evaluation failed: " + evaluation.error
+                        return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
+                    }
+                    val passed = evaluation.value
                     trace += "BRANCH " + expression + " => " + passed
                     currentId = edge(flow, node.id, if (passed) "YES" else "NO")
                 }
