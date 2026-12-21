@@ -51,7 +51,7 @@ class AutomationFlowCodecTest {
         val raw = """
             {
               "format":"MAINO_FLOW","version":1,"id":"fixture","name":"BingoNight",
-              "vendorMetadata":{"schema":"vendor-7","flags":[1,true,{"x":"y"}]},
+              "vendorMetadata":{"schema":"vendor-7","flags":[1,true,{"x":"y"}]},\n              "vendorLabel":"keep me",
               "nodes":[
                 {"id":"start","type":"TRIGGER","title":"Start","config":{"enabled":true,"threshold":7}},
                 {"id":"vendor-block","type":"AUTOMATE_RANDOM_BLOCK","title":"Vendor block",
@@ -72,7 +72,7 @@ class AutomationFlowCodecTest {
         assertEquals(1, opaque.getJSONObject("config").getJSONArray("options").getInt(0))
         assertTrue(opaque.getJSONObject("vendorPayload").getBoolean("opaque"))
         assertEquals(42, encoded.getJSONArray("connections").getJSONObject(0).getInt("wireId"))
-        assertEquals("vendor-7", encoded.getJSONObject("vendorMetadata").getString("schema"))
+        assertEquals("vendor-7", encoded.getJSONObject("vendorMetadata").getString("schema"))\n        assertEquals("keep me", encoded.getString("vendorLabel"))
         assertEquals(0, encoded.getJSONObject("variables").getInt("attempts"))
         assertTrue(encoded.getJSONObject("variables").getJSONObject("settings").getBoolean("retry"))
     }
