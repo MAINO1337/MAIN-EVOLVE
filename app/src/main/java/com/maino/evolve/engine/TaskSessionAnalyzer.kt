@@ -69,6 +69,7 @@ class TaskSessionAnalyzer {
                 when (key) {
                     "wifi", "validated", "plugged" ->
                         if (value == "true" || value == "false") facts += "$key=$value"
+                    "package" -> if (value.length <= 255 && value.matches(PACKAGE_PATTERN)) facts += "app=$value"
                     "percent" -> value.toIntOrNull()?.takeIf { it in 0..100 }?.let {
                         val band = when { it < 20 -> "low"; it < 80 -> "medium"; else -> "high" }
                         facts += "battery=$band"
@@ -82,10 +83,11 @@ class TaskSessionAnalyzer {
     companion object {
         const val DEFAULT_MAXIMUM_IDLE_GAP_MILLIS = 15L * 60L * 1000L
         const val DEFAULT_MAXIMUM_SESSION_DURATION_MILLIS = 60L * 60L * 1000L
+        private val PACKAGE_PATTERN = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*")
         private val RELEVANT_EVENT_TYPES = setOf(
             "NETWORK_AVAILABLE", "NETWORK_LOST", "NETWORK_CAPABILITIES",
             "BATTERY_STATE", "POWER_CONNECTED", "POWER_DISCONNECTED",
-            "SCREEN_ON", "SCREEN_OFF"
+            "SCREEN_ON", "SCREEN_OFF", "APP_FOREGROUND"
         )
     }
 }
