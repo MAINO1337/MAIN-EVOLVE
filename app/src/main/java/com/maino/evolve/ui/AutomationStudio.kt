@@ -64,6 +64,11 @@ fun AutomationStudio(
     var edges by remember(selectedRecord?.id, selectedRecord?.steps) {
         mutableStateOf(loadedFlow?.connections ?: emptyList())
     }
+    var flowVariables by remember(selectedRecord?.id, selectedRecord?.steps) {
+        mutableStateOf(loadedFlow?.variables.orEmpty())
+    }
+    var variableName by remember(selectedRecord?.id) { mutableStateOf("") }
+    var variableValue by remember(selectedRecord?.id) { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
@@ -80,7 +85,7 @@ fun AutomationStudio(
         name = name,
         nodes = nodes,
         connections = edges,
-        variables = loadedFlow?.variables.orEmpty(),
+        variables = flowVariables,
         constraints = loadedFlow?.constraints.orEmpty(),
         sourceFormat = loadedFlow?.sourceFormat ?: "MAINO_FLOW_V1",
         sourceVersion = loadedFlow?.sourceVersion ?: "1",
@@ -183,6 +188,62 @@ fun AutomationStudio(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("FLOW VARIABLES", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text("Define reusable starting values for branch conditions. Runtime SET VARIABLE blocks can update these values during a simulation.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                OutlinedTextField(
+                    value = variableName,
+                    onValueChange = { variableName = it.take(128) },
+                    label = { Text("Variable name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = variableValue,
+                    onValueChange = { variableValue = it.take(512) },
+                    label = { Text("Initial value") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        val key = variableName.trim()
+                        val reserved = setOf("battery", "batteryPercent", "charging", "wifiSsid", "networkAvailable", "simulatedLogEntries")
+                        if (key.isBlank()) {
+                            status = "VARIABLE NAME REQUIRED"
+                        } else if (key in reserved) {
+                            status = "RESERVED DEVICE VARIABLE: " + key
+                        } else {
+                            flowVariables = flowVariables + (key to variableValue)
+                            variableName = ""
+                            variableValue = ""
+                            simulationResult = null
+                            status = "VARIABLE SAVED: " + key
+                        }
+                    },
+                    enabled = variableName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ADD / UPDATE VARIABLE") }
+                flowVariables.toSortedMap().forEach { (key, value) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(key, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                            Text(value, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        }
+                        OutlinedButton(onClick = {
+                            variableName = key
+                            variableValue = value
+                        }) { Text("EDIT") }
+                        OutlinedButton(onClick = {
+                            flowVariables = flowVariables - key
+                            simulationResult = null
+                            status = "VARIABLE REMOVED: " + key
+                        }) { Text("REMOVE") }
+                    }
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("BLOCK PALETTE", style = MaterialTheme.typography.titleMedium)
             Button(onClick = { menuExpanded = true }) { Text("ADD BLOCK +") }
