@@ -125,7 +125,7 @@ object AutomationFlowCodec {
         val constraints = normalizeConstraints(constraintsJson)
         val extensions = root.keys().asSequence()
             .filter { it !in knownRootKeys }
-            .associateWith { root.get(it).toString() }
+            .associateWith { encodeJsonValue(root.get(it)) }
         return AutomationFlow(
             id = root.optString("id"),
             name = root.optString("name", "Imported flow"),
@@ -147,7 +147,7 @@ object AutomationFlowCodec {
     private fun normalizeConstraints(json: JSONArray): List<String> =
         (0 until json.length()).map { index -> json.get(index).toString() }
 
-    private fun parseJsonValue(raw: String): Any = JSONTokener(raw).nextValue()
+    private fun encodeJsonValue(value: Any): String = JSONArray().put(value).toString().let { it.substring(1, it.length - 1) }\n\n    private fun parseJsonValue(raw: String): Any = JSONTokener(raw).nextValue()
 
     fun fromLegacySteps(raw: String): AutomationFlow {
         val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
