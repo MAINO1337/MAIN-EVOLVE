@@ -324,7 +324,7 @@ class MainActivity : ComponentActivity() {
                             rishOutput = result.fold(
                                 { "EXIT " + it.exitCode + "\n" + it.output },
                                 { "ERROR: " + it.message }
-                            ))
+                            )
                         }
                     },
                     onRunTerminalCommand = { command ->
@@ -334,7 +334,7 @@ class MainActivity : ComponentActivity() {
                             terminalOutput = result.fold(
                                 { "EXIT " + it.exitCode + "\n" + it.output },
                                 { "ERROR: " + it.message }
-                            )))
+                            )
                         }
                     },
                     onRequestShizukuPermission = {
