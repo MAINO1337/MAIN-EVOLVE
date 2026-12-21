@@ -12,6 +12,7 @@ A local-first Android automation research and creation environment.
 - Local Room database for device observations, workflow drafts, and genome populations.
 - User-toggleable foreground observation of network, battery, power, and display signals.
 - Optional Android Usage Access observer for app foreground package context, separately enabled by the user and stored locally.
+- Dashboard learning-evidence audit with validated app metadata counts, evidence window, and bounded top-package frequency summary.
 - Offline event-pattern and sequence detection.
 - Safe opportunity generation and workflow draft storage.
 - Sandbox-only workflow simulation and safe genome mutation/crossover.

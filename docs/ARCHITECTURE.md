@@ -59,3 +59,7 @@ Separate reconstructed sessions are now grouped by their normalized event-type s
 
 ## Optional app activity context
 The app-context observer is disabled by default and is independently gated by Android Usage Access plus an in-app switch. It polls UsageStatsManager every 30 seconds only while the foreground observation service is active. Only external `ACTIVITY_RESUMED` package names are stored; the app's own package, activity class names, screen contents, notifications, keystrokes and messages are excluded. A persisted polling cursor prevents historical backfill after observation is paused, and deterministic event IDs make overlapping reads idempotent. Revoked access is recorded and stops the observer. This metadata can help correlate repeated foreground-app sequences with device-state sessions, but it does not establish task purpose or user intent.
+
+
+## Learning evidence review
+The dashboard includes a deterministic evidence inventory built from valid local event records and the current learning report. It exposes signal totals, reconstructed session count, app-foreground signal count, distinct validated package identifiers, an observation time window, and at most five most frequently observed package identifiers. Invalid timestamps, blank event types, and malformed package attributes are excluded from the evidence summary. Package frequency is not interpreted as task intent and does not authorize automation. The summary is presentation-only and does not change workflow state or execution admission.
