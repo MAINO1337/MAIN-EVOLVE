@@ -40,7 +40,8 @@ object AutomationFlowCodec {
             item.put("title", node.title)
             val originalConfig = node.sourceConfigJson?.let { runCatching { JSONObject(it) }.getOrNull() }
             val originalNormalized = originalConfig?.let(::normalizeConfig)
-            val config = if (originalConfig != null && originalNormalized == node.config) {
+            val comparableConfig = node.config - "unmappedType"
+            val config = if (originalConfig != null && originalNormalized == comparableConfig) {
                 originalConfig
             } else {
                 JSONObject().also { target -> node.config.forEach { (key, value) -> target.put(key, value) } }
@@ -96,7 +97,10 @@ object AutomationFlowCodec {
             val type = runCatching { AutomationBlockType.valueOf(rawType) }
                 .getOrElse { AutomationBlockType.OPAQUE_IMPORTED }
             val configJson = item.optJSONObject("config") ?: JSONObject()
-            val config = normalizeConfig(configJson)
+            val config = normalizeConfig(configJson) +
+                if (type == AutomationBlockType.OPAQUE_IMPORTED && rawType != AutomationBlockType.OPAQUE_IMPORTED.name) {
+                    mapOf("unmappedType" to rawType)
+                } else emptyMap()
             AutomationNode(
                 id = item.optString("id"),
                 type = type,
