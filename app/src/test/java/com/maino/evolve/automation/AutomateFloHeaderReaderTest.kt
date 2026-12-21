@@ -173,18 +173,22 @@ class AutomateFloHeaderReaderTest {
         assertEquals("shared message", parsed.blocks[1].fields["message"])
     }
 
-    @Test fun rejectsBackReferencesToCurrentlyParsingObjects() {
+    @Test fun resolvesSelfReferencesWithinTheObjectGraph() {
         val out = ByteArrayOutputStream()
         DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
         writeSigned(out, 1L)
         writeUnsigned(out, 1L)
         writeSigned(out, 1072L)
         writeSigned(out, 1L); writeSigned(out, 0L); writeSigned(out, 0L)
-        writeSigned(out, -1L) // self-reference is not a previously completed object
+        writeSigned(out, -1L) // FlowBeginning points to itself through the registered object table.
+        writeUtf(out, "cyclic reference")
+        out.write(0); out.write(0)
+        writeSigned(out, 0L); writeSigned(out, 0L)
 
-        val error = runCatching { AutomateFloBinaryReader.read(out.toByteArray()) }.exceptionOrNull()
-        assertNotNull(error)
-        assertTrue(error?.message.orEmpty().contains("previously completed"))
+        val parsed = AutomateFloBinaryReader.read(out.toByteArray())
+        assertTrue(parsed.complete)
+        assertEquals(1, parsed.blocks.size)
+        assertEquals(1L, parsed.blocks.single().connections["onComplete"])
     }
 
     @Test fun reportsTrailingBytesWithoutDiscardingDecodedGraph() {
