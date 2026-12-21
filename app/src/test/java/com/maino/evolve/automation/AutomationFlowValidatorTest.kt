@@ -40,6 +40,24 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).issues.any { it.code == "NO_TRIGGER" })
     }
 
+    @Test fun acceptsMultipleIndependentEntryTriggers() {
+        val wifi = AutomationNode(type = AutomationBlockType.WIFI_DISCONNECTED)
+        val power = AutomationNode(type = AutomationBlockType.POWER_CONNECTED)
+        val wifiEnd = AutomationNode(type = AutomationBlockType.END)
+        val powerEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Multi-entry flow",
+            nodes = listOf(wifi, power, wifiEnd, powerEnd),
+            connections = listOf(
+                AutomationConnection(wifi.id, "NEXT", wifiEnd.id),
+                AutomationConnection(power.id, "NEXT", powerEnd.id)
+            )
+        )
+        val result = validator.validate(flow)
+        assertTrue(result.issues.joinToString { it.code }, result.valid)
+        assertFalse(result.issues.any { it.code == "MULTIPLE_TRIGGERS" })
+    }
+
     @Test fun rejectsUnboundedLoops() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val loop = AutomationNode(type = AutomationBlockType.LOOP, config = mapOf("maxIterations" to "0"))
