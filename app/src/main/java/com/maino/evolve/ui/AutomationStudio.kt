@@ -254,6 +254,13 @@ fun AutomationStudio(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    if (node.type == AutomationBlockType.BRANCH || node.type == AutomationBlockType.CONDITION) {
+                        Text(
+                            "Condition syntax: battery <= 20 && charging == false • use ==, !=, >, >=, <, <=, &&, ||, ! and parentheses. Text values need quotes; variable names must exist in the sandbox state.",
+                            color = Color(0xFF91A3AE),
+                            fontSize = 10.sp
+                        )
+                    }
                     val ports = when (node.type) {
                         AutomationBlockType.BRANCH, AutomationBlockType.CONDITION,
                         AutomationBlockType.CHECK_NETWORK, AutomationBlockType.CHECK_BATTERY,
