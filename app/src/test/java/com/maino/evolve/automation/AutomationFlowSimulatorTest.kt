@@ -209,4 +209,29 @@ class AutomationFlowSimulatorTest {
         assertEquals(0, result.finalState.simulatedLogEntries)
     }
 
+    @Test fun setVariableBlockOverridesFlowDefaultForLaterBranch() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val set = AutomationNode(type = AutomationBlockType.SET_VARIABLE, config = mapOf("name" to "mode", "value" to "active"))
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "mode == \"active\""))
+        val yes = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val no = AutomationNode(type = AutomationBlockType.END)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Runtime variable update",
+            nodes = listOf(trigger, set, branch, yes, no, end),
+            variables = mapOf("mode" to "idle"),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", set.id),
+                AutomationConnection(set.id, "NEXT", branch.id),
+                AutomationConnection(branch.id, "YES", yes.id),
+                AutomationConnection(branch.id, "NO", no.id),
+                AutomationConnection(yes.id, "NEXT", end.id)
+            )
+        )
+        val result = simulator.run(flow, "MANUAL")
+        assertTrue(result.completed)
+        assertEquals(1, result.finalState.simulatedLogEntries)
+        assertEquals("active", result.finalState.variables["mode"])
+    }
+
 }

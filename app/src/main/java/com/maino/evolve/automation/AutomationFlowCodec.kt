@@ -18,6 +18,7 @@ object AutomationFlowCodec {
     fun encode(flow: AutomationFlow): String {
         require(flow.nodes.size in 1..MAX_BLOCKS) { "A flow must contain 1–250 blocks." }
         require(flow.connections.size <= MAX_CONNECTIONS) { "A flow cannot contain more than 750 connections." }
+        require(flow.variables.size <= MAX_BLOCKS) { "A flow cannot contain more than 250 variables." }
 
         val root = JSONObject()
         flow.sourceExtensions.forEach { (key, rawValue) ->
@@ -62,8 +63,17 @@ object AutomationFlowCodec {
         val originalVariables = flow.sourceVariablesJson?.let {
             runCatching { JSONObject(it) }.getOrNull()
         }
-        val variables = if (originalVariables != null && normalizeConfig(originalVariables) == flow.variables) {
-            originalVariables
+        val variables = if (originalVariables != null) {
+            JSONObject().also { target ->
+                flow.variables.forEach { (key, value) ->
+                    val originalValue = originalVariables.opt(key)
+                    if (originalValue != null && originalValue.toString() == value) {
+                        target.put(key, originalValue)
+                    } else {
+                        target.put(key, value)
+                    }
+                }
+            }
         } else {
             JSONObject().also { target -> flow.variables.forEach { (key, value) -> target.put(key, value) } }
         }
