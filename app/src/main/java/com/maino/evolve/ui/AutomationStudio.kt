@@ -43,7 +43,7 @@ fun AutomationStudio(
     onSave: (AutomationFlow) -> Unit,
     onImport: () -> Unit,
     onExport: (AutomationFlow) -> Unit,
-    onExportMacro: (AutomationFlow) -> Unit,
+    onExportMacro: (AutomationFlow) -> Unit,\n    onExportFlo: (AutomationFlow) -> Unit,
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
@@ -106,6 +106,12 @@ fun AutomationStudio(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onExportMacro(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT MACRO JSON") }
+            OutlinedButton(
+                onClick = { onExportFlo(currentFlow) },
+                enabled = currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE" &&
+                    currentFlow.nodes.any { it.config["rawBase64"].orEmpty().isNotBlank() },
+                modifier = Modifier.weight(1f)
+            ) { Text("EXPORT ORIGINAL .FLO") }
         }
         if (workflows.isNotEmpty()) {
             Text("SAVED AUTOMATIONS", style = MaterialTheme.typography.titleMedium)
