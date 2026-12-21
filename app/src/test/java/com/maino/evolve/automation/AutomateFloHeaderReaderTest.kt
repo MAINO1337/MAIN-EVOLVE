@@ -136,6 +136,46 @@ class AutomateFloHeaderReaderTest {
         assertEquals(bytes.toList(), java.util.Base64.getDecoder().decode(decoded.originalBase64).toList())
     }
 
+    @Test fun resolvesObjectBackReferencesWithoutDuplicatingNodes() {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
+        writeSigned(out, 1L)
+        writeUnsigned(out, 1L)
+        writeSigned(out, 1072L)
+        writeSigned(out, 1L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, -1L) // reference to first object (the FlowBeginning itself)
+        writeUtf(out, "cyclic reference")
+        out.write(0); out.write(0)
+        writeSigned(out, 0L); writeSigned(out, 0L)
+
+        val parsed = AutomateFloBinaryReader.read(out.toByteArray())
+        assertTrue(parsed.complete)
+        assertEquals(1, parsed.blocks.size)
+        assertEquals(1L, parsed.blocks.single().connections["onComplete"])
+    }
+
+    @Test fun reportsTrailingBytesWithoutDiscardingDecodedGraph() {
+        val bytes = validDelayFlow() + byteArrayOf(0x55)
+        val parsed = AutomateFloBinaryReader.read(bytes)
+        assertFalse(parsed.complete)
+        assertEquals(1, parsed.trailingBytes)
+        assertEquals(2, parsed.blocks.size)
+    }
+
+    @Test fun rejectsInvalidObjectBackReferences() {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
+        writeSigned(out, 1L)
+        writeUnsigned(out, 1L)
+        writeSigned(out, 1072L)
+        writeSigned(out, 1L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, -2L) // index 1 does not exist yet
+
+        val error = runCatching { AutomateFloBinaryReader.read(out.toByteArray()) }.exceptionOrNull()
+        assertNotNull(error)
+        assertTrue(error?.message.orEmpty().contains("back-reference"))
+    }
+
     @Test fun rejectsWrongMagic() {
         val bytes = byteArrayOf(0, 0, 0, 0, 0, 1, 0, 0)
         assertNotNull(runCatching { AutomateFloHeaderReader.read(bytes) }.exceptionOrNull())
