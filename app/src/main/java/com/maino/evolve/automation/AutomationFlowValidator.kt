@@ -37,7 +37,7 @@ class AutomationFlowValidator {
             val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
             val reachable = mutableSetOf<String>()
             val pending = ArrayDeque<String>()
-            pending.add(entry.id)
+            entries.forEach { pending.addLast(it.id) }
             while (pending.isNotEmpty()) {
                 val current = pending.removeFirst()
                 if (reachable.add(current)) adjacency[current].orEmpty().forEach(pending::addLast)
