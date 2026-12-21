@@ -55,8 +55,8 @@ fun EvolveDashboard(
     onAppActivityObservationToggle: (Boolean) -> Unit,
     onRequestUsageAccess: () -> Unit,
     onCreateWorkflow: () -> Unit,
-    onSaveOpportunity: (String, List<String>) -> Unit,
-    onUpdateInferredDraft: (String, String, List<String>) -> Unit,
+    onSaveOpportunity: (String, List<String>, String) -> Unit,
+    onUpdateInferredDraft: (String, String, List<String>, String) -> Unit,
     onTransitionWorkflowStatus: (String, String) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
@@ -121,6 +121,8 @@ fun EvolveDashboard(
     var pendingApprovalWorkflowId by remember { mutableStateOf<String?>(null) }
     var editedOpportunityName by remember { mutableStateOf("") }
     var editedOpportunitySteps by remember { mutableStateOf("") }
+    var editedOpportunityPurpose by remember { mutableStateOf("") }
+    val purposeValid = editedOpportunityPurpose.trim().isNotEmpty() && editedOpportunityPurpose.trim().length <= 500
     val editedDraftValidation = remember(editedOpportunityName, editedOpportunitySteps) {
         OpportunityDraftValidator().validate(editedOpportunityName, editedOpportunitySteps)
     }
@@ -319,6 +321,15 @@ fun EvolveDashboard(
                             singleLine = true
                         )
                         OutlinedTextField(
+                            value = editedOpportunityPurpose,
+                            onValueChange = { editedOpportunityPurpose = it.take(500) },
+                            label = { Text("What is the real purpose of this task?") },
+                            minLines = 2,
+                            maxLines = 4
+                        )
+                        Text("Describe what you are trying to achieve, not just the device signals. This explanation is stored with the draft and never authorizes execution.",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        OutlinedTextField(
                             value = editedOpportunitySteps,
                             onValueChange = { editedOpportunitySteps = it.take(8192) },
                             label = { Text("Trigger and workflow steps") },
@@ -328,7 +339,8 @@ fun EvolveDashboard(
                         editedDraftValidation.findings.forEach { finding ->
                             Text("• $finding", color = Color(0xFFFF8A80), fontSize = 10.sp)
                         }
-                        if (editedDraftValidation.isValid) {
+                        if (!purposeValid) Text("Purpose is required (1–500 characters) before this proposal can be saved or reviewed.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        if (editedDraftValidation.isValid && purposeValid) {
                             Text("VALIDATED — local draft only; no approval, schedule, or execution.",
                                 color = Color(0xFF8DE6C5), fontSize = 10.sp)
                         }
@@ -336,13 +348,13 @@ fun EvolveDashboard(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = editedDraftValidation.isValid,
+                        enabled = editedDraftValidation.isValid && purposeValid,
                         onClick = {
                             val existingId = editingWorkflowId
                             if (existingId == null) {
-                                onSaveOpportunity(editedOpportunityName.trim(), editedDraftValidation.normalizedSteps)
+                                onSaveOpportunity(editedOpportunityName.trim(), editedDraftValidation.normalizedSteps, editedOpportunityPurpose.trim())
                             } else {
-                                onUpdateInferredDraft(existingId, editedOpportunityName.trim(), editedDraftValidation.normalizedSteps)
+                                onUpdateInferredDraft(existingId, editedOpportunityName.trim(), editedDraftValidation.normalizedSteps, editedOpportunityPurpose.trim())
                             }
                             editingOpportunity = false
                             editingWorkflowId = null
@@ -494,6 +506,7 @@ fun EvolveDashboard(
                                 Text(workflow.status, color = Color(0xFF91A3AE), fontSize = 10.sp)
                             }
                             if (workflow.origin == "INFERRED") {
+                                Text("USER-CONFIRMED PURPOSE: " + workflow.userPurpose.ifBlank { "Not provided" }, color = Color(0xFFD7E2E8), fontSize = 10.sp)
                                 Text(
                                     "INFERRED PROPOSAL · ${workflow.status} · UPDATED ${formatLearningTimestamp(workflow.updatedAt)}",
                                     color = Color(0xFF91A3AE), fontSize = 9.sp
@@ -519,6 +532,7 @@ fun EvolveDashboard(
                                     editingWorkflowId = workflow.id
                                     editedOpportunityName = workflow.name
                                     editedOpportunitySteps = workflow.steps
+                                    editedOpportunityPurpose = workflow.userPurpose
                                     editingOpportunity = true
                                 }) { Text("EDIT PROPOSAL") }
                             }
