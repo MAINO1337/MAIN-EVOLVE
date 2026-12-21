@@ -120,4 +120,45 @@ class AutomationFlowSimulatorTest {
         assertTrue(result.trace.any { it.contains("battery=42%") && it.contains("Lab") })
     }
 
+    @Test fun evaluatesConfiguredBranchAgainstVirtualVariables() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "battery <= 20 && charging == false"))
+        val yes = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val no = AutomationNode(type = AutomationBlockType.END)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Battery branch",
+            nodes = listOf(trigger, branch, yes, no, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", branch.id),
+                AutomationConnection(branch.id, "YES", yes.id),
+                AutomationConnection(branch.id, "NO", no.id),
+                AutomationConnection(yes.id, "NEXT", end.id)
+            )
+        )
+        val result = simulator.run(flow, "MANUAL", VirtualDeviceState(batteryPercent = 15, charging = false))
+        assertTrue(result.completed)
+        assertEquals(1, result.finalState.simulatedLogEntries)
+        assertTrue(result.trace.any { it.contains("battery <= 20 && charging == false => true") })
+    }
+
+    @Test fun blocksUnknownBranchVariablesInsteadOfSilentlyTakingNoPath() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "undefinedFlag == true"))
+        val yes = AutomationNode(type = AutomationBlockType.END)
+        val no = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Unknown variable",
+            nodes = listOf(trigger, branch, yes, no),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", branch.id),
+                AutomationConnection(branch.id, "YES", yes.id),
+                AutomationConnection(branch.id, "NO", no.id)
+            )
+        )
+        val result = simulator.run(flow, "MANUAL")
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("Unknown variable"))
+    }
+
 }
