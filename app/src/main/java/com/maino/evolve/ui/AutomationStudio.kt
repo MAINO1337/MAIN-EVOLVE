@@ -70,7 +70,13 @@ fun AutomationStudio(
         name = name,
         nodes = nodes,
         connections = edges,
-        sourceFormat = "MAINO_FLOW_V1"
+        variables = loadedFlow?.variables.orEmpty(),
+        constraints = loadedFlow?.constraints.orEmpty(),
+        sourceFormat = loadedFlow?.sourceFormat ?: "MAINO_FLOW_V1",
+        sourceVersion = loadedFlow?.sourceVersion ?: "1",
+        sourceExtensions = loadedFlow?.sourceExtensions.orEmpty(),
+        sourceVariablesJson = loadedFlow?.sourceVariablesJson,
+        sourceConstraintsJson = loadedFlow?.sourceConstraintsJson
     )
     val validation = validator.validate(currentFlow)
 
@@ -90,7 +96,7 @@ fun AutomationStudio(
                 Text("ENGINE STATUS", color = Color(0xFF39D5C8), fontSize = 11.sp)
                 Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Automate .flo: header recognition + opaque preservation; block decoder in progress", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Automate .flo: bounded binary decoder; unknown block types preserved as original bytes", color = Color(0xFFE6C27A), fontSize = 11.sp)
                 Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
@@ -233,6 +239,24 @@ fun AutomationStudio(
                     if (node.type == AutomationBlockType.OPAQUE_IMPORTED) {
                         Text("Imported block retained as opaque data. It cannot run or be edited until its source block type is supported.",
                             color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        if (currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE") {
+                            Text(
+                                "Automate version " + (node.config["automateVersion"] ?: "unknown") +
+                                    " • " + (node.config["decodedBlockCount"] ?: "0") +
+                                    " block(s) decoded • " + (node.config["decoderStatus"] ?: "OPAQUE"),
+                                color = Color(0xFF39D5C8), fontSize = 10.sp
+                            )
+                            node.config["unsupportedTypeId"]?.takeIf { it.isNotBlank() }?.let {
+                                Text("Stopped safely at unsupported object type " + it +
+                                    " (byte " + (node.config["failureOffset"] ?: "?") + ").",
+                                    color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            }
+                            node.config["decodedBlocks"]?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                            }
+                            Text("Original .flo bytes remain attached for lossless export; decoded blocks are inspection-only.",
+                                color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
                     }
                     OutlinedButton(onClick = {
                         nodes = nodes.filterNot { it.id == node.id }
