@@ -1,7 +1,7 @@
 package com.maino.evolve.automation
 
-import org.junit.Assert.*
 import org.json.JSONObject
+import org.junit.Assert.*
 import org.junit.Test
 
 class AutomationFlowCodecTest {
@@ -26,11 +26,12 @@ class AutomationFlowCodecTest {
         assertEquals(original.connections.map { it.copy(sourceJson = null) }, decoded.connections.map { it.copy(sourceJson = null) })
         assertEquals(original.variables, decoded.variables)
         assertEquals(original.constraints, decoded.constraints)
-        assertEquals(AutomationFlowCodec.encode(decoded), AutomationFlowCodec.encode(AutomationFlowCodec.decode(AutomationFlowCodec.encode(decoded))))
+        val secondPass = AutomationFlowCodec.encode(AutomationFlowCodec.decode(AutomationFlowCodec.encode(decoded)))
+        assertEquals(AutomationFlowCodec.encode(decoded), secondPass)
     }
 
     @Test fun migratesLegacyStepLists() {
-        val flow = AutomationFlowCodec.decode("TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nRECORD_EVENT\nEND")
+        val flow = AutomationFlowCodec.decode("TRIGGER:NETWORK_LOST\\nCHECK_NETWORK\\nRECORD_EVENT\\nEND")
         assertEquals(4, flow.nodes.size)
         assertEquals(AutomationBlockType.TRIGGER, flow.nodes.first().type)
         assertEquals(AutomationBlockType.END, flow.nodes.last().type)
@@ -39,14 +40,14 @@ class AutomationFlowCodecTest {
 
     @Test fun rejectsNativeGraphsAboveBlockLimit() {
         val nodes = (0..AutomationFlowCodec.MAX_BLOCKS).joinToString(",") { index ->
-            "{\"id\":\"n$index\",\"type\":\"TRIGGER\"}"
+            "{\\"id\\":\\"n$index\\",\\"type\\":\\"TRIGGER\\"}"
         }
-        val json = "{\"format\":\"MAINO_FLOW\",\"version\":1,\"name\":\"large\",\"nodes\":[$nodes]}"
+        val json = "{\\"format\\":\\"MAINO_FLOW\\",\\"version\\":1,\\"name\\":\\"large\\",\\"nodes\\":[$nodes]}"
         val error = runCatching { AutomationFlowCodec.decode(json) }.exceptionOrNull()
         assertNotNull(error)
     }
 
-    @Test fun preservesUnknownNodeTypesTypedConfigAndVendorMetadata() {
+    @Test fun bingoNightCompatibilityFixturePreservesUnknownGraphData() {
         val raw = """
             {
               "format":"MAINO_FLOW","version":1,"id":"fixture","name":"BingoNight",
@@ -95,7 +96,7 @@ class AutomationFlowCodecTest {
     }
 
     @Test fun rejectsUnknownNativeFormat() {
-        val error = runCatching { AutomationFlowCodec.decode("{\"format\":\"NOT_MAINS\"}") }.exceptionOrNull()
+        val error = runCatching { AutomationFlowCodec.decode("{\\"format\\":\\"NOT_MAINS\\"}") }.exceptionOrNull()
         assertNotNull(error)
     }
 }
