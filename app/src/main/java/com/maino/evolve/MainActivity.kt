@@ -194,7 +194,23 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
                     onSaveOpportunity = { name, steps ->
-                        lifecycleScope.launch { workflowRepository.saveDraft(name, steps) }
+                        lifecycleScope.launch {
+                            workflowRepository.saveInferredDraft(name, steps)
+                                .onFailure { Toast.makeText(this@MainActivity, "Draft rejected: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }
+                    },
+                    onUpdateInferredDraft = { id, name, steps ->
+                        lifecycleScope.launch {
+                            workflowRepository.updateInferredDraft(id, name, steps)
+                                .onFailure { Toast.makeText(this@MainActivity, "Draft update rejected: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }
+                    },
+                    onTransitionWorkflowStatus = { id, status ->
+                        lifecycleScope.launch {
+                            workflowRepository.transitionStatus(id, status)
+                                .onFailure { Toast.makeText(this@MainActivity, "Workflow status not changed: ${it.message}", Toast.LENGTH_LONG).show() }
+                                .onSuccess { Toast.makeText(this@MainActivity, "Workflow status: $status", Toast.LENGTH_SHORT).show() }
+                        }
                     },
                     onSaveAutomationFlow = { flow ->
                         lifecycleScope.launch { workflowRepository.saveFlow(flow) }
