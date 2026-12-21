@@ -26,6 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maino.evolve.automation.AutomateFloBlockSummary
+import com.maino.evolve.automation.AutomateFloNativeTranslator
+import org.json.JSONArray
+import org.json.JSONObject
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationConnection
 import com.maino.evolve.automation.AutomationFlow
@@ -109,10 +113,52 @@ fun AutomationStudio(
             OutlinedButton(onClick = { onExportMacro(currentFlow) }, modifier = Modifier.weight(1f)) { Text("EXPORT MACRO JSON") }
             OutlinedButton(
                 onClick = { onExportFlo(currentFlow) },
-                enabled = currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE" &&
-                    currentFlow.nodes.any { it.config["rawBase64"].orEmpty().isNotBlank() },
+                enabled = (currentFlow.sourceFormat.startsWith("LLAMALAB_FLO") &&
+                    currentFlow.nodes.any { it.config["rawBase64"].orEmpty().isNotBlank() }) ||
+                    currentFlow.sourceExtensions.containsKey("originalFloBase64"),
                 modifier = Modifier.weight(1f)
             ) { Text("EXPORT ORIGINAL .FLO") }
+        }
+        val floSource = currentFlow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+        val floJson = floSource?.config?.get("parsedBlocksJson")
+        if (!floJson.isNullOrBlank() && currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE") {
+            Button(
+                onClick = {
+                    val translated = runCatching {
+                        val array = JSONArray(floJson)
+                        val blocks = (0 until array.length()).map { index ->
+                            val item = array.getJSONObject(index)
+                            val fields = item.optJSONObject("fields") ?: JSONObject()
+                            val links = item.optJSONObject("connections") ?: JSONObject()
+                            AutomateFloBlockSummary(
+                                statementId = item.getLong("statementId"),
+                                typeId = item.getInt("typeId"),
+                                typeName = item.getString("typeName"),
+                                cellX = item.optLong("cellX"),
+                                cellY = item.optLong("cellY"),
+                                fields = fields.keys().asSequence().associateWith { fields.getString(it) },
+                                connections = links.keys().asSequence().associateWith { links.getLong(it) }
+                            )
+                        }
+                        AutomateFloNativeTranslator.translate(
+                            name = name,
+                            blocks = blocks,
+                            sourceVersion = currentFlow.sourceVersion.toIntOrNull() ?: 114,
+                            originalBase64 = floSource?.config?.get("rawBase64").orEmpty()
+                        )
+                    }
+                    translated.onSuccess { report ->
+                        onSave(report.flow)
+                        status = "TRANSLATED ${report.convertedCount} BLOCKS • ${report.opaqueCount} OPAQUE • ORIGINAL RETAINED"
+                        simulationResult = null
+                    }.onFailure { error ->
+                        status = "TRANSLATION REJECTED: " + (error.message ?: "invalid graph")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("CONVERT TO EDITABLE NATIVE DRAFT") }
+            Text("Conversion preserves graph links and source bytes. Unmapped blocks remain opaque; no device actions are executed.",
+                color = Color(0xFFE6C27A), fontSize = 10.sp)
         }
         if (workflows.isNotEmpty()) {
             Text("SAVED AUTOMATIONS", style = MaterialTheme.typography.titleMedium)
