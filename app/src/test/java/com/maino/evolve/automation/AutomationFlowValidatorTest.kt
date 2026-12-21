@@ -162,4 +162,31 @@ class AutomationFlowValidatorTest {
         assertTrue(validator.validate(flow).issues.any { it.code == "RESERVED_VARIABLE_NAME" })
     }
 
+    @Test fun rejectsVariableNamesThatCannotBeReferencedByExpressions() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Invalid identifier",
+            nodes = listOf(trigger, end),
+            variables = mapOf("not a variable" to "value"),
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "FLOW_VARIABLE_NAME_INVALID" })
+        assertTrue(SafeConditionExpression.isValidVariableName("user.profile_1"))
+        assertFalse(SafeConditionExpression.isValidVariableName("user profile"))
+    }
+
+    @Test fun enforcesFlowVariableCountLimit() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val variables = (1..251).associate { "variable$it" to it.toString() }
+        val flow = AutomationFlow(
+            name = "Too many variables",
+            nodes = listOf(trigger, end),
+            variables = variables,
+            connections = listOf(AutomationConnection(trigger.id, "NEXT", end.id))
+        )
+        assertTrue(validator.validate(flow).issues.any { it.code == "TOO_MANY_VARIABLES" })
+    }
+
 }
