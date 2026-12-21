@@ -31,6 +31,7 @@ import com.maino.evolve.engine.LearningEvidenceSummary
 import com.maino.evolve.engine.TriggerWindowAdvisor
 import com.maino.evolve.engine.OpportunityReviewEngine
 import com.maino.evolve.engine.OpportunityReviewStatus
+import com.maino.evolve.engine.OpportunityDraftValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -103,6 +104,12 @@ fun EvolveDashboard(
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
+    var editingOpportunity by remember { mutableStateOf(false) }
+    var editedOpportunityName by remember { mutableStateOf("") }
+    var editedOpportunitySteps by remember { mutableStateOf("") }
+    val editedDraftValidation = remember(editedOpportunityName, editedOpportunitySteps) {
+        OpportunityDraftValidator().validate(editedOpportunityName, editedOpportunitySteps)
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -268,14 +275,63 @@ fun EvolveDashboard(
                             }
                         }
                         OutlinedButton(
-                            onClick = { onSaveOpportunity(opportunity.name, opportunity.steps) },
+                            onClick = {
+                                editedOpportunityName = opportunity.name
+                                editedOpportunitySteps = opportunity.steps.joinToString("\n")
+                                editingOpportunity = true
+                            },
                             enabled = review.status == OpportunityReviewStatus.READY_FOR_REVIEW
                         ) {
-                            Text(if (review.status == OpportunityReviewStatus.READY_FOR_REVIEW) "SAVE REVIEWABLE DRAFT" else "NOT READY TO SAVE")
+                            Text(if (review.status == OpportunityReviewStatus.READY_FOR_REVIEW) "REVIEW / EDIT DRAFT" else "NOT READY TO SAVE")
                         }
                     }
                 }
             }
+        }
+
+        if (editingOpportunity) {
+            AlertDialog(
+                onDismissRequest = { editingOpportunity = false },
+                title = { Text("Review inferred automation") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Edit the proposal before it is stored. Only allow-listed sandbox steps are accepted; saving never runs the workflow.",
+                            color = Color(0xFF91A3AE), fontSize = 11.sp)
+                        OutlinedTextField(
+                            value = editedOpportunityName,
+                            onValueChange = { editedOpportunityName = it.take(100) },
+                            label = { Text("Draft name") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = editedOpportunitySteps,
+                            onValueChange = { editedOpportunitySteps = it.take(8192) },
+                            label = { Text("Trigger and workflow steps") },
+                            minLines = 4,
+                            maxLines = 8
+                        )
+                        editedDraftValidation.findings.forEach { finding ->
+                            Text("• $finding", color = Color(0xFFFF8A80), fontSize = 10.sp)
+                        }
+                        if (editedDraftValidation.isValid) {
+                            Text("VALIDATED — local draft only; no approval, schedule, or execution.",
+                                color = Color(0xFF8DE6C5), fontSize = 10.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = editedDraftValidation.isValid,
+                        onClick = {
+                            onSaveOpportunity(editedOpportunityName.trim(), editedDraftValidation.normalizedSteps)
+                            editingOpportunity = false
+                        }
+                    ) { Text("SAVE DRAFT") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editingOpportunity = false }) { Text("CANCEL") }
+                }
+            )
         }
 
         OutlinedButton(onClick = { showAutomationStudio = true }, modifier = Modifier.fillMaxWidth()) {
