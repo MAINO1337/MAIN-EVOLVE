@@ -129,7 +129,13 @@ object AutomateFloBinaryReader {
             1146 to "Wi-Fi network connected?",
             1201 to "Car mode enabled?",
             1120 to "Show toast",
-            1012 to "Assign variable"
+            1012 to "Assign variable",
+            1021 to "Battery level",
+            1147 to "Wi-Fi enabled?",
+            1149 to "Set Wi-Fi state",
+            1155 to "Bluetooth enabled?",
+            1114 to "Set screen brightness",
+            1093 to "Append to log"
         )
 
         fun parse(): AutomateFloParseResult {
@@ -212,6 +218,33 @@ object AutomateFloBinaryReader {
                     readActionBase(obj, depth)
                     obj.fields["value"] = readObject(depth + 1)
                     obj.fields["variable"] = readObject(depth + 1)
+                }
+                1021 -> {
+                    readDecisionBase(obj, depth)
+                    obj.fields["continuity"] = readObject(depth + 1)
+                    obj.fields["minLevel"] = readObject(depth + 1)
+                    obj.fields["maxLevel"] = readObject(depth + 1)
+                    obj.fields["varLevel"] = readObject(depth + 1)
+                }
+                1147, 1155 -> {
+                    readDecisionBase(obj, depth)
+                    obj.fields["continuity"] = readObject(depth + 1)
+                }
+                1149 -> {
+                    readActionBase(obj, depth)
+                    obj.fields["state"] = readObject(depth + 1)
+                }
+                1114 -> {
+                    readActionBase(obj, depth)
+                    obj.fields["level"] = readObject(depth + 1)
+                    obj.fields["scale"] = readObject(depth + 1)
+                    obj.fields["auto"] = readObject(depth + 1)
+                    obj.fields["adjustment"] = readObject(depth + 1)
+                }
+                1093 -> {
+                    readActionBase(obj, depth)
+                    obj.fields["message"] = readObject(depth + 1)
+                    obj.fields["whenLogging"] = readObject(depth + 1)
                 }
                 else -> throw UnsupportedObject(typeId, offset)
             }
