@@ -146,22 +146,45 @@ class AutomateFloHeaderReaderTest {
         assertEquals(bytes.toList(), java.util.Base64.getDecoder().decode(decoded.originalBase64).toList())
     }
 
-    @Test fun resolvesObjectBackReferencesWithoutDuplicatingNodes() {
+    @Test fun resolvesBackReferencesToPreviouslyCompletedObjects() {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
+        writeSigned(out, 11L)
+        writeUnsigned(out, 2L)
+
+        // First LogAppend stores a StringExpr in seen index 1.
+        writeSigned(out, 1093L)
+        writeSigned(out, 10L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, 106L); writeUtf(out, "shared message")
+        writeSigned(out, 0L)
+
+        // Second LogAppend refers back to the fully parsed StringExpr at index 1.
+        writeSigned(out, 1093L)
+        writeSigned(out, 11L); writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, 0L)
+        writeSigned(out, -2L)
+        writeSigned(out, 0L)
+
+        val parsed = AutomateFloBinaryReader.read(out.toByteArray())
+        assertTrue(parsed.complete)
+        assertEquals(2, parsed.blocks.size)
+        assertEquals("shared message", parsed.blocks[0].fields["message"])
+        assertEquals("shared message", parsed.blocks[1].fields["message"])
+    }
+
+    @Test fun rejectsBackReferencesToCurrentlyParsingObjects() {
         val out = ByteArrayOutputStream()
         DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
         writeSigned(out, 1L)
         writeUnsigned(out, 1L)
         writeSigned(out, 1072L)
         writeSigned(out, 1L); writeSigned(out, 0L); writeSigned(out, 0L)
-        writeSigned(out, -1L) // reference to first object (the FlowBeginning itself)
-        writeUtf(out, "cyclic reference")
-        out.write(0); out.write(0)
-        writeSigned(out, 0L); writeSigned(out, 0L)
+        writeSigned(out, -1L) // self-reference is not a previously completed object
 
-        val parsed = AutomateFloBinaryReader.read(out.toByteArray())
-        assertTrue(parsed.complete)
-        assertEquals(1, parsed.blocks.size)
-        assertEquals(1L, parsed.blocks.single().connections["onComplete"])
+        val error = runCatching { AutomateFloBinaryReader.read(out.toByteArray()) }.exceptionOrNull()
+        assertNotNull(error)
+        assertTrue(error?.message.orEmpty().contains("previously completed"))
     }
 
     @Test fun reportsTrailingBytesWithoutDiscardingDecodedGraph() {
