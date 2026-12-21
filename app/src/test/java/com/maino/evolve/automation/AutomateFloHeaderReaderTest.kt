@@ -25,9 +25,9 @@ class AutomateFloHeaderReaderTest {
         out.write(bytes)
     }
 
-    private fun validDelayFlow(unknownChildType: Long? = null): ByteArray {
+    private fun validDelayFlow(unknownChildType: Long? = null, version: Int = 114): ByteArray {
         val out = ByteArrayOutputStream()
-        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(114) }
+        DataOutputStream(out).use { it.writeInt(0x4C41466C); it.writeShort(version) }
         writeSigned(out, 2L)
         writeUnsigned(out, 1L)
         writeSigned(out, 1072L)
@@ -56,6 +56,16 @@ class AutomateFloHeaderReaderTest {
         assertEquals(114, header.version)
         assertEquals(2L, header.nextStatementId)
         assertEquals(1, header.topLevelObjectCount)
+    }
+
+    @Test fun preservesUnknownFormatVersionsWithoutAttemptingBlockDecoding() {
+        val bytes = validDelayFlow(version = 115)
+        val result = AutomationImportService.import("future-version.flo", bytes)
+        assertTrue(result is AutomationImportResult.AutomateFloRecognized)
+        val imported = result as AutomationImportResult.AutomateFloRecognized
+        assertEquals(115, imported.unsupportedVersion)
+        assertTrue(imported.parsedBlocks.isEmpty())
+        assertEquals(bytes.toList(), java.util.Base64.getDecoder().decode(imported.originalBase64).toList())
     }
 
     @Test fun decodesKnownFlowBeginningAndDelayBlocks() {
