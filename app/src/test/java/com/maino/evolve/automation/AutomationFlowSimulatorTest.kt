@@ -190,14 +190,16 @@ class AutomationFlowSimulatorTest {
         val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "battery == 15 && mode == \"active\""))
         val yes = AutomationNode(type = AutomationBlockType.END)
         val no = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val noEnd = AutomationNode(type = AutomationBlockType.END)
         val flow = AutomationFlow(
             name = "Variable precedence",
-            nodes = listOf(trigger, branch, yes, no),
+            nodes = listOf(trigger, branch, yes, no, noEnd),
             variables = mapOf("mode" to "idle", "battery" to "99"),
             connections = listOf(
                 AutomationConnection(trigger.id, "NEXT", branch.id),
                 AutomationConnection(branch.id, "YES", yes.id),
-                AutomationConnection(branch.id, "NO", no.id)
+                AutomationConnection(branch.id, "NO", no.id),
+                AutomationConnection(no.id, "NEXT", noEnd.id)
             )
         )
         val result = simulator.run(flow, "MANUAL", VirtualDeviceState(
