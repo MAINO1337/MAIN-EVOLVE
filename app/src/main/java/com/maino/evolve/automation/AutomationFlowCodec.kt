@@ -2,6 +2,7 @@ package com.maino.evolve.automation
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 object AutomationFlowCodec {
     const val FORMAT = "MAINO_FLOW"
@@ -9,35 +10,72 @@ object AutomationFlowCodec {
     const val MAX_BLOCKS = 250
     const val MAX_CONNECTIONS = 750
 
+    private val knownRootKeys = setOf(
+        "format", "version", "id", "name", "sourceFormat", "sourceVersion",
+        "nodes", "connections", "variables", "constraints"
+    )
+
     fun encode(flow: AutomationFlow): String {
+        require(flow.nodes.size in 1..MAX_BLOCKS) { "A flow must contain 1–250 blocks." }
+        require(flow.connections.size <= MAX_CONNECTIONS) { "A flow cannot contain more than 750 connections." }
+
         val root = JSONObject()
-            .put("format", FORMAT)
+        flow.sourceExtensions.forEach { (key, rawValue) ->
+            if (key !in knownRootKeys) root.put(key, parseJsonValue(rawValue))
+        }
+        root.put("format", FORMAT)
             .put("version", VERSION)
             .put("id", flow.id)
             .put("name", flow.name)
             .put("sourceFormat", flow.sourceFormat)
             .put("sourceVersion", flow.sourceVersion)
+
         val nodes = JSONArray()
         flow.nodes.forEach { node ->
-            val config = JSONObject()
-            node.config.forEach { (key, value) -> config.put(key, value) }
-            nodes.put(JSONObject()
-                .put("id", node.id)
-                .put("type", node.type.name)
-                .put("title", node.title)
-                .put("config", config))
+            val item = node.sourceJson?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+            item.put("id", node.id)
+            if (node.type != AutomationBlockType.OPAQUE_IMPORTED || node.sourceJson == null) {
+                item.put("type", node.type.name)
+            }
+            item.put("title", node.title)
+            val originalConfig = node.sourceConfigJson?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val originalNormalized = originalConfig?.let(::normalizeConfig)
+            val comparableConfig = node.config - "unmappedType"
+            val config = if (originalConfig != null && originalNormalized == comparableConfig) {
+                originalConfig
+            } else {
+                JSONObject().also { target -> node.config.forEach { (key, value) -> target.put(key, value) } }
+            }
+            item.put("config", config)
+            nodes.put(item)
         }
+
         val connections = JSONArray()
         flow.connections.forEach { edge ->
-            connections.put(JSONObject()
-                .put("from", edge.fromNodeId)
+            val item = edge.sourceJson?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+            item.put("from", edge.fromNodeId)
                 .put("port", edge.fromPort)
-                .put("to", edge.toNodeId))
+                .put("to", edge.toNodeId)
+            connections.put(item)
         }
-        val variables = JSONObject()
-        flow.variables.forEach { (key, value) -> variables.put(key, value) }
-        val constraints = JSONArray()
-        flow.constraints.forEach { constraints.put(it) }
+
+        val originalVariables = flow.sourceVariablesJson?.let {
+            runCatching { JSONObject(it) }.getOrNull()
+        }
+        val variables = if (originalVariables != null && normalizeConfig(originalVariables) == flow.variables) {
+            originalVariables
+        } else {
+            JSONObject().also { target -> flow.variables.forEach { (key, value) -> target.put(key, value) } }
+        }
+        val originalConstraints = flow.sourceConstraintsJson?.let {
+            runCatching { JSONArray(it) }.getOrNull()
+        }
+        val constraints = if (originalConstraints != null && normalizeConstraints(originalConstraints) == flow.constraints) {
+            originalConstraints
+        } else {
+            JSONArray().also { target -> flow.constraints.forEach(target::put) }
+        }
+
         root.put("nodes", nodes)
             .put("connections", connections)
             .put("variables", variables)
@@ -59,7 +97,7 @@ object AutomationFlowCodec {
             val type = runCatching { AutomationBlockType.valueOf(rawType) }
                 .getOrElse { AutomationBlockType.OPAQUE_IMPORTED }
             val configJson = item.optJSONObject("config") ?: JSONObject()
-            val config = configJson.keys().asSequence().associateWith { configJson.optString(it) } +
+            val config = normalizeConfig(configJson) +
                 if (type == AutomationBlockType.OPAQUE_IMPORTED && rawType != AutomationBlockType.OPAQUE_IMPORTED.name) {
                     mapOf("unmappedType" to rawType)
                 } else emptyMap()
@@ -67,21 +105,31 @@ object AutomationFlowCodec {
                 id = item.optString("id"),
                 type = type,
                 title = item.optString("title", type.displayName),
-                config = config
+                config = config,
+                sourceJson = item.toString(),
+                sourceConfigJson = configJson.toString()
             )
         }
         val edgesJson = root.optJSONArray("connections") ?: JSONArray()
         require(edgesJson.length() <= MAX_CONNECTIONS) { "A flow cannot contain more than 750 connections." }
         val edges = (0 until edgesJson.length()).map { index ->
             val item = edgesJson.getJSONObject(index)
-            AutomationConnection(item.getString("from"), item.optString("port", "NEXT"), item.getString("to"))
+            AutomationConnection(
+                item.getString("from"),
+                item.optString("port", "NEXT"),
+                item.getString("to"),
+                item.toString()
+            )
         }
         val variablesJson = root.optJSONObject("variables") ?: JSONObject()
         require(variablesJson.length() <= MAX_BLOCKS) { "A flow cannot contain more than 250 variables." }
-        val variables = variablesJson.keys().asSequence().associateWith { variablesJson.optString(it) }
+        val variables = normalizeConfig(variablesJson)
         val constraintsJson = root.optJSONArray("constraints") ?: JSONArray()
         require(constraintsJson.length() <= MAX_BLOCKS) { "A flow cannot contain more than 250 constraints." }
-        val constraints = (0 until constraintsJson.length()).map { constraintsJson.getString(it) }
+        val constraints = normalizeConstraints(constraintsJson)
+        val extensions = root.keys().asSequence()
+            .filter { it !in knownRootKeys }
+            .associateWith { encodeJsonValue(root.get(it)) }
         return AutomationFlow(
             id = root.optString("id"),
             name = root.optString("name", "Imported flow"),
@@ -90,10 +138,22 @@ object AutomationFlowCodec {
             variables = variables,
             constraints = constraints,
             sourceFormat = root.optString("sourceFormat", FORMAT),
-            sourceVersion = root.optString("sourceVersion", VERSION.toString())
+            sourceVersion = root.optString("sourceVersion", VERSION.toString()),
+            sourceExtensions = extensions,
+            sourceVariablesJson = variablesJson.toString(),
+            sourceConstraintsJson = constraintsJson.toString()
         )
     }
 
+    private fun normalizeConfig(json: JSONObject): Map<String, String> =
+        json.keys().asSequence().associateWith { key -> json.get(key).toString() }
+
+    private fun normalizeConstraints(json: JSONArray): List<String> =
+        (0 until json.length()).map { index -> json.get(index).toString() }
+
+    private fun encodeJsonValue(value: Any): String = JSONArray().put(value).toString().let { it.substring(1, it.length - 1) }
+
+    private fun parseJsonValue(raw: String): Any = JSONTokener(raw).nextValue()
 
     fun fromLegacySteps(raw: String): AutomationFlow {
         val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()

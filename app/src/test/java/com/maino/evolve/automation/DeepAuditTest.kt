@@ -37,7 +37,15 @@ class DeepAuditTest {
 
         val decoded = AutomationFlowCodec.decode(AutomationFlowCodec.encode(original))
 
-        assertEquals(original, decoded)
+        assertEquals(
+            original,
+            decoded.copy(
+                nodes = decoded.nodes.map { it.copy(sourceJson = null, sourceConfigJson = null) },
+                connections = decoded.connections.map { it.copy(sourceJson = null) },
+                sourceVariablesJson = null,
+                sourceConstraintsJson = null
+            )
+        )
     }
 
     @Test fun unknownNativeBlockIsPreservedAsOpaqueAndNotReinterpreted() {
@@ -207,8 +215,8 @@ class DeepAuditTest {
 
         val result = AutomationFlowValidator().validate(candidate)
 
-        assertFalse(result.valid)
-        assertTrue(result.issues.any { it.code == "MULTIPLE_TRIGGERS" })
+        assertTrue(result.valid)
+        assertFalse(result.issues.any { it.code == "MULTIPLE_TRIGGERS" })
     }
 
     @Test fun validatorRejectsUnreachableBlocks() {

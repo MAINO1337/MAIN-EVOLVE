@@ -60,6 +60,24 @@ class AutomationFlowSimulatorTest {
         assertNotNull(result.blockedReason)
     }
 
+    @Test fun selectsMatchingTriggerInMultiEntryGraph() {
+        val wifi = AutomationNode(type = AutomationBlockType.WIFI_DISCONNECTED)
+        val power = AutomationNode(type = AutomationBlockType.POWER_CONNECTED)
+        val wifiEnd = AutomationNode(type = AutomationBlockType.END)
+        val powerEnd = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Multi-entry flow",
+            nodes = listOf(wifi, power, wifiEnd, powerEnd),
+            connections = listOf(
+                AutomationConnection(wifi.id, "NEXT", wifiEnd.id),
+                AutomationConnection(power.id, "NEXT", powerEnd.id)
+            )
+        )
+        val result = simulator.run(flow, "POWER_CONNECTED")
+        assertTrue(result.completed)
+        assertTrue(result.trace.first().contains("POWER_CONNECTED"))
+    }
+
     @Test fun rejectsTriggerMismatch() {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)

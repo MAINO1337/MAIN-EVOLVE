@@ -35,15 +35,18 @@ class AutomationFlowSimulator(
         }
 
         val byId = flow.nodes.associateBy { it.id }
-        val start = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
-            ?: return AutomationSimulationResult(false, listOf("BLOCKED: no trigger"), initialState, "No trigger.")
-        val expected = start.config["event"] ?: start.config["filter"] ?: start.type.name
-        if (trigger != expected && trigger != start.type.name && !(start.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")) {
-            return AutomationSimulationResult(
-                false, listOf("TRIGGER MISMATCH: expected " + expected + ", received " + trigger),
-                initialState, "Trigger did not match."
-            )
-        }
+        val triggerNodes = flow.nodes.filter { it.type.family == "TRIGGER" }
+        val start = triggerNodes.firstOrNull { candidate ->
+            val expected = candidate.config["event"] ?: candidate.config["filter"] ?: candidate.type.name
+            trigger == expected || trigger == candidate.type.name ||
+                (candidate.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
+        } ?: return AutomationSimulationResult(
+            false,
+            listOf("TRIGGER MISMATCH: received $trigger; available entries: " +
+                triggerNodes.joinToString { it.config["event"] ?: it.config["filter"] ?: it.type.name }),
+            initialState,
+            "Trigger did not match any available entry."
+        )
 
         var state = initialState
         var currentId = flow.connections.firstOrNull { it.fromNodeId == start.id && it.fromPort == "NEXT" }?.toNodeId

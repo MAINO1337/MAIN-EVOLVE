@@ -24,27 +24,25 @@ class AutomationFlowValidator {
         if (flow.connections.groupBy { it.fromNodeId to it.fromPort }.any { it.value.size > 1 }) {
             issues += FlowValidationIssue("PORT_FANOUT", "Each output port may connect to only one block.")
         }
-        val triggerCount = flow.nodes.count { it.type.family == "TRIGGER" }
-        if (triggerCount == 0) {
+        val entries = flow.nodes.filter { it.type.family == "TRIGGER" }
+        if (entries.isEmpty()) {
             issues += FlowValidationIssue("NO_TRIGGER", "Add at least one trigger block.")
-        } else if (triggerCount > 1) {
-            issues += FlowValidationIssue("MULTIPLE_TRIGGERS", "A flow must have exactly one entry trigger.")
         }
 
-        // Every block must be reachable from the entry trigger; otherwise it is dead graph data.
-        val entry = flow.nodes.firstOrNull { it.type.family == "TRIGGER" }
-        if (entry != null && flow.nodes.isNotEmpty()) {
+        // Multi-entry graphs are valid: every trigger is an independent graph root.
+        // All blocks must be reachable from at least one entry trigger.
+        if (entries.isNotEmpty() && flow.nodes.isNotEmpty()) {
             val adjacency = flow.connections.groupBy { it.fromNodeId }.mapValues { (_, edges) -> edges.map { it.toNodeId } }
             val reachable = mutableSetOf<String>()
             val pending = ArrayDeque<String>()
-            pending.add(entry.id)
+            entries.forEach { pending.addLast(it.id) }
             while (pending.isNotEmpty()) {
                 val current = pending.removeFirst()
                 if (reachable.add(current)) adjacency[current].orEmpty().forEach(pending::addLast)
             }
             val unreachableCount = flow.nodes.count { it.id !in reachable }
             if (unreachableCount > 0) {
-                issues += FlowValidationIssue("UNREACHABLE_BLOCKS", "$unreachableCount block(s) cannot be reached from the entry trigger.")
+                issues += FlowValidationIssue("UNREACHABLE_BLOCKS", "$unreachableCount block(s) cannot be reached from any entry trigger.")
             }
         }
         flow.nodes.filter { it.type == AutomationBlockType.LOOP }.forEach { node ->
