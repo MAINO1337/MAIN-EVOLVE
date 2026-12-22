@@ -43,7 +43,7 @@ class OpportunityReviewEngine(
                 opportunity.uiActions.all { action ->
                     action.packageName.matches(PACKAGE_PATTERN) &&
                         action.resourceId.isNotBlank() && action.resourceId.length <= MAXIMUM_STEP_LENGTH &&
-                        (action.type != UiDraftActionType.SCROLL || action.direction in VALID_SCROLL_DIRECTIONS)
+                        (action.type != UiDraftActionType.SCROLL || action.direction?.let { it in VALID_SCROLL_DIRECTIONS } == true)
                 }
             )
         val evaluatedSteps = if (explicitCapture) {
