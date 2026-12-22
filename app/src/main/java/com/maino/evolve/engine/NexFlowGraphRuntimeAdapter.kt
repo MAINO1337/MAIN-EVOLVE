@@ -15,6 +15,7 @@ import com.nexflow.core.automation.executor.ActionResult
 import com.nexflow.core.automation.interpreter.FlowInterpreter
 import com.nexflow.core.automation.interpreter.InterpreterResult
 import com.nexflow.core.automation.interpreter.StepReport
+import com.nexflow.core.automation.interpreter.SlidingWindowRateLimiter
 import com.nexflow.core.automation.model.Action
 import com.nexflow.core.automation.model.ActionType
 import com.nexflow.core.automation.model.Condition
@@ -38,6 +39,8 @@ class NexFlowGraphRuntimeAdapter(
     companion object {
         // Shared across adapter instances so two workflows cannot manipulate the screen concurrently.
         private val screenRunScheduler = FlowRunScheduler()
+        // Shared across adapter instances so repeated workflows cannot reset sensitive-action budgets.
+        private val actionRateLimiter = SlidingWindowRateLimiter()
     }
     private val conditionTypes = mapOf(
         AutomationBlockType.CHECK_BATTERY to ConditionType.BATTERY_LEVEL,
@@ -258,7 +261,7 @@ class NexFlowGraphRuntimeAdapter(
                 execution = FlowExecution(),
                 needsScreen = needsScreen
             ) {
-                FlowInterpreter(executors).execute(
+                FlowInterpreter(executors, rateLimiter = actionRateLimiter).execute(
                     flow = engineFlow,
                     globalVariables = runtimeGlobals,
                     onStep = { report: StepReport ->
