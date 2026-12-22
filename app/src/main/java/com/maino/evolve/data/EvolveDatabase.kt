@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class,
         WorkflowExecutionRecord::class, WorkflowApprovalRecord::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class EvolveDatabase : RoomDatabase() {
@@ -75,13 +75,38 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+        // Version 5 already contains workflow execution history and approval receipts.
+        // Add lifecycle metadata without recreating or replacing either table.
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN origin TEXT NOT NULL DEFAULT 'MANUAL'")
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN reviewedAt INTEGER")
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN approvedAt INTEGER")
+                database.execSQL("ALTER TABLE workflow_records ADD COLUMN userPurpose TEXT NOT NULL DEFAULT ''")
+                database.execSQL("UPDATE workflow_records SET updatedAt = createdAt WHERE updatedAt = 0")
+                database.execSQL(
+                    "UPDATE workflow_records SET approvedAt = (" +
+                        "SELECT approvedAt FROM workflow_approvals " +
+                        "WHERE workflowId = workflow_records.id AND status = 'ACTIVE' LIMIT 1" +
+                    ") WHERE status = 'APPROVED' AND EXISTS (" +
+                        "SELECT 1 FROM workflow_approvals " +
+                        "WHERE workflowId = workflow_records.id AND status = 'ACTIVE')"
+                )
+                database.execSQL(
+                    "UPDATE workflow_records SET reviewedAt = approvedAt " +
+                        "WHERE status = 'APPROVED' AND approvedAt IS NOT NULL"
+                )
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build().also { instance = it }
         }
     }
