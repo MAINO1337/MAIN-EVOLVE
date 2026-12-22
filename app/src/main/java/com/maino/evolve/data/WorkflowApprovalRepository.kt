@@ -21,6 +21,24 @@ class WorkflowApprovalRepository(
         return database.withTransaction {
             val record = workflowDao.findById(workflowId)
                 ?: return@withTransaction Result.failure(IllegalArgumentException("Workflow does not exist."))
+            val inferredDraftCanBeReviewedAndApproved =
+                record.origin == WorkflowOrigin.INFERRED &&
+                    record.status == WorkflowStatus.DRAFT &&
+                    WorkflowLifecyclePolicy.canTransition(WorkflowStatus.DRAFT, WorkflowStatus.REVIEWED, record.origin) &&
+                    WorkflowLifecyclePolicy.canTransition(WorkflowStatus.REVIEWED, WorkflowStatus.APPROVED, record.origin)
+            val canApprove = WorkflowLifecyclePolicy.canTransition(
+                record.status, WorkflowStatus.APPROVED, record.origin
+            ) || inferredDraftCanBeReviewedAndApproved
+            if (!canApprove) {
+                return@withTransaction Result.failure(
+                    IllegalStateException("Review this workflow before approving it.")
+                )
+            }
+            if (record.origin == WorkflowOrigin.INFERRED && record.userPurpose.isBlank()) {
+                return@withTransaction Result.failure(
+                    IllegalStateException("Confirm the task purpose before approving this inferred workflow.")
+                )
+            }
             val flow = runCatching { AutomationFlowCodec.decode(record.steps).copy(id = workflowId) }
                 .getOrElse {
                     return@withTransaction Result.failure(
@@ -30,18 +48,18 @@ class WorkflowApprovalRepository(
             val receipt = approvalEngine.approve(flow, userConfirmed).getOrElse {
                 return@withTransaction Result.failure(it)
             }
+            val now = System.currentTimeMillis()
             val stored = WorkflowApprovalRecord(
                 workflowId = receipt.flowId,
                 scopeFingerprint = receipt.scopeFingerprint,
-                approvedAt = receipt.approvedAt,
+                approvedAt = now,
                 approvedCapabilities = receipt.approvedCapabilities.sorted().joinToString(","),
                 status = WorkflowApprovalRecord.STATUS_ACTIVE
             )
 
-            // Receipt and workflow status commit atomically. The compare-and-set still
-            // verifies the exact assessed snapshot; a failed assessment leaves no receipt.
+            // Receipt and workflow status commit atomically against the exact assessed snapshot.
             approvalDao.upsert(stored)
-            if (workflowDao.approveIfUnchanged(workflowId, record.name, record.steps) != 1) {
+            if (workflowDao.approveIfUnchanged(workflowId, record.name, record.steps, now) != 1) {
                 approvalDao.delete(workflowId)
                 return@withTransaction Result.failure(IllegalStateException(
                     "Workflow changed or disappeared while approval was being saved. Review it and approve again."
@@ -54,7 +72,7 @@ class WorkflowApprovalRepository(
     suspend fun isApprovedAndCurrent(workflowId: String): Boolean = database.withTransaction {
         val workflow = workflowDao.findById(workflowId) ?: return@withTransaction false
         val approval = approvalDao.find(workflowId) ?: return@withTransaction false
-        if (approval.status != WorkflowApprovalRecord.STATUS_ACTIVE || workflow.status != "APPROVED") {
+        if (approval.status != WorkflowApprovalRecord.STATUS_ACTIVE || workflow.status != WorkflowStatus.APPROVED) {
             return@withTransaction false
         }
         val flow = runCatching { AutomationFlowCodec.decode(workflow.steps).copy(id = workflowId) }.getOrNull()
@@ -70,8 +88,9 @@ class WorkflowApprovalRepository(
     }
 
     suspend fun revoke(workflowId: String): Boolean = database.withTransaction {
-        val changed = approvalDao.revoke(workflowId, System.currentTimeMillis()) > 0
-        if (changed) workflowDao.updateStatus(workflowId, "REVOKED")
+        val now = System.currentTimeMillis()
+        val changed = approvalDao.revoke(workflowId, now) > 0
+        if (changed) workflowDao.updateStatus(workflowId, WorkflowStatus.REVOKED, now)
         changed
     }
 }
