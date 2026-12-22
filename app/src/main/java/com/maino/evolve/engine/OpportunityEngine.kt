@@ -19,7 +19,9 @@ data class AutomationOpportunity(
     val rationale: String,
     val confidence: Double,
     val uiActions: List<UiActionDraft> = emptyList(),
-    val textEntryStepCount: Int = 0
+    val textEntryStepCount: Int = 0,
+    val observedOccurrences: Int = 0,
+    val sourceSequence: String = ""
 )
 
 /** Converts repeated local event sequences into safe, non-executing draft ideas. */

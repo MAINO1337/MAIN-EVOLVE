@@ -40,6 +40,10 @@ import com.maino.evolve.engine.WorkflowCandidate
 import com.maino.evolve.engine.AutomateThisLearningEngine
 import com.maino.evolve.engine.AutomateThisLearningReport
 import com.maino.evolve.engine.LearningReviewFlowFactory
+import com.maino.evolve.engine.LearningEvidenceSummary
+import com.maino.evolve.engine.OpportunityReviewEngine
+import com.maino.evolve.engine.OpportunityReviewStatus
+import com.maino.evolve.engine.TriggerWindowAdvisor
 import com.maino.evolve.engine.UiDraftActionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -133,6 +137,13 @@ fun EvolveDashboard(
     }
     val patterns = remember(learningEvents) { PatternDetector().detect(learningEvents, minimumOccurrences = 3) }
     val opportunities = learningReport.draftOpportunities
+    val opportunityReviews = remember(opportunities) { OpportunityReviewEngine().reviewAll(opportunities) }
+    val evidenceSummary = remember(learningEvents, learningReport) {
+        LearningEvidenceSummary.build(learningEvents, learningReport)
+    }
+    val triggerWindows = remember(learningReport.recurrencePredictions) {
+        TriggerWindowAdvisor().estimate(learningReport.recurrencePredictions)
+    }
     val safetyGate = remember { WorkflowSafetyGate() }
     val simulator = remember { SandboxSimulator(safetyGate) }
     var simulationResults by remember(workflows) { mutableStateOf(emptyMap<String, SimulationResult>()) }
@@ -244,11 +255,34 @@ fun EvolveDashboard(
             }
         }
 
+        Text("LEARNING EVIDENCE", style = MaterialTheme.typography.titleMedium)
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "${evidenceSummary.totalSignals} valid signals · ${evidenceSummary.sessionCount} task sessions · ${evidenceSummary.distinctObservedPackages} observed apps",
+                    color = Color(0xFFD7E2E8), fontSize = 11.sp
+                )
+                Text(
+                    "App-context coverage: ${evidenceSummary.appContextCoveragePercent}%",
+                    color = Color(0xFF8DE6C5), fontSize = 10.sp
+                )
+                if (evidenceSummary.topObservedPackages.isEmpty()) {
+                    Text("No validated app package metadata is available yet.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                } else {
+                    evidenceSummary.topObservedPackages.take(3).forEach { observed ->
+                        Text("${observed.packageName} · ${observed.observations} observations",
+                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+
         Text("AUTO-DISCOVERED OPPORTUNITIES", style = MaterialTheme.typography.titleMedium)
-        if (opportunities.isEmpty()) {
+        if (opportunityReviews.isEmpty()) {
             Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
         } else {
-            opportunities.take(3).forEach { opportunity ->
+            opportunityReviews.take(3).forEach { review ->
+                val opportunity = review.opportunity
                 val timingSuggestion = learningReport.triggerTimingSuggestions.firstOrNull {
                     it.eventType == opportunity.trigger
                 }
@@ -260,6 +294,28 @@ fun EvolveDashboard(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        Text(
+                            "REVIEW: ${review.status} · ${review.evidenceOccurrences} occurrences · ${review.confidencePercent}% confidence",
+                            color = when (review.status) {
+                                OpportunityReviewStatus.READY_FOR_REVIEW -> Color(0xFF8DE6C5)
+                                OpportunityReviewStatus.NEEDS_MORE_EVIDENCE -> Color(0xFFE6C27A)
+                                OpportunityReviewStatus.BLOCKED -> Color(0xFFFF8A80)
+                            },
+                            fontSize = 10.sp
+                        )
+                        Text(review.explanation, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        val triggerWindow = triggerWindows.firstOrNull { it.eventType == opportunity.trigger }
+                        if (triggerWindow != null) {
+                            val windowStart = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(triggerWindow.earliestAtMillis))
+                            val windowEnd = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(triggerWindow.latestAtMillis))
+                            Text(
+                                "Estimated trigger window: $windowStart–$windowEnd · ${triggerWindow.confidenceBand}",
+                                color = Color(0xFF8DE6C5), fontSize = 10.sp
+                            )
+                        }
+                        if (review.safetyFindings.isNotEmpty()) {
+                            Text(review.safetyFindings.joinToString(" · "), color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        }
                         if (opportunity.uiActions.isNotEmpty()) {
                             Text("CAPTURED UI SEQUENCE", color = Color(0xFF39D5C8), fontSize = 10.sp)
                             opportunity.uiActions.forEachIndexed { index, action ->
@@ -305,7 +361,7 @@ fun EvolveDashboard(
                             singleLine = true
                         )
                         Button(
-                            enabled = reviewedPurpose.isNotBlank(),
+                            enabled = reviewedPurpose.isNotBlank() && review.status == OpportunityReviewStatus.READY_FOR_REVIEW,
                             onClick = {
                                 val reviewedFlow = LearningReviewFlowFactory.create(
                                     opportunity = opportunity,
