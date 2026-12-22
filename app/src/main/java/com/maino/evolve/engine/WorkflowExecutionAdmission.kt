@@ -2,58 +2,44 @@ package com.maino.evolve.engine
 
 import com.maino.evolve.automation.AutomationNode
 
-/**
- * Central fail-closed admission policy for real Android workflow execution.
- *
- * A workflow may execute only when live execution is enabled by the application
- * release configuration AND a current, explicitly persisted user approval is
- * supplied. Persisted approval lookup is now wired into the worker, but the
- * release flag remains false until runtime instrumentation and permission audits pass.
- */
+/** Central fail-closed policy for live dispatch and automatic-trigger admission. */
 internal object WorkflowExecutionAdmission {
-    fun denialReason(
-        liveExecutionEnabled: Boolean,
-        explicitlyApproved: Boolean
-    ): String? = when {
+    const val AUTOMATIC_WINDOW_MILLIS = 15_000L
+    const val MAX_AUTOMATIC_ATTEMPTS_PER_WORKFLOW = 3
+    const val MAX_AUTOMATIC_ATTEMPTS_GLOBAL = 6
+
+    fun denialReason(liveExecutionEnabled: Boolean, explicitlyApproved: Boolean): String? = when {
         !liveExecutionEnabled ->
             "Live workflow execution is disabled until the approval and release gates are complete."
-        !explicitlyApproved ->
-            "Workflow has not received explicit user approval."
+        !explicitlyApproved -> "Workflow has not received explicit user approval."
+        else -> null
+    }
+
+    /** Called inside the same Room transaction that inserts the execution reservation. */
+    fun automaticThrottleReason(workflowAttemptsInWindow: Int, totalAttemptsInWindow: Int): String? = when {
+        workflowAttemptsInWindow >= MAX_AUTOMATIC_ATTEMPTS_PER_WORKFLOW ->
+            "Automatic trigger loop protection: workflow exceeded $MAX_AUTOMATIC_ATTEMPTS_PER_WORKFLOW attempts in ${AUTOMATIC_WINDOW_MILLIS / 1_000} seconds."
+        totalAttemptsInWindow >= MAX_AUTOMATIC_ATTEMPTS_GLOBAL ->
+            "Automatic trigger loop protection: device exceeded $MAX_AUTOMATIC_ATTEMPTS_GLOBAL attempts in ${AUTOMATIC_WINDOW_MILLIS / 1_000} seconds."
         else -> null
     }
 }
 
-/**
- * Rechecks the persisted approval immediately before every device-side action.
- * This is a second boundary after worker admission: revocation or graph edits
- * during a run stop subsequent actions instead of allowing the rest of the flow.
- */
+/** Rechecks persisted approval immediately before every device-side action. */
 interface ApprovalAwareWorkflowActionDispatcher {
-    fun dispatch(
-        node: AutomationNode,
-        variables: Map<String, String>,
-        isApprovalCurrent: () -> Boolean
-    ): WorkflowActionOutcome
+    fun dispatch(node: AutomationNode, variables: Map<String, String>, isApprovalCurrent: () -> Boolean): WorkflowActionOutcome
 }
 
 internal class ApprovalRevalidatingActionDispatcher(
     private val isApprovalCurrent: () -> Boolean,
     private val delegate: ContextualWorkflowActionDispatcher
 ) : ContextualWorkflowActionDispatcher {
-    override fun dispatch(
-        node: AutomationNode,
-        variables: Map<String, String>
-    ): WorkflowActionOutcome {
+    override fun dispatch(node: AutomationNode, variables: Map<String, String>): WorkflowActionOutcome {
         if (!isApprovalCurrent()) {
-            return WorkflowActionOutcome(
-                executed = false,
-                message = "Workflow approval was revoked or invalidated before this action."
-            )
+            return WorkflowActionOutcome(false, "Workflow approval was revoked or invalidated before this action.")
         }
         return if (delegate is ApprovalAwareWorkflowActionDispatcher) {
             delegate.dispatch(node, variables, isApprovalCurrent)
-        } else {
-            delegate.dispatch(node, variables)
-        }
+        } else delegate.dispatch(node, variables)
     }
 }

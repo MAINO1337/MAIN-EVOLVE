@@ -37,6 +37,7 @@ import com.maino.evolve.data.WorkflowApprovalRepository
 import com.maino.evolve.data.WorkflowExecutionRecord
 import com.maino.evolve.engine.NexFlowTimeTriggerCalculator
 import com.maino.evolve.engine.WorkflowScheduler
+import com.maino.evolve.engine.WorkflowExecutionSettings
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
@@ -48,6 +49,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var liveExecutionEnabled by mutableStateOf(false)
     private var taskCaptureEnabled by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
+        liveExecutionEnabled = WorkflowExecutionSettings.isEnabled(applicationContext)
         taskCaptureEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("task_capture_enabled", false)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
@@ -235,11 +238,25 @@ class MainActivity : ComponentActivity() {
                     genomes = genomes,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
+                    liveExecutionEnabled = liveExecutionEnabled,
                     taskCaptureEnabled = taskCaptureEnabled,
                     onTaskCaptureToggle = { enabled -> updateTaskCaptureEnabled(enabled, eventRepository) },
                     onObservationToggle = { enabled ->
                         if (!enabled && taskCaptureEnabled) updateTaskCaptureEnabled(false, eventRepository)
                         updateObservationEnabled(enabled)
+                    },
+                    onLiveExecutionToggle = { enabled ->
+                        liveExecutionEnabled = enabled
+                        WorkflowExecutionSettings.setEnabled(applicationContext, enabled)
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            WorkflowScheduler.syncAllTimeTriggers(applicationContext, workflowApprovalRepository)
+                        }
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (enabled) "Live execution enabled. Only explicitly approved workflows can run." else
+                                "Live execution disabled. Pending workflow schedules were cancelled.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
@@ -264,7 +281,7 @@ class MainActivity : ComponentActivity() {
                                 Toast.makeText(
                                     this@MainActivity,
                                     result.fold(
-                                        { "Workflow approved for its validated safe subset. Live execution remains release-gated." },
+                                        { "Workflow approved for its validated safe subset. Enable LIVE EXECUTION in Automation Studio to run it." },
                                         { "Approval rejected: ${it.message}" }
                                     ),
                                     Toast.LENGTH_LONG
@@ -287,12 +304,20 @@ class MainActivity : ComponentActivity() {
                     },
                     onRunAutomationFlow = { flow ->
                         lifecycleScope.launch {
+                            if (!liveExecutionEnabled) {
+                                Toast.makeText(this@MainActivity, "Enable LIVE EXECUTION in Automation Studio first.", Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
                             workflowRepository.saveFlow(flow)
+                            if (!workflowApprovalRepository.isApprovedAndCurrent(flow.id)) {
+                                Toast.makeText(this@MainActivity, "Approve this exact saved workflow before execution.", Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
                             WorkflowScheduler.syncApprovedSchedules(this@MainActivity, flow.id, workflowApprovalRepository)
                             WorkflowScheduler.enqueue(this@MainActivity, flow.id, "MANUAL")
                             Toast.makeText(
                                 this@MainActivity,
-                                "Execution request queued. The worker will enforce approval and release gates; live dispatch is currently disabled.",
+                                "Approved workflow execution queued. Unsupported actions fail closed.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }

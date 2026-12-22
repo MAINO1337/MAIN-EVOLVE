@@ -112,6 +112,17 @@ class RecurringTaskPatternAnalyzerTest {
         assertTrue(result.any { it.eventSignature == "SCREEN_ON|SCREEN_OFF|NETWORK_AVAILABLE" })
     }
 
+
+    @Test fun doesNotMergeIdenticalEventShapesAcrossDifferentAppContexts() {
+        val day = 86_400_000L
+        val result = analyzer.analyse(listOf(
+            session(1_000_000L, "mail", "app=com.example.mail"),
+            session(1_000_000L + day, "maps", "app=com.example.maps"),
+            session(1_000_000L + 2 * day, "calendar", "app=com.example.calendar")
+        ))
+        assertTrue("Different app contexts are not evidence of one repeated task", result.isEmpty())
+    }
+
     @Test fun doesNotOverflowNextPrediction() {
         val interval = 86_400_000L
         val base = Long.MAX_VALUE - interval + 1L

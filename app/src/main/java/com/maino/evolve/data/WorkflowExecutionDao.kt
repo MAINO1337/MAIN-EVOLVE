@@ -20,6 +20,12 @@ interface WorkflowExecutionDao {
     @Query("SELECT * FROM workflow_executions WHERE blockedReason = 'RUNNING'")
     suspend fun findRunning(): List<WorkflowExecutionRecord>
 
+    @Query("SELECT COUNT(*) FROM workflow_executions WHERE workflowId = :workflowId AND trigger != 'MANUAL' AND startedAt >= :since AND blockedReason != 'THROTTLED'")
+    suspend fun countAutomaticAttemptsForWorkflowSince(workflowId: String, since: Long): Int
+
+    @Query("SELECT COUNT(*) FROM workflow_executions WHERE trigger != 'MANUAL' AND startedAt >= :since AND blockedReason != 'THROTTLED'")
+    suspend fun countAutomaticAttemptsSince(since: Long): Int
+
     @Query("DELETE FROM workflow_executions WHERE startedAt < :cutoff")
     suspend fun pruneBefore(cutoff: Long)
 }

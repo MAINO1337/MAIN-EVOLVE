@@ -17,17 +17,33 @@ class WorkflowRepository(
     }
 
     suspend fun saveDraft(name: String, steps: List<String>) {
+        val now = System.currentTimeMillis()
         dao.upsert(
             WorkflowRecord(
                 id = UUID.randomUUID().toString(),
-                name = name.take(80),
+                name = name.trim().take(80),
                 steps = steps.joinToString("\n"),
-                createdAt = System.currentTimeMillis()
+                createdAt = now,
+                status = WorkflowStatus.DRAFT,
+                origin = WorkflowOrigin.MANUAL,
+                updatedAt = now
             )
         )
     }
 
     suspend fun saveFlow(flow: AutomationFlow) {
+        val inferred = flow.sourceFormat == "MAINO_LEARNING_REVIEW"
+        val imported = flow.sourceFormat.startsWith("AUTOMATE", ignoreCase = true) ||
+            flow.sourceFormat.startsWith("MACRODROID", ignoreCase = true)
+        val origin = when {
+            inferred -> WorkflowOrigin.INFERRED
+            imported -> WorkflowOrigin.IMPORTED
+            else -> WorkflowOrigin.MANUAL
+        }
+        persistFlow(flow, origin)
+    }
+
+    private suspend fun persistFlow(flow: AutomationFlow, originForNew: String) {
         val existing = dao.findById(flow.id)
         val previousFlow = existing?.let { record ->
             runCatching { AutomationFlowCodec.decode(record.steps) }.getOrNull()
@@ -36,29 +52,50 @@ class WorkflowRepository(
             WorkflowSaveMetadataPreserver.preserveOneShotTimestamps(flow, it)
         } ?: flow
         val encoded = AutomationFlowCodec.encode(preservedFlow)
-        // Preserve approval only for a byte-identical saved definition. Any edit
-        // resets the status to DRAFT, so the old approval cannot authorize it.
         val unchanged = existing?.steps == encoded && existing.name == preservedFlow.name.take(80)
+        val now = System.currentTimeMillis()
         if (existing != null && !unchanged) {
-            approvalDao?.revoke(flow.id, System.currentTimeMillis())
+            approvalDao?.revoke(flow.id, now)
+        }
+        val inferredSource = preservedFlow.sourceFormat == "MAINO_LEARNING_REVIEW"
+        val importedSource = preservedFlow.sourceFormat.startsWith("AUTOMATE", ignoreCase = true) ||
+            preservedFlow.sourceFormat.startsWith("MACRODROID", ignoreCase = true)
+        val origin = when {
+            existing == null -> originForNew
+            existing.origin == WorkflowOrigin.MANUAL && inferredSource -> WorkflowOrigin.INFERRED
+            existing.origin == WorkflowOrigin.MANUAL && importedSource -> WorkflowOrigin.IMPORTED
+            else -> existing.origin
+        }
+        val userPurpose = if (origin == WorkflowOrigin.INFERRED) {
+            preservedFlow.variables["userPurpose"]?.trim()?.take(500)
+                ?: existing?.userPurpose.orEmpty()
+        } else {
+            existing?.userPurpose.orEmpty()
+        }
+        val newStatus = when {
+            unchanged -> existing.status
+            origin == WorkflowOrigin.INFERRED && userPurpose.isNotBlank() -> WorkflowStatus.REVIEWED
+            else -> WorkflowStatus.DRAFT
         }
         dao.upsert(
             WorkflowRecord(
                 id = flow.id,
                 name = preservedFlow.name.take(80),
                 steps = encoded,
-                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                status = if (unchanged) existing.status else "DRAFT",
+                createdAt = existing?.createdAt ?: now,
+                status = newStatus,
                 generation = existing?.generation ?: 0,
-                parentIds = existing?.parentIds ?: ""
+                parentIds = existing?.parentIds ?: "",
+                origin = origin,
+                updatedAt = now,
+                reviewedAt = if (unchanged) existing.reviewedAt else if (newStatus == WorkflowStatus.REVIEWED) now else null,
+                approvedAt = if (unchanged) existing.approvedAt else null,
+                userPurpose = userPurpose
             )
         )
     }
 
-    /**
-     * Import is non-destructive: an ID collision creates a separate draft instead of
-     * replacing a user's existing workflow or invalidating its approval silently.
-     */
+    /** Import is non-destructive: an ID collision creates a separate draft. */
     suspend fun saveImportedFlow(flow: AutomationFlow): AutomationFlow {
         var imported = flow
         if (dao.findById(flow.id) != null) {
@@ -68,8 +105,28 @@ class WorkflowRepository(
             }
             imported = flow.copy(id = candidateId)
         }
-        saveFlow(imported)
+        persistFlow(imported, WorkflowOrigin.IMPORTED)
         return imported
+    }
+
+    suspend fun transitionStatus(id: String, targetStatus: String): Result<Unit> {
+        val current = dao.findById(id)
+            ?: return Result.failure(IllegalArgumentException("Workflow no longer exists."))
+        if (current.origin != WorkflowOrigin.INFERRED) {
+            return Result.failure(IllegalStateException("Lifecycle review transitions are reserved for inferred proposals."))
+        }
+        if (targetStatus == WorkflowStatus.APPROVED) {
+            return Result.failure(IllegalStateException("Use explicit workflow approval to approve a proposal."))
+        }
+        if (!WorkflowLifecyclePolicy.canTransition(current.status, targetStatus, current.origin)) {
+            return Result.failure(IllegalStateException("Invalid workflow transition: " + current.status + " → " + targetStatus))
+        }
+        if (targetStatus == WorkflowStatus.REVIEWED && current.userPurpose.isBlank()) {
+            return Result.failure(IllegalStateException("Confirm the task purpose before marking this proposal reviewed."))
+        }
+        val changed = dao.transitionStatus(id, current.status, targetStatus, System.currentTimeMillis())
+        return if (changed == 1) Result.success(Unit)
+        else Result.failure(IllegalStateException("Workflow changed during review. Refresh and try again."))
     }
 
     suspend fun delete(id: String) {
