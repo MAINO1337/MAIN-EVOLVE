@@ -46,6 +46,8 @@ import com.maino.evolve.ui.graph.KotlinFlowGraphAdapter
 fun AutomationStudio(
     workflows: List<WorkflowRecord>,
     observationEnabled: Boolean,
+    liveExecutionEnabled: Boolean,
+    onLiveExecutionToggle: (Boolean) -> Unit,
     onRequestShizukuPermission: () -> Unit,
     onSave: (AutomationFlow) -> Unit,
     onApprove: (AutomationFlow) -> Unit,
@@ -144,6 +146,22 @@ fun AutomationStudio(
                 Text("VISUAL FLOW + MACRO BUILDER", color = Color(0xFF39D5C8), fontSize = 10.sp)
             }
             OutlinedButton(onClick = onClose) { Text("CLOSE") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("LIVE DEVICE EXECUTION", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                    Switch(checked = liveExecutionEnabled, onCheckedChange = onLiveExecutionToggle)
+                }
+                Text(
+                    if (liveExecutionEnabled)
+                        "ENABLED — only explicitly approved workflows can run. Unsupported or unavailable Android actions fail closed."
+                    else
+                        "DISABLED — workflows remain saved and simulated. Enable only when you are ready to permit approved device actions.",
+                    color = if (liveExecutionEnabled) Color(0xFF8DE6C5) else Color(0xFFE6C27A),
+                    fontSize = 10.sp
+                )
+            }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
             Column(Modifier.padding(12.dp)) {
@@ -586,9 +604,9 @@ fun AutomationStudio(
 
         Button(
             onClick = { onRun(currentFlow); status = "EXECUTION REQUEST QUEUED — RELEASE GATE ENFORCED" },
-            enabled = validation.valid && selectedRecord != null,
+            enabled = validation.valid && selectedRecord?.status == "APPROVED" && liveExecutionEnabled,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("QUEUE DEVICE EXECUTION (RELEASE GATED)") }
+        ) { Text("QUEUE APPROVED DEVICE EXECUTION") }
 
         OutlinedTextField(
             value = repeatMinutes,
@@ -602,7 +620,7 @@ fun AutomationStudio(
                 onSchedule(currentFlow, repeatMinutes.toLong())
                 status = "PERSISTENT BACKGROUND SCHEDULE REQUESTED"
             },
-            enabled = validation.valid && selectedRecord != null &&
+            enabled = validation.valid && selectedRecord?.status == "APPROVED" && liveExecutionEnabled &&
                 (repeatMinutes.toLongOrNull() ?: 0L) in 15L..10_080L,
             modifier = Modifier.fillMaxWidth()
         ) { Text("SCHEDULE REPEATING WORKFLOW") }
@@ -619,7 +637,7 @@ fun AutomationStudio(
                 onScheduleDaily(currentFlow, dailyTime)
                 status = "DAILY LOCAL-TIME TRIGGER SCHEDULED"
             },
-            enabled = validation.valid && selectedRecord != null &&
+            enabled = validation.valid && selectedRecord?.status == "APPROVED" && liveExecutionEnabled &&
                 runCatching { java.time.LocalTime.parse(dailyTime) }.isSuccess,
             modifier = Modifier.fillMaxWidth()
         ) { Text("SCHEDULE DAILY AT THIS TIME") }

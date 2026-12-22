@@ -126,7 +126,7 @@ object WorkflowScheduler {
         workflowId: String,
         approvalRepository: WorkflowApprovalRepository
     ) {
-        if (!approvalRepository.isApprovedAndCurrent(workflowId)) {
+        if (!WorkflowExecutionSettings.isEnabled(context) || !approvalRepository.isApprovedAndCurrent(workflowId)) {
             cancel(context, workflowId)
             return
         }
@@ -142,6 +142,10 @@ object WorkflowScheduler {
         val database = EvolveDatabase.getInstance(context)
         val record = database.workflowDao().findById(workflowId)
         val workManager = WorkManager.getInstance(context)
+        if (!WorkflowExecutionSettings.isEnabled(context)) {
+            cancel(context, workflowId)
+            return@withContext
+        }
         workManager.cancelAllWorkByTag(workflowTimeTag(workflowId)).result.get()
         if (record == null || !approvalRepository.isApprovedAndCurrent(workflowId)) {
             cancel(context, workflowId)
@@ -164,6 +168,10 @@ object WorkflowScheduler {
         val database = EvolveDatabase.getInstance(context)
         val records = database.workflowDao().observeAll().first()
         val workManager = WorkManager.getInstance(context)
+        if (!WorkflowExecutionSettings.isEnabled(context)) {
+            records.forEach { cancel(context, it.id) }
+            return@withContext
+        }
         records.forEach { record ->
             if (!approvalRepository.isApprovedAndCurrent(record.id)) {
                 cancel(context, record.id)
@@ -287,7 +295,7 @@ class WorkflowExecutionWorker(
         if (reservation != null) return@withContext Result.failure()
 
         val admissionBlock = WorkflowExecutionAdmission.denialReason(
-            liveExecutionEnabled = false,
+            liveExecutionEnabled = WorkflowExecutionSettings.isEnabled(applicationContext),
             explicitlyApproved = explicitlyApproved
         )
         if (admissionBlock != null) {

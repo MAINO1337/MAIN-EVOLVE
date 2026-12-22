@@ -60,6 +60,8 @@ fun EvolveDashboard(
     genomes: List<GenomeRecord>,
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
+    liveExecutionEnabled: Boolean,
+    onLiveExecutionToggle: (Boolean) -> Unit,
     taskCaptureEnabled: Boolean,
     onTaskCaptureToggle: (Boolean) -> Unit,
     onObservationToggle: (Boolean) -> Unit,
@@ -104,6 +106,8 @@ fun EvolveDashboard(
         AutomationStudio(
             workflows = workflows,
             observationEnabled = observationEnabled,
+            liveExecutionEnabled = liveExecutionEnabled,
+            onLiveExecutionToggle = onLiveExecutionToggle,
             onRequestShizukuPermission = onRequestShizukuPermission,
             onSave = onSaveAutomationFlow,
             onApprove = onApproveAutomationFlow,
