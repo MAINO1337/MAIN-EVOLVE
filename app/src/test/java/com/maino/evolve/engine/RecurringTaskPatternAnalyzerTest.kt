@@ -71,6 +71,23 @@ class RecurringTaskPatternAnalyzerTest {
         }.isFailure)
     }
 
+    @Test fun keepsDifferentAppPackagesInSeparateRecurrenceGroups() {
+        val day = 86_400_000L
+        val sessions = listOf(
+            session(1_000_000L, "a1", "app=com.example.alpha"),
+            session(2_000_000L, "b1", "app=com.example.beta"),
+            session(1_000_000L + 2 * day, "a2", "app=com.example.alpha"),
+            session(2_000_000L + 2 * day, "b2", "app=com.example.beta"),
+            session(1_000_000L + 4 * day, "a3", "app=com.example.alpha"),
+            session(2_000_000L + 4 * day, "b3", "app=com.example.beta")
+        )
+        val result = analyzer.analyse(sessions)
+        assertEquals(2, result.size)
+        assertTrue(result.all { it.sessionCount == 3 })
+        assertTrue(result.any { it.contextFingerprints.contains("app=com.example.alpha") })
+        assertTrue(result.any { it.contextFingerprints.contains("app=com.example.beta") })
+    }
+
     @Test fun doesNotOverflowNextPrediction() {
         val interval = 86_400_000L
         val base = Long.MAX_VALUE - interval + 1L

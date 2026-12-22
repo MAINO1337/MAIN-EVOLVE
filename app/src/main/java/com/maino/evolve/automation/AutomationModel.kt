@@ -37,13 +37,19 @@ data class AutomationNode(
     val id: String = UUID.randomUUID().toString(),
     val type: AutomationBlockType,
     val title: String = type.displayName,
-    val config: Map<String, String> = emptyMap()
+    val config: Map<String, String> = emptyMap(),
+    /** Original node JSON retained so unknown fields and typed config values survive round trips. */
+    val sourceJson: String? = null,
+    /** Original config JSON retained when the normalized string map has not been edited. */
+    val sourceConfigJson: String? = null
 )
 
 data class AutomationConnection(
     val fromNodeId: String,
     val fromPort: String = "NEXT",
-    val toNodeId: String
+    val toNodeId: String,
+    /** Preserves connector metadata not yet understood by the native editor. */
+    val sourceJson: String? = null
 )
 
 data class AutomationFlow(
@@ -54,7 +60,12 @@ data class AutomationFlow(
     val variables: Map<String, String> = emptyMap(),
     val constraints: List<String> = emptyList(),
     val sourceFormat: String = "MAINO_FLOW_V1",
-    val sourceVersion: String = "1"
+    val sourceVersion: String = "1",
+    /** Unknown root properties are retained as JSON values, not flattened strings. */
+    val sourceExtensions: Map<String, String> = emptyMap(),
+    /** Preserve typed variable values and unknown constraint entries when unchanged. */
+    val sourceVariablesJson: String? = null,
+    val sourceConstraintsJson: String? = null
 )
 
 data class FlowValidationIssue(val code: String, val message: String, val nodeId: String? = null)

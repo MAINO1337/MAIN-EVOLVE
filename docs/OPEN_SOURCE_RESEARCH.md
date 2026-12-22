@@ -44,14 +44,14 @@ A public repository is not automatically safe to copy. Before source reuse, chec
 - Project: https://github.com/stevendejongnl/automate-flo
 - Research finding: reverse-engineered reader/writer for LlamaLab Automate .flo files. Its README describes a binary envelope with big-endian magic/version, signed and unsigned LEB128 varints, object references/back-references, and per-block serializers. The project reports 90 of 423 block types supported and fixture-based import validation against a real Automate installation.
 - Licence status: no repository licence was declared in GitHub repository metadata at review time. EVOLVE therefore does not copy or vendor its source code.
-- Integration decision: use its public format research as a lead for an independently implemented parser, then validate every supported block with real .flo fixtures and round-trip tests. Current EVOLVE support remains header recognition and opaque-byte preservation only. Do not claim full .flo compatibility.
+- Integration decision: use its public format research as a lead for an independently implemented parser. Current EVOLVE support verifies v114 and implements a limited registry of 13 serializer/object IDs; the native translator maps five block types, leaving other content opaque. Original source bytes are preserved for exact source export, but this is not a general .flo writer. Expand support only with verified field layouts, connector semantics and representative real-world fixtures. Do not claim full .flo compatibility.
 - Important distinction: the .flo format is undocumented and reverse-engineered; parser self-consistency is not sufficient. Real Automate import acceptance is the strongest compatibility test.
 
 ### Android UsageStats and Accessibility policy
 
 - UsageStats API: https://developer.android.com/reference/android/app/usage/UsageStatsManager
 - Google Play AccessibilityService policy: https://support.google.com/googleplay/android-developer/answer/10964491
-- UsageStats provides app-usage history/events but requires the user to grant Usage Access through Android Settings. This is a suitable optional source for coarse foreground-app context if the user explicitly enables it and the data remains local.
+- UsageStats provides app-usage history/events but requires the user to grant Usage Access through Android Settings. This is implemented as an optional foreground-app package observer, separately enabled in-app and active only while the user-controlled observation service runs. It records only external foreground-resume package names, not activity classes or content; the event cursor prevents backfill while disabled.
 - Google Play policy restricts general automation apps from using AccessibilityService to autonomously initiate, plan and execute actions. Deterministic user-authored scripts are treated differently. EVOLVE's learning engine must therefore generate reviewable suggestions, not autonomously decide and carry out UI actions. Accessibility must not be treated as a general-purpose invisible observation channel.
 - Integration decision: Usage Access remains a future opt-in observer; AccessibilityService is not adopted as the default engine.
 
