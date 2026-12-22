@@ -289,9 +289,17 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
+      - name: Checkout instrumentation runner from workflow commit
+        if: steps.pass-check.outputs.reused != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .maino-ci
+          sparse-checkout: scripts/ci/android-instrumentation.sh
+          sparse-checkout-cone-mode: false
       - name: Validate Android instrumentation runner syntax
         if: steps.pass-check.outputs.reused != 'true'
-        run: bash -n scripts/ci/android-instrumentation.sh
+        run: bash -n .maino-ci/scripts/ci/android-instrumentation.sh
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -303,7 +311,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
           emulator-boot-timeout: 1200
           channel: stable
-          script: bash scripts/ci/android-instrumentation.sh
+          script: bash .maino-ci/scripts/ci/android-instrumentation.sh
       - name: Record durable successful Android instrumentation check
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
