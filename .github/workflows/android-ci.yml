@@ -289,13 +289,6 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
-      - name: Start ADB daemon before emulator boot
-        if: steps.pass-check.outputs.reused != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          adb start-server
-          adb devices -l
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
