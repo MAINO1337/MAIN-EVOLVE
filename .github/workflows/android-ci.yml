@@ -27,8 +27,8 @@ on:
       - "gradlew*"
 
 concurrency:
-  group: maino-evolve-major-verification-${{ github.run_id }}
-  cancel-in-progress: false
+  group: maino-evolve-major-verification-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   actions: read
