@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 # Executed as one Bash process by reactivecircus/android-emulator-runner.
 set -euo pipefail
-
-# The emulator action invokes this script with /bin/sh. Keep the
-# readiness and test wrapper POSIX-compatible; no nested shell heredoc.
-set -eu
 echo "Waiting for emulator connection, Android boot completion, and Package Manager readiness..."
 adb start-server || true
 adb reconnect offline || true
