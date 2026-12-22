@@ -46,6 +46,24 @@ class OpportunityReviewEngineTest {
         assertEquals(OpportunityReviewStatus.BLOCKED, engine.review(candidate(confidence = Double.NaN)).status)
     }
 
+    @Test fun oneExplicitCaptureCanBecomeReviewDraftButStillRequiresWorkflowApproval() {
+        val captured = AutomationOpportunity(
+            name = "Captured UI task",
+            trigger = "APP_FOREGROUND",
+            steps = listOf("TRIGGER:APP_FOREGROUND", "UI_TAP_NODE:com.example:id/submit", "END"),
+            rationale = "Explicit user capture.",
+            confidence = 0.6,
+            uiActions = listOf(
+                UiActionDraft(UiDraftActionType.TAP, "com.example.app", "com.example.app:id/submit")
+            ),
+            observedOccurrences = 1,
+            sourceSequence = "EXPLICIT_CAPTURE"
+        )
+        val result = engine.review(captured)
+        assertEquals(OpportunityReviewStatus.READY_FOR_REVIEW, result.status)
+        assertTrue(result.explanation.contains("approve the saved workflow separately"))
+    }
+
     @Test fun reviewAllPrioritizesReadyProposalsDeterministically() {
         val low = candidate(confidence = 0.4, occurrences = 2).copy(name = "Needs evidence")
         val ready = candidate().copy(name = "Ready")

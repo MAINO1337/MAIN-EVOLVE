@@ -58,7 +58,9 @@ class OpportunityEngine {
                 rationale = if (observedPackage != null) {
                     "Most frequently observed foreground package: $observedPackage. The task purpose is not inferred; confirm it before saving."
                 } else "Observed ${pattern.key} ${pattern.occurrences} times. Save as a draft for review.",
-                confidence = pattern.confidence
+                confidence = pattern.confidence,
+                observedOccurrences = pattern.occurrences,
+                sourceSequence = pattern.key
             )
         }
 
@@ -160,7 +162,9 @@ class OpportunityEngine {
             rationale = "Explicit capture observed $taps taps and $scrolls scrolls in ${selected.packageName}. Text values were not recorded and task purpose is not inferred; review every target before approval.",
             confidence = (0.45 + (selectedActions.size - 2) * 0.04).coerceAtMost(0.8),
             uiActions = selectedActions,
-            textEntryStepCount = selected.textEntryCount
+            textEntryStepCount = selected.textEntryCount,
+            observedOccurrences = 1,
+            sourceSequence = "EXPLICIT_CAPTURE"
         )
     }
 
