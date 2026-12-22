@@ -2,6 +2,11 @@
 # Executed as one Bash process by reactivecircus/android-emulator-runner.
 set -euo pipefail
 echo "Waiting for emulator connection, Android boot completion, and Package Manager readiness..."
+if [ "${ANDROID_I_WANT_MY_TCG:-}" = "yes" ]; then
+  echo "Android emulator software CPU emulation fallback: explicitly enabled (TCG)."
+else
+  echo "::warning::ANDROID_I_WANT_MY_TCG is not enabled; Linux runners without KVM may not boot the x86_64 emulator."
+fi
 adb start-server || true
 adb reconnect offline || true
 android_ready=false
