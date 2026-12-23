@@ -54,7 +54,7 @@ if [ "$api_level" -lt 21 ]; then
 fi
 adb shell pm list packages >/dev/null
 set +e
-gradle --build-cache --parallel connectedDebugAndroidTest --stacktrace --info
+gradle --build-cache --no-parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --info
 result=$?
 set -e
 if [ "$result" -ne 0 ]; then
