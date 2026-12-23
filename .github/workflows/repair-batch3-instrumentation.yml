@@ -1,0 +1,64 @@
+name: MAINO EVOLVE — Batch 3 emulator recovery
+
+on:
+  push:
+    branches:
+      - repair/run-366-emulator-stability
+    paths:
+      - ".github/workflows/repair-batch3-instrumentation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  batch3-instrumentation:
+    name: Instrumentation — development/batch-3-simulator-state-guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout the failing branch
+        uses: actions/checkout@v4
+        with:
+          ref: development/batch-3-simulator-state-guards
+          path: source
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Checkout tested instrumentation runner
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .maino-ci
+          sparse-checkout: scripts/ci/android-instrumentation.sh
+          sparse-checkout-cone-mode: false
+      - name: Validate runner syntax
+        run: bash -n .maino-ci/scripts/ci/android-instrumentation.sh
+      - name: Precompile APKs before emulator startup
+        working-directory: source
+        run: gradle --build-cache --no-parallel --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace --info
+      - name: Run Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          working-directory: source
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
+          emulator-boot-timeout: 1200
+          channel: stable
+          script: bash "$GITHUB_WORKSPACE/.maino-ci/scripts/ci/android-instrumentation.sh"
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: batch3-emulator-diagnostics
+          path: |
+            source/app/build/reports/androidTests/**
+            source/app/build/outputs/androidTest-results/**
+          if-no-files-found: ignore
+          retention-days: 14
