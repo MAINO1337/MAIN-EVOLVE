@@ -57,7 +57,7 @@ class EvolveDashboardInstrumentedTest {
         }
 
         composeRule.onNodeWithText("MAINO EVOLVE").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("EVOLVE ELIGIBLE SAFE POPULATION").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("CLEAR HISTORY").performScrollTo().assertIsDisplayed()
