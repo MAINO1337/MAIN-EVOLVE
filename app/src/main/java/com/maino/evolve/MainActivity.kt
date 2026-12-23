@@ -8,6 +8,7 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +35,7 @@ import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
 import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.observer.DeviceObservationService
+import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -44,6 +46,8 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var appActivityObservationEnabled by mutableStateOf(false)
+    private var usageAccessGranted by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
@@ -60,7 +64,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE).getBoolean("observation_enabled", false)
+        val settingsPreferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
+        observationEnabled = settingsPreferences.getBoolean("observation_enabled", false)
+        appActivityObservationEnabled = settingsPreferences.getBoolean("app_activity_observation_enabled", false)
+        usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         val database = EvolveDatabase.getInstance(applicationContext)
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
@@ -70,6 +77,8 @@ class MainActivity : ComponentActivity() {
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
+        var pendingExportBytes by mutableStateOf<ByteArray?>(null)
+        var pendingBinaryFilename by mutableStateOf("automation.flo")
 
         setContent {
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -93,25 +102,68 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.AutomateFloRecognized -> {
-                            val flow = AutomationFlow(
+                            val translationAttempt = runCatching {
+                                AutomationImportService.translateRecognizedFlo(filename.removeSuffix(".flo"), result)
+                            }
+                            val translated = translationAttempt.getOrNull()
+                            val flow = translated?.flow ?: AutomationFlow(
                                 name = filename.removeSuffix(".flo"),
                                 nodes = listOf(
                                     AutomationNode(
                                         type = AutomationBlockType.OPAQUE_IMPORTED,
                                         title = "Automate .flo source attachment",
-                                        config = mapOf(
-                                            "rawBase64" to result.originalBase64,
-                                            "blockCount" to result.header.topLevelObjectCount.toString(),
-                                            "automateVersion" to result.header.version.toString(),
-                                            "nextStatementId" to result.header.nextStatementId.toString()
-                                        )
+                                        config = buildMap {
+                                            put("rawBase64", result.originalBase64)
+                                            put("blockCount", result.header.topLevelObjectCount.toString())
+                                            put("automateVersion", result.header.version.toString())
+                                            put("nextStatementId", result.header.nextStatementId.toString())
+                                            put("decoderStatus", when {
+                                                result.complete -> "COMPLETE"
+                                                result.unsupportedVersion != null -> "OPAQUE — UNSUPPORTED VERSION"
+                                                result.unsupportedTypeId != null -> "PARTIAL — UNKNOWN TYPE"
+                                                else -> "PARTIAL — TRAILING DATA"
+                                            })
+                                            put("decodedBlockCount", result.parsedBlocks.size.toString())
+                                            put("parsedBlocksJson", org.json.JSONArray().also { array ->
+                                                result.parsedBlocks.forEach { block ->
+                                                    array.put(org.json.JSONObject().apply {
+                                                        put("statementId", block.statementId)
+                                                        put("typeId", block.typeId)
+                                                        put("typeName", block.typeName)
+                                                        put("cellX", block.cellX)
+                                                        put("cellY", block.cellY)
+                                                        put("fields", org.json.JSONObject(block.fields))
+                                                        put("connections", org.json.JSONObject(block.connections))
+                                                    })
+                                                }
+                                            }.toString())
+                                            put("decodedBlocks", result.parsedBlocks.take(40).joinToString("\n") { block ->
+                                                val links = block.connections.entries.joinToString { it.key + " → #" + it.value }
+                                                val fields = block.fields.filterValues { it.isNotBlank() }
+                                                    .entries.joinToString { it.key + "=" + it.value.take(120) }
+                                                "#" + block.statementId + " " + block.typeName +
+                                                    (if (fields.isBlank()) "" else " | " + fields) +
+                                                    (if (links.isBlank()) "" else " | " + links)
+                                            })
+                                            put("unsupportedTypeId", result.unsupportedTypeId?.toString() ?: "")
+                                            put("unsupportedVersion", result.unsupportedVersion?.toString() ?: "")
+                                            put("failureOffset", result.failureOffset?.toString() ?: "")
+                                            put("trailingBytes", result.trailingBytes.toString())
+                                        }
                                     )
                                 ),
                                 sourceFormat = "LLAMALAB_FLO_OPAQUE",
                                 sourceVersion = result.header.version.toString()
                             )
                             workflowRepository.saveFlow(flow)
-                            Toast.makeText(this@MainActivity, "Automate .flo preserved. Native block decoding is still in development.", Toast.LENGTH_LONG).show()
+                            val importMessage = when {
+                                translated != null -> "Imported editable .flo graph: ${translated.convertedCount} native, ${translated.opaqueCount} opaque block(s). Original binary preserved." +
+                                    if (translated.warnings.isEmpty()) "" else " ${translated.warnings.size} compatibility warning(s) retained."
+                                translationAttempt.isFailure -> "Native .flo conversion failed; original attachment preserved. " +
+                                    (translationAttempt.exceptionOrNull()?.message ?: "Unknown conversion error.")
+                                else -> result.message
+                            }
+                            Toast.makeText(this@MainActivity, importMessage, Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.Unsupported -> {
                             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
@@ -159,6 +211,28 @@ class MainActivity : ComponentActivity() {
                 pendingExportText = null
             }
 
+            val originalFloExportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/octet-stream")
+            ) { uri ->
+                val bytes = pendingExportBytes
+                if (uri != null && bytes != null) lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(bytes)
+                        } ?: error("Unable to open .flo export destination.")
+                    }.onSuccess {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Original Automate .flo exported without modification.", Toast.LENGTH_LONG).show()
+                        }
+                    }.onFailure {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Original .flo export failed: " + it.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                pendingExportBytes = null
+            }
+
             val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
             val learningEvents by eventRepository.observeLearningEvents().collectAsState(initial = emptyList())
             val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
@@ -179,11 +253,31 @@ class MainActivity : ComponentActivity() {
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                    appActivityObservationEnabled = appActivityObservationEnabled,
+                    usageAccessGranted = usageAccessGranted,
+                    onAppActivityObservationToggle = { enabled -> updateAppActivityObservation(enabled) },
+                    onRequestUsageAccess = { requestUsageAccess() },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
-                    onSaveOpportunity = { name, steps ->
-                        lifecycleScope.launch { workflowRepository.saveDraft(name, steps) }
+                    onSaveOpportunity = { name, steps, purpose ->
+                        lifecycleScope.launch {
+                            workflowRepository.saveInferredDraft(name, steps, purpose)
+                                .onFailure { Toast.makeText(this@MainActivity, "Draft rejected: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }
+                    },
+                    onUpdateInferredDraft = { id, name, steps, purpose ->
+                        lifecycleScope.launch {
+                            workflowRepository.updateInferredDraft(id, name, steps, purpose)
+                                .onFailure { Toast.makeText(this@MainActivity, "Draft update rejected: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }
+                    },
+                    onTransitionWorkflowStatus = { id, status ->
+                        lifecycleScope.launch {
+                            workflowRepository.transitionStatus(id, status)
+                                .onFailure { Toast.makeText(this@MainActivity, "Workflow status not changed: ${it.message}", Toast.LENGTH_LONG).show() }
+                                .onSuccess { Toast.makeText(this@MainActivity, "Workflow status: $status", Toast.LENGTH_SHORT).show() }
+                        }
                     },
                     onSaveAutomationFlow = { flow ->
                         lifecycleScope.launch { workflowRepository.saveFlow(flow) }
@@ -198,6 +292,28 @@ class MainActivity : ComponentActivity() {
                         pendingExportText = MacroDroidStyleAdapter.exportMacroJson(flow)
                         pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".macro.json"
                         exportLauncher.launch(pendingExportFilename)
+                    },
+                    onExportOriginalFlo = { flow ->
+                        val encoded = flow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+                            ?.config?.get("rawBase64") ?: flow.sourceExtensions["originalFloBase64"]?.let { raw ->
+                                runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()
+                            }
+                        if (!flow.sourceFormat.startsWith("LLAMALAB_FLO") || encoded.isNullOrBlank()) {
+                            Toast.makeText(this@MainActivity, "No original Automate .flo attachment is available.", Toast.LENGTH_LONG).show()
+                        } else {
+                            lifecycleScope.launch(Dispatchers.Default) {
+                                val decoded = runCatching { java.util.Base64.getDecoder().decode(encoded) }
+                                withContext(Dispatchers.Main) {
+                                    decoded.onSuccess { bytes ->
+                                        pendingExportBytes = bytes
+                                        pendingBinaryFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".flo"
+                                        originalFloExportLauncher.launch(pendingBinaryFilename)
+                                    }.onFailure {
+                                        Toast.makeText(this@MainActivity, "Original .flo attachment is corrupt: " + it.message, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
                     },
                     onClearHistory = {
                         updateObservationEnabled(false)
@@ -217,7 +333,7 @@ class MainActivity : ComponentActivity() {
                             rishOutput = "Running through Rish: " + command
                             val result = RishBridge.run(this@MainActivity, command)
                             rishOutput = result.fold(
-                                { "EXIT " + it.exitCode + "\\n" + it.output },
+                                { "EXIT " + it.exitCode + "\n" + it.output },
                                 { "ERROR: " + it.message }
                             )
                         }
@@ -227,8 +343,8 @@ class MainActivity : ComponentActivity() {
                             terminalOutput = "Running: " + command
                             val result = ShizukuTerminal().runRaw(this@MainActivity, command)
                             terminalOutput = result.fold(
-                                { "EXIT ${it.exitCode}\\n${it.output}" },
-                                { "ERROR: ${it.message}" }
+                                { "EXIT " + it.exitCode + "\n" + it.output },
+                                { "ERROR: " + it.message }
                             )
                         }
                     },
@@ -245,8 +361,10 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
-        observationEnabled = getSharedPreferences("evolve_settings", MODE_PRIVATE)
-            .getBoolean("observation_enabled", false)
+        val preferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
+        observationEnabled = preferences.getBoolean("observation_enabled", false)
+        appActivityObservationEnabled = preferences.getBoolean("app_activity_observation_enabled", false)
+        usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         if (observationEnabled) requestNotificationPermissionAndStart()
     }
 
@@ -256,6 +374,23 @@ class MainActivity : ComponentActivity() {
             .putBoolean("observation_enabled", enabled).apply()
         if (enabled) requestNotificationPermissionAndStart()
         else stopService(Intent(this, DeviceObservationService::class.java))
+    }
+
+    private fun updateAppActivityObservation(enabled: Boolean) {
+        if (enabled && !usageAccessGranted) {
+            Toast.makeText(this, "Grant Usage Access in Android Settings first.", Toast.LENGTH_LONG).show()
+            requestUsageAccess()
+            return
+        }
+        appActivityObservationEnabled = enabled
+        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
+            .putBoolean("app_activity_observation_enabled", enabled).apply()
+        if (observationEnabled) startObservationService()
+    }
+
+    private fun requestUsageAccess() {
+        runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            .onFailure { Toast.makeText(this, "Unable to open Usage Access settings: " + it.message, Toast.LENGTH_LONG).show() }
     }
 
     private fun requestNotificationPermissionAndStart() {

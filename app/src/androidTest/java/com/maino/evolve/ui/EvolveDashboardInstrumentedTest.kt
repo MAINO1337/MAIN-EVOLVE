@@ -28,14 +28,21 @@ class EvolveDashboardInstrumentedTest {
                     onEvolve = {},
                     observationEnabled = true,
                     onObservationToggle = {},
+                    appActivityObservationEnabled = false,
+                    usageAccessGranted = false,
+                    onAppActivityObservationToggle = {},
+                    onRequestUsageAccess = {},
                     onCreateWorkflow = {},
-                    onSaveOpportunity = { _, _ -> },
+                    onSaveOpportunity = { _, _, _ -> },
+                    onUpdateInferredDraft = { _, _, _, _ -> },
+                    onTransitionWorkflowStatus = { _, _ -> },
+                    onClearHistory = {},
+                    onDeleteWorkflow = {},
                     onSaveAutomationFlow = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
                     onExportMacroFlow = {},
-                    onClearHistory = {},
-                    onDeleteWorkflow = {},
+                    onExportOriginalFlo = {},
                     shizukuTerminalState = "NOT_RUNNING",
                     terminalOutput = "No terminal command executed.",
                     rishReady = false,
@@ -50,7 +57,7 @@ class EvolveDashboardInstrumentedTest {
         }
 
         composeRule.onNodeWithText("MAINO EVOLVE").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("EVOLVE SAFE POPULATION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("EVOLVE ELIGIBLE SAFE POPULATION").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("CLEAR HISTORY").performScrollTo().assertIsDisplayed()
