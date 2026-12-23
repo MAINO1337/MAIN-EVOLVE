@@ -92,3 +92,16 @@ Scoring rule: pending PRs/branches, untested code, device-unverified behaviour a
 - New mainline Branch CI [51318711954](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51318711954) and major all-branches verification [51318712051](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51318712051) were queued at register-update time. They are not recorded as passed.
 - PR description was corrected to state actual compatibility limits. No tests were weakened; no release APK was produced. Existing dependent PRs and branches were not deleted.
 - Verified score updated to **42/100**: Engine/Flow 8, AI/Observe 8, Interop 6, UI/UX 5; Core/DB remains 10 and CI/Tests/APK remains 5 pending post-merge main verification and release gates.
+
+
+## 2026-12-23 PR #55 sandbox-contract and Android instrumentation milestone
+
+- PR #55 merged after exact-head review and all four checks passed: https://github.com/MAINO1337/MAIN-EVOLVE/pull/55
+- Squash merge commit / new main SHA: `b470a9e8fd918db18cd2298acb368e395b5713fe`.
+- Exact PR head: `2d0fb7c0d42e1945700a678a7afb7154678f1f02`; compare to prior main `79050f4b9aba9f5cc2a7de6c2bbd7afcdb063ae4` was 5 commits ahead, 0 behind, with four changed files.
+- Branch CI run [51388530533](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51388530533) passed JVM/Gradle, Android lint and branch verification verdict.
+- Android 14 instrumentation run [51388553190](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51388553190) passed. Emulator XML/log evidence: 10 tests, 10 passed, 0 failed, 0 skipped. Coverage includes Room persistence/pruning/deletion, v4-to-v5 migration preserving a draft, workflow lifecycle state transitions, and dashboard/offline-status rendering.
+- Simulator now fails closed for generic ACTION nodes without an execution contract and DELAY_UNTIL without a deterministic condition contract. Added regression tests for both. WAIT remains explicitly virtual and does not advance real time.
+- Android instrumentation resource pressure was reduced without removing tests: precompile app/test APKs before emulator startup, matrix max-parallel 2, and Gradle instrumentation serialized with two workers.
+- No database schema changes; no tests weakened; no release APK produced. PR #55 is merged; post-merge main CI is pending verification.
+- Verified score remains 42/100 until post-merge main CI completes; do not count branch-only checks as post-merge verification.
