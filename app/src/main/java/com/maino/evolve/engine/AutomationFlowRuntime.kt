@@ -158,18 +158,12 @@ class AutomationFlowRuntime(
                 AutomationBlockType.OPAQUE_IMPORTED -> return blocked(
                     trace, variables, "Imported block is opaque and cannot execute: ${node.title}", steps
                 )
-                else -> {
-                    val outcome = try {
-                        actionDispatcher.dispatch(node, variables.toMap())
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        return blocked(trace, variables, "Action ${node.type.name} failed: ${error.message ?: error.javaClass.simpleName}", steps)
-                    }
-                    trace += "${node.type.name}: ${outcome.message}"
-                    if (!outcome.executed) return blocked(trace, variables, outcome.message, steps)
-                    current = edge(flow, node.id, "NEXT")
-                }
+                else -> return blocked(
+                    trace,
+                    variables,
+                    "Action ${node.type.name} has no enabled local execution contract.",
+                    steps
+                )
             }
 
             if (current == null) return blocked(trace, variables, "Flow stopped at an unconnected output.", steps)
