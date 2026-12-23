@@ -204,7 +204,7 @@ class AutomationFlowRuntime(
     private fun resolveValue(raw: String, variables: Map<String, String>): String? {
         val trimmed = raw.trim()
         val reference = when {
-            trimmed.startsWith("${") && trimmed.endsWith("}") -> trimmed.substring(2, trimmed.length - 1)
+            trimmed.startsWith("$" + "{") && trimmed.endsWith("}") -> trimmed.substring(2, trimmed.length - 1)
             trimmed.startsWith("$") -> trimmed.drop(1)
             else -> null
         }
