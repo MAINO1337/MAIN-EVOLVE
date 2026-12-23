@@ -234,4 +234,47 @@ class AutomationFlowSimulatorTest {
         assertEquals("active", result.finalState.variables["mode"])
     }
 
+
+    @Test fun blocksGenericActionWithoutAnExecutionContract() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val action = AutomationNode(type = AutomationBlockType.ACTION, title = "Unspecified action")
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Undefined action",
+            nodes = listOf(trigger, action, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", action.id),
+                AutomationConnection(action.id, "NEXT", end.id)
+            )
+        )
+
+        val result = simulator.run(flow, "MANUAL")
+
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("no execution contract"))
+        assertTrue(result.trace.any { it.startsWith("BLOCKED:") })
+    }
+
+    @Test fun blocksDelayUntilUntilItsConditionContractIsImplemented() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val delay = AutomationNode(
+            type = AutomationBlockType.DELAY_UNTIL,
+            config = mapOf("expression" to "charging == true")
+        )
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            name = "Wait for charging",
+            nodes = listOf(trigger, delay, end),
+            connections = listOf(
+                AutomationConnection(trigger.id, "NEXT", delay.id),
+                AutomationConnection(delay.id, "NEXT", end.id)
+            )
+        )
+
+        val result = simulator.run(flow, "MANUAL")
+
+        assertFalse(result.completed)
+        assertTrue(result.blockedReason.orEmpty().contains("no deterministic sandbox condition contract"))
+    }
+
 }
