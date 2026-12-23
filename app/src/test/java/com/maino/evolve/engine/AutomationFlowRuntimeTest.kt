@@ -76,10 +76,14 @@ class AutomationFlowRuntimeTest {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val open = AutomationNode(type = AutomationBlockType.OPEN_APP, config = mapOf("packageName" to "com.example.app"))
         val end = AutomationNode(type = AutomationBlockType.END)
-        val result = runtime { _, _ -> RuntimeActionResult(false, "Device actions are disabled in this build.") }
-            .execute(flow(trigger, open, end), "MANUAL")
+        var dispatched = false
+        val result = runtime { _, _ ->
+            dispatched = true
+            RuntimeActionResult(true, "unexpected dispatch")
+        }.execute(flow(trigger, open, end), "MANUAL")
         assertFalse(result.completed)
-        assertEquals("Device actions are disabled in this build.", result.blockedReason)
+        assertFalse(dispatched)
+        assertTrue(result.blockedReason.orEmpty().contains("OPEN_APP"))
     }
 
     @Test fun blocksOpaqueAndDelayUntilNodes() = runBlocking {
