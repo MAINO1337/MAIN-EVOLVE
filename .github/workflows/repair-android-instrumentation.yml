@@ -1,0 +1,86 @@
+name: MAINO EVOLVE — Targeted repair instrumentation
+
+on:
+  push:
+    branches:
+      - repair/run-366-emulator-stability
+    paths:
+      - ".github/workflows/repair-android-instrumentation.yml"
+      - ".github/workflows/android-ci.yml"
+      - "scripts/ci/android-instrumentation.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  instrumentation:
+    name: Instrumentation — ${{ matrix.target.branch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        target:
+          - branch: repair/run-366-dashboard-fixtures/batch-automate-flo-reader
+          - branch: repair/run-366-dashboard-fixtures/batch-draft-lifecycle
+          - branch: repair/run-366-dashboard-fixtures/batch-flo-native-translation
+          - branch: repair/run-366-dashboard-fixtures/batch-lossless-flow-preservation
+          - branch: repair/run-366-dashboard-fixtures/batch-flow-variable-editor
+          - branch: repair/run-366-dashboard-fixtures/batch-safe-condition-engine
+          - branch: repair/run-366-dashboard-fixtures/batch-semantic-flow-validation
+          - branch: repair/run-366-dashboard-fixtures/batch-sandbox-simulation-controls
+          - branch: repair/run-366-purpose-tests/batch-purpose-confirmation
+          - branch: repair/run-366-purpose-tests/batch-purpose-migration-verification
+          - branch: repair/run-366-approval-dashboard/native-capability-registry
+          - branch: repair/run-366-approval-dashboard/kotlinflow-editor-foundation
+          - branch: repair/run-366-approval-dashboard/open-source-foundations
+    steps:
+      - name: Checkout repaired source branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.branch }}
+          path: source
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Checkout the tested instrumentation runner
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .maino-ci
+          sparse-checkout: scripts/ci/android-instrumentation.sh
+          sparse-checkout-cone-mode: false
+      - name: Validate instrumentation runner
+        run: bash -n .maino-ci/scripts/ci/android-instrumentation.sh
+      - name: Precompile app and instrumentation APKs before emulator startup
+        working-directory: source
+        run: gradle --build-cache --no-parallel --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace --info
+      - name: Run Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          working-directory: source
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
+          emulator-boot-timeout: 1200
+          channel: stable
+          script: bash "$GITHUB_WORKSPACE/.maino-ci/scripts/ci/android-instrumentation.sh"
+      - name: Upload instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-instrumentation-${{ strategy.job-index }}
+          path: |
+            source/app/build/reports/androidTests/**
+            source/app/build/outputs/androidTest-results/**
+          if-no-files-found: ignore
+          retention-days: 14
