@@ -34,7 +34,7 @@ class WorkflowDaoLifecycleTest {
             WorkflowRecord(
                 id = "inferred-1",
                 name = "Network recovery",
-                steps = "TRIGGER:NETWORK_LOST\\nCHECK_NETWORK\\nRECORD_EVENT\\nEND",
+                steps = "TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nRECORD_EVENT\nEND",
                 createdAt = 10L,
                 origin = WorkflowOrigin.INFERRED,
                 updatedAt = 10L
@@ -77,7 +77,7 @@ class WorkflowDaoLifecycleTest {
             WorkflowRecord(
                 id = "inferred-2",
                 name = "Before",
-                steps = "TRIGGER:NETWORK_LOST\\nCHECK_NETWORK\\nEND",
+                steps = "TRIGGER:NETWORK_LOST\nCHECK_NETWORK\nEND",
                 createdAt = 10L,
                 status = WorkflowStatus.REVIEWED,
                 origin = WorkflowOrigin.INFERRED,
@@ -88,7 +88,7 @@ class WorkflowDaoLifecycleTest {
         assertEquals(1, dao.updateInferredDraft(
             "inferred-2",
             "After",
-            "TRIGGER:NETWORK_AVAILABLE\\nCHECK_NETWORK\\nEND",
+            "TRIGGER:NETWORK_AVAILABLE\nCHECK_NETWORK\nEND",
             "Restore network availability after a connection loss",
             30L
         ))
