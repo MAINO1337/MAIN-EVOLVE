@@ -58,7 +58,7 @@ class AutomationFlowRuntimeTest {
             AutomationConnection(branch.id, "NO", no.id),
             AutomationConnection(no.id, toNodeId = yes.id)
         ))
-        val result = runtime { _, _ -> fail("Unexpected action") }.execute(graph, "MANUAL")
+        val result = runtime { _, _ -> throw AssertionError("Unexpected action") }.execute(graph, "MANUAL")
         assertTrue(result.completed)
         assertEquals("true", result.variables["ready"])
     }
@@ -67,7 +67,7 @@ class AutomationFlowRuntimeTest {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val wait = AutomationNode(type = AutomationBlockType.WAIT, config = mapOf("durationMs" to "1"))
         val end = AutomationNode(type = AutomationBlockType.END)
-        val result = runtime { _, _ -> fail("Unexpected action") }.execute(flow(trigger, wait, end), "MANUAL")
+        val result = runtime { _, _ -> throw AssertionError("Unexpected action") }.execute(flow(trigger, wait, end), "MANUAL")
         assertTrue(result.completed)
         assertTrue(result.trace.any { it.startsWith("WAIT:") })
     }
@@ -86,13 +86,13 @@ class AutomationFlowRuntimeTest {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val opaque = AutomationNode(type = AutomationBlockType.OPAQUE_IMPORTED)
         val end = AutomationNode(type = AutomationBlockType.END)
-        val opaqueResult = runtime { _, _ -> fail("Opaque nodes must not dispatch") }
+        val opaqueResult = runtime { _, _ -> throw AssertionError("Opaque nodes must not dispatch") }
             .execute(flow(trigger, opaque, end), "MANUAL")
         assertFalse(opaqueResult.completed)
         assertTrue(opaqueResult.blockedReason.orEmpty().contains("opaque"))
 
         val wait = AutomationNode(type = AutomationBlockType.DELAY_UNTIL)
-        val delayResult = runtime { _, _ -> fail("DELAY_UNTIL must not dispatch") }
+        val delayResult = runtime { _, _ -> throw AssertionError("DELAY_UNTIL must not dispatch") }
             .execute(flow(trigger, wait, end), "MANUAL")
         assertFalse(delayResult.completed)
         assertTrue(delayResult.blockedReason.orEmpty().contains("DELAY_UNTIL"))
@@ -108,7 +108,7 @@ class AutomationFlowRuntimeTest {
             AutomationConnection(condition.id, "YES", yes.id),
             AutomationConnection(condition.id, "NO", no.id)
         ))
-        val result = runtime { _, _ -> fail("Unexpected action") }
+        val result = runtime { _, _ -> throw AssertionError("Unexpected action") }
             .execute(graph, "MANUAL", mapOf("networkAvailable" to "false"))
         assertTrue(result.completed)
         assertTrue(result.trace.contains("CONDITION CHECK_NETWORK=false"))
@@ -123,7 +123,7 @@ class AutomationFlowRuntimeTest {
             AutomationConnection(loop.id, "NEXT", loop.id),
             AutomationConnection(loop.id, "ERROR", end.id)
         ))
-        val result = runtime { _, _ -> fail("Unexpected action") }.execute(graph, "MANUAL")
+        val result = runtime { _, _ -> throw AssertionError("Unexpected action") }.execute(graph, "MANUAL")
         assertTrue(result.completed)
         assertTrue(result.trace.any { it.contains("LOOP VISIT 3 / 2") })
     }
@@ -156,7 +156,7 @@ class AutomationFlowRuntimeTest {
             nodes = translated.flow.nodes + end,
             connections = translated.flow.connections + AutomationConnection(last.id, toNodeId = end.id)
         )
-        val result = runtime { _, _ -> fail("Translated local-only blocks need no external dispatcher") }
+        val result = runtime { _, _ -> throw AssertionError("Translated local-only blocks need no external dispatcher") }
             .execute(nativeEditedFlow, "MANUAL")
         assertTrue(result.completed)
         assertEquals("true", result.variables["importedFlag"])
