@@ -39,6 +39,7 @@ import com.maino.evolve.automation.AutomationFlowSimulator
 import com.maino.evolve.automation.AutomationFlowValidator
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.AutomationSimulationResult
+import com.maino.evolve.engine.SafeFlowExecutionResult
 import com.maino.evolve.automation.SafeConditionExpression
 import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
@@ -51,6 +52,7 @@ fun AutomationStudio(
     onExport: (AutomationFlow) -> Unit,
     onExportMacro: (AutomationFlow) -> Unit,
     onExportFlo: (AutomationFlow) -> Unit,
+    onRunLocalFlow: (AutomationFlow, Map<String, String>, (SafeFlowExecutionResult) -> Unit) -> Unit,
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
@@ -79,6 +81,7 @@ fun AutomationStudio(
     var sandboxNetworkAvailable by remember { mutableStateOf(true) }
     var sandboxCharging by remember { mutableStateOf(false) }
     var simulationResult by remember { mutableStateOf<AutomationSimulationResult?>(null) }
+    var localExecutionResult by remember(selectedRecord?.id) { mutableStateOf<SafeFlowExecutionResult?>(null) }
     val validator = remember { AutomationFlowValidator() }
     val simulator = remember { AutomationFlowSimulator() }
     val currentFlow = AutomationFlow(
@@ -113,7 +116,7 @@ fun AutomationStudio(
                 Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
                 Text("Automate .flo: partial decoder for format v114; unknown blocks and versions are retained unchanged", color = Color(0xFFE6C27A), fontSize = 11.sp)
-                Text("Live Android actions: disabled; sandbox only", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("Local safe runtime: enabled; device actions remain blocked", color = Color(0xFFE6C27A), fontSize = 11.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -489,9 +492,38 @@ fun AutomationStudio(
             result.trace.forEach { line -> Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp) }
             result.blockedReason?.let { Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp) }
         }
+        Button(
+            onClick = {
+                val battery = sandboxBattery.toIntOrNull()
+                if (battery == null || battery !in 0..100) {
+                    localExecutionResult = SafeFlowExecutionResult(
+                        false, listOf("BLOCKED: battery percentage must be between 0 and 100."),
+                        flowVariables, "Invalid runtime battery percentage."
+                    )
+                } else {
+                    localExecutionResult = null
+                    val inputs = mapOf(
+                        "networkAvailable" to sandboxNetworkAvailable.toString(),
+                        "batteryPercent" to battery.toString(),
+                        "charging" to sandboxCharging.toString(),
+                        "wifiSsid" to sandboxSsid
+                    )
+                    onRunLocalFlow(currentFlow, inputs) { result -> localExecutionResult = result }
+                }
+            },
+            enabled = validation.valid,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("RUN LOCAL SAFE FLOW") }
+        localExecutionResult?.let { result ->
+            Text(if (result.completed) "LOCAL EXECUTION COMPLETED" else "LOCAL EXECUTION BLOCKED",
+                color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+            Text("Steps executed: ${result.stepsExecuted}", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            result.trace.forEach { line -> Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp) }
+            result.blockedReason?.let { Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp) }
+        }
         Text(status, color = Color(0xFF39D5C8), fontSize = 10.sp)
         Text(
-            "This editor supports manual block ordering and explicit output-to-block connections. The runtime is virtual-only. Sandbox inputs never read or modify live device state. Full Automate block decoding, native MacroDroid backup compatibility, Rish interactive TTY, and approved live actions remain separate milestones.",
+            "This editor supports manual block ordering and explicit output-to-block connections. The local runtime executes bounded control flow, cancellable waits and local log events. Device-control and external actions remain blocked unless a separately approved provider is integrated. Inputs here are explicit test values, not live device state.",
             color = Color(0xFF91A3AE), fontSize = 10.sp
         )
     }
