@@ -15,15 +15,15 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 
 ## Strict progress score
 
-**35/100 verified points (35%).** This is a conservative score against the full autonomous-control product specification, not a count of source files.
+**42/100 verified points (42%).** This is a conservative score against the full autonomous-control product specification, not a count of source files.
 
 | Category | Verified points | Evidence / limitation |
 |---|---:|---|
 | Core / DB | 10/20 | Room database, DAOs and repositories are integrated; main JVM/Gradle checks pass. Full migration and device persistence audit remains incomplete. |
-| Engine / Flow | 6/25 | Native flow model/codec, validator and virtual simulator exist on main. A fully connected real execution runtime, complete visual editor, recovery and scheduler are not verified. |
-| AI / Observe | 6/20 | Local event observation and deterministic pattern/recurrence/learning components exist on main. Persistent background learning and end-to-end Automate This device journey are not verified. |
-| Interop (.flo / MacroDroid / Shizuku) | 4/15 | MacroDroid-style JSON adapter, .flo header recognition/opaque preservation and Shizuku/Rish foundations exist. Full .flo graph conversion, proprietary MacroDroid backup compatibility and target-device Shizuku validation are not complete. |
-| UI / UX | 4/10 | Dashboard and Automation Studio foundations exist. Full drag/drop flow authoring, end-to-end wiring, accessibility and device UX remain unverified. |
+| Engine / Flow | 8/25 | PR #33 is merged. Native graph editing, editable variables, safe condition expressions, semantic validation and configurable virtual simulation passed branch CI. A fully connected real execution runtime, recovery and scheduler remain unverified. |
+| AI / Observe | 8/20 | PR #33 adds opt-in UsageStats foreground-app package observation, evidence summaries, recurrence timing and evidence-gated proposal review; JVM and Android 14 tests passed. Persistent background learning and the complete Automate This device journey remain unverified. |
+| Interop (.flo / MacroDroid / Shizuku) | 6/15 | PR #33 adds bounded .flo v114 object-graph parsing and conservative mapping of five supported block types; unsupported content and original bytes are preserved. MacroDroid remains JSON interchange only; proprietary backup compatibility and target-device Shizuku validation are not complete. |
+| UI / UX | 5/10 | Automation Studio now supports output-port connections, variables, semantic validation and configurable sandbox simulation; Android 14 dashboard instrumentation passed. A freeform drag/drop canvas, full runtime wiring and physical-device UX remain outstanding. |
 | CI / Tests / APK | 5/10 | Main lint and JVM/Gradle verification passed. Android instrumentation/device tests and release gates are not all green; no release APK verified. |
 
 Scoring rule: pending PRs/branches, untested code, device-unverified behaviour and unintegrated changes receive zero verified points. Partial categories are capped at half their category weight.
@@ -53,7 +53,7 @@ Scoring rule: pending PRs/branches, untested code, device-unverified behaviour a
 - MacroDroid adapter is not proprietary encrypted full-backup compatibility.
 - Observation is not yet a verified persistent background observer.
 - Full drag/drop editor, runtime scheduler, and process-death recovery are outstanding.
-- Room migration and emulator instrumentation must be verified on the consolidated current-main candidate.
+- Post-merge main CI for PR #33 is queued; exact-head PR verification has passed, but the new mainline CI verdict must still complete.
 - HONOR GFY-LX2 / Android 14 physical-device validation, performance and battery profiling remain unavailable/unverified.
 - Release APK remains blocked until mandatory end-to-end and release checks pass.
 
@@ -81,3 +81,14 @@ Scoring rule: pending PRs/branches, untested code, device-unverified behaviour a
 - Keep failed, cancelled, skipped, blocked, obsolete and unverified workflow entries visible; never erase historical failures.
 - Do not claim device compatibility, full interoperability, full autonomy or release readiness without direct evidence.
 - Never generate or label a debug APK as a production release.
+
+
+## 2026-12-23 PR #33 autonomous learning and interoperability integration
+
+- PR #33 was reviewed against current main and merged: https://github.com/MAINO1337/MAIN-EVOLVE/pull/33
+- Merge commit / new main SHA: `36f44bca2f47363948fb6df25f78e1488bedb8cc`.
+- Exact-head branch CI run [51264853978](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51264853978) passed: JVM/Gradle, Android lint and branch verdict.
+- Exact-head Android 14 instrumentation [51264860714](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51264860714) passed. Downloaded artifact [17634332401](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51264860714) confirms 10 tests, 0 failures, 0 skipped, including Room v4→v5 migration preservation, workflow lifecycle transitions and dashboard rendering.
+- New mainline Branch CI [51318711954](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51318711954) and major all-branches verification [51318712051](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51318712051) were queued at register-update time. They are not recorded as passed.
+- PR description was corrected to state actual compatibility limits. No tests were weakened; no release APK was produced. Existing dependent PRs and branches were not deleted.
+- Verified score updated to **42/100**: Engine/Flow 8, AI/Observe 8, Interop 6, UI/UX 5; Core/DB remains 10 and CI/Tests/APK remains 5 pending post-merge main verification and release gates.
