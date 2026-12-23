@@ -136,9 +136,13 @@ class AutomationFlowSimulator(
                     trace += "LOOP iteration " + visitCount + " / " + limit
                     currentId = if (visitCount <= limit) edge(flow, node.id, "NEXT") else edge(flow, node.id, "ERROR")
                 }
-                AutomationBlockType.WAIT, AutomationBlockType.DELAY_UNTIL -> {
-                    trace += "SIMULATED WAIT: " + (node.config["durationMs"] ?: "until condition")
+                AutomationBlockType.WAIT -> {
+                    trace += "SIMULATED WAIT: " + node.config.getValue("durationMs") + " ms (virtual time is not advanced)"
                     currentId = edge(flow, node.id, "NEXT")
+                }
+                AutomationBlockType.DELAY_UNTIL -> {
+                    val reason = "DELAY_UNTIL has no deterministic sandbox condition contract yet."
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
                 }
                 AutomationBlockType.SET_VARIABLE -> {
                     val name = node.config["name"].orEmpty()
@@ -172,8 +176,8 @@ class AutomationFlowSimulator(
                     currentId = edge(flow, node.id, "NEXT")
                 }
                 AutomationBlockType.ACTION -> {
-                    trace += "SIMULATED ACTION: " + node.title
-                    currentId = edge(flow, node.id, "NEXT")
+                    val reason = "Generic ACTION blocks have no execution contract. Replace this block with a supported typed action."
+                    return AutomationSimulationResult(false, trace + "BLOCKED: " + reason, state, reason)
                 }
                 AutomationBlockType.OPAQUE_IMPORTED -> {
                     val reason = "Imported block is not decoded: " + node.title
