@@ -138,6 +138,38 @@ class AutomationFlowRuntimeTest {
         assertEquals(0, calls)
     }
 
+    @Test fun executesTranslatedFloWifiBranchAndVariableBlocks() = runBlocking {
+        val translated = AutomateFloNativeTranslator.translate(
+            "Imported Wi-Fi decision",
+            listOf(
+                AutomateFloBlockSummary(11, 1072, "Flow beginning", 0, 0, emptyMap(), mapOf("onComplete" to 12)),
+                AutomateFloBlockSummary(12, 1146, "Wi-Fi network connected?", 1, 0,
+                    mapOf("ssid" to "Workshop"), mapOf("onPositive" to 13, "onNegative" to 14)),
+                AutomateFloBlockSummary(13, 1012, "Variable set", 2, 0,
+                    mapOf("variable" to "wifiMatch", "value" to "true"), emptyMap()),
+                AutomateFloBlockSummary(14, 1012, "Variable set", 2, 1,
+                    mapOf("variable" to "wifiMatch", "value" to "false"), emptyMap())
+            ),
+            sourceVersion = 114,
+            originalBase64 = "YWJj"
+        )
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val yes = translated.flow.nodes.first { it.config["statementId"] == "13" }
+        val no = translated.flow.nodes.first { it.config["statementId"] == "14" }
+        val flow = translated.flow.copy(
+            nodes = translated.flow.nodes + end,
+            connections = translated.flow.connections + listOf(
+                AutomationConnection(yes.id, toNodeId = end.id),
+                AutomationConnection(no.id, toNodeId = end.id)
+            )
+        )
+        val result = runtime { _, _ -> throw AssertionError("No external action expected") }
+            .execute(flow, "MANUAL", mapOf("wifiSsid" to "Workshop"))
+        assertTrue(result.completed)
+        assertEquals("true", result.variables["wifiMatch"])
+        assertTrue(result.trace.contains("CONDITION CHECK_WIFI_SSID=true"))
+    }
+
     @Test fun executesSupportedBlocksFromTranslatedFloDraftAndKeepsOpaqueBlocksBlocked() = runBlocking {
         val translated = AutomateFloNativeTranslator.translate(
             "Imported delay and variable",
