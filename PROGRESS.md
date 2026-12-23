@@ -10,7 +10,7 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 - Main before this register commit: `c2c7a3e3f982911261c629d4ad6cc9bd278720a2`.
 - Main Branch CI run: [51023851618](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51023851618) — successful; Android lint, JVM tests + Gradle checks, and branch verdict all passed.
 - Separate major verification run [51023851832](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51023851832) failed. Its historical job inventory contained 157 passed, 28 failed, and 1 skipped. These are historical results on the run's source commits, not a current-main all-workflows pass.
-- Latest repair branch CI [51181882217](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51181882217) passed on `e1ce2c277b146dd45a041e192329071c1de6e7db`. This branch change is not integrated into main and earns no mainline feature points.
+- Latest prior repair branch CI [51181882217](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51181882217) passed on `e1ce2c277b146dd45a041e192329071c1de6e7db`. This is historical branch evidence, not a current-main verification.
 - No verified production APK. No physical HONOR GFY-LX2 validation confirmed.
 
 ## Strict progress score
@@ -39,10 +39,11 @@ Scoring rule: pending PRs/branches, untested code, device-unverified behaviour a
 
 ## Open integration queue (not counted as completed)
 
-- PR #33 — consolidated autonomous learning and automation stack; draft, 55 files, 3,552 additions. It is based on an older main SHA (`dba46833c6bc185e8dee75acde24d5f02face467`) and requires current-main integration plus its own consolidated CI and Android instrumentation verification.
+- PR #33 — consolidated autonomous learning and automation stack; draft, 59 files, 3,796 additions, head `5eac7aeede34f4adca1a37508bee23bb39dfeec1`. After PR #40 merged, live compare reports 13 commits ahead / 1 behind and the PR is not mergeable until rebased or recreated against current main. JVM/Gradle, Android lint and branch verdict pass; Android instrumentation run [51233575184](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51233575184) failed before any test ran: XML reports `tests=0`, and UTP records package-install failure (`Broken pipe`, package service unavailable). Treat as emulator infrastructure failure, not a product assertion failure; rerun on a stable emulator before merge.
 - PR #17 — persistent execution admission and loop protection; draft, dependent on an older repair branch. Branch CI passed for its earlier head, but current PR head integration and tests must be revalidated.
 - PRs #18–#32 — component feature branches feeding PR #33; remain unmerged and must not be counted separately from the consolidated implementation.
 - PR #3 — CI duplicate-test prevention; open, not mergeable at last inspection.
+- PR #40 — merged CI concurrency repair; merge commit `3abc6487aee4ab63645061ca6511687aadd17667`.
 - Other repair/feature PRs remain open; no branch or PR was deleted by this session.
 
 ## Known release blockers
@@ -64,6 +65,15 @@ Scoring rule: pending PRs/branches, untested code, device-unverified behaviour a
 4. Merge only after all required checks pass and the diff is reviewed; verify post-merge main SHA and CI.
 5. Continue wiring the graph editor to the runtime, then validate the Automate This proposal-to-approved-flow journey.
 6. Update this register after every merge and milestone.
+
+
+## 2026-12-23 integration and CI reliability milestone
+
+- PR #40 merged after exact diff review (one-line change in `.github/workflows/android-ci.yml`), clean compare (1 ahead / 0 behind), mergeable state, and all three PR checks passing: JVM/Gradle, Android lint, and branch verification verdict.
+- Merge commit / current main SHA: `3abc6487aee4ab63645061ca6511687aadd17667`.
+- Post-merge main verification passed on register commit `3ab114ec702b09c3dcae8b457e7ed49241327bfd`: Branch CI run [51235202599](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51235202599) completed successfully, including JVM/Gradle, Android lint, and branch verification verdict. Earlier run [51235027015](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51235027015) and Actions inventory [51235027054](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51235027054) are still retained in history; major all-branches verification [51235027156](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51235027156) remained queued at last check.
+- PR #33 Android instrumentation [51233575184](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51233575184), attempt 1, failed before any test ran. Its artifact shows zero tests executed. Emulator package manager disappeared during APK install (`Broken pipe`); device logs show system services restarting. Attempt 2 is currently rerunning only the failed instrumentation job. This remains an infrastructure failure with no application assertions executed until the retry completes; do not count it as a pass.
+- Verified score remains 35/100 until post-merge main CI succeeds and feature integration is completed.
 
 ## Reporting rules
 
