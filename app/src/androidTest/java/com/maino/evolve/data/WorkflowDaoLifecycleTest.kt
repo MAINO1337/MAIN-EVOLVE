@@ -86,7 +86,7 @@ class WorkflowDaoLifecycleTest {
             )
         )
         assertEquals(1, dao.updateInferredDraft(
-            "inferred-2", "After", "TRIGGER:NETWORK_AVAILABLE\nCHECK_NETWORK\nEND", 30L
+            "inferred-2", "After", "TRIGGER:NETWORK_AVAILABLE\nCHECK_NETWORK\nEND", "Reconnect when network returns", 30L
         ))
         val edited = requireNotNull(dao.getById("inferred-2"))
         assertEquals("After", edited.name)
