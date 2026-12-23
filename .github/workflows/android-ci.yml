@@ -28,7 +28,7 @@ on:
 
 concurrency:
   group: maino-evolve-major-verification-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   actions: read
