@@ -5,8 +5,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.engine.SafeFlowExecutionResult
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +41,7 @@ class EvolveDashboardInstrumentedTest {
                     onClearHistory = {},
                     onDeleteWorkflow = {},
                     onSaveAutomationFlow = {},
+                    onRunLocalFlow = { _, _, complete -> complete(SafeFlowExecutionResult(false, emptyList(), emptyMap(), "Test callback.")) },
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
                     onExportMacroFlow = {},
@@ -59,6 +62,8 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("MAINO EVOLVE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("EVOLVE ELIGIBLE SAFE POPULATION").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performClick()
+        composeRule.onNodeWithText("RUN LOCAL SAFE FLOW").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("CLEAR HISTORY").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("> Real-world automation: disabled").performScrollTo().assertIsDisplayed()
