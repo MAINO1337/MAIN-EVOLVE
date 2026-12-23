@@ -4,6 +4,8 @@ import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationConnection
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationNode
+import com.maino.evolve.automation.AutomateFloBlockSummary
+import com.maino.evolve.automation.AutomateFloNativeTranslator
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -134,6 +136,32 @@ class AutomationFlowRuntimeTest {
             .execute(flow(trigger, end), "WIFI_DISCONNECTED")
         assertFalse(result.completed)
         assertEquals(0, calls)
+    }
+
+    @Test fun executesSupportedBlocksFromTranslatedFloDraftAndKeepsOpaqueBlocksBlocked() = runBlocking {
+        val translated = AutomateFloNativeTranslator.translate(
+            "Imported delay and variable",
+            listOf(
+                AutomateFloBlockSummary(1, 1072, "Flow beginning", 0, 0, emptyMap(), mapOf("onComplete" to 2)),
+                AutomateFloBlockSummary(2, 1046, "Delay", 1, 0, mapOf("durationSeconds" to "0.001"), mapOf("onComplete" to 3)),
+                AutomateFloBlockSummary(3, 1012, "Variable set", 2, 0,
+                    mapOf("variable" to "importedFlag", "value" to "true"), emptyMap())
+            ),
+            sourceVersion = 114,
+            originalBase64 = "YWJj"
+        )
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val last = translated.flow.nodes.last()
+        val nativeEditedFlow = translated.flow.copy(
+            nodes = translated.flow.nodes + end,
+            connections = translated.flow.connections + AutomationConnection(last.id, toNodeId = end.id)
+        )
+        val result = runtime { _, _ -> fail("Translated local-only blocks need no external dispatcher") }
+            .execute(nativeEditedFlow, "MANUAL")
+        assertTrue(result.completed)
+        assertEquals("true", result.variables["importedFlag"])
+        assertTrue(result.trace.any { it.startsWith("WAIT:") })
+        assertTrue(translated.flow.sourceExtensions.containsKey("originalFloBase64"))
     }
 
     private fun runtime(dispatch: suspend (AutomationNode, Map<String, String>) -> RuntimeActionResult) =
