@@ -300,6 +300,9 @@ jobs:
       - name: Validate Android instrumentation runner syntax
         if: steps.pass-check.outputs.reused != 'true'
         run: bash -n .maino-ci/scripts/ci/android-instrumentation.sh
+      - name: Precompile app and instrumentation APKs before emulator startup
+        if: steps.pass-check.outputs.reused != 'true'
+        run: gradle --build-cache --no-parallel --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace --info
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
