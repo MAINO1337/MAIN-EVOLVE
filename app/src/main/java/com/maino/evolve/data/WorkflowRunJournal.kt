@@ -14,6 +14,19 @@ class WorkflowRunJournal(private val dao: WorkflowRunDao) {
     suspend fun recoverInterrupted(now: Long = System.currentTimeMillis()): Int =
         dao.markInterrupted(now.coerceAtLeast(1L))
 
+    /**
+     * Scheduled workers may restart independently of the Activity. Recover only stale
+     * SCHEDULED journal rows; never mark a currently executing MANUAL run interrupted.
+     */
+    suspend fun recoverStaleScheduled(
+        now: Long = System.currentTimeMillis(),
+        staleAfterMillis: Long = 15L * 60L * 1000L
+    ): Int {
+        require(staleAfterMillis > 0L)
+        val timestamp = now.coerceAtLeast(1L)
+        return dao.markStaleScheduledInterrupted(timestamp, (timestamp - staleAfterMillis).coerceAtLeast(0L))
+    }
+
     suspend fun begin(
         workflowId: String,
         workflowName: String,
