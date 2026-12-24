@@ -91,6 +91,7 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("RUN LOCAL SAFE FLOW").performClick()
         composeRule.onNodeWithText("LOCAL EXECUTION COMPLETED").performScrollTo().assertIsDisplayed()
         assertTrue(localRunRequested)
+        composeRule.onNodeWithText("CLOSE").performScrollTo().performClick()
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("CLEAR HISTORY").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("> Real-world automation: disabled").performScrollTo().assertIsDisplayed()
