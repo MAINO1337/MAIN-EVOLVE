@@ -79,6 +79,25 @@ class WorkflowRunJournalInstrumentedTest {
 
 
 
+
+    @Test fun ActivityStartupRecoveryLeavesWorkManagerRunsForLeaseRecovery() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, EvolveDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val journal = WorkflowRunJournal(database.workflowRunDao())
+            val scheduledId = journal.begin("scheduled-flow", "Scheduled flow", "SCHEDULED", 1_000L)
+            val manualId = journal.begin("manual-flow", "Manual flow", "MANUAL", 1_500L)
+            assertEquals(1, journal.recoverInterrupted(now = 5_000L))
+            assertEquals(WorkflowRunRecord.RUNNING, database.workflowRunDao().findById(scheduledId)?.state)
+            assertEquals(WorkflowRunRecord.INTERRUPTED, database.workflowRunDao().findById(manualId)?.state)
+            assertEquals(1, journal.recoverStaleScheduled(now = 20_000L, staleAfterMillis = 10_000L))
+            assertEquals(WorkflowRunRecord.INTERRUPTED, database.workflowRunDao().findById(scheduledId)?.state)
+        } finally {
+            database.close()
+        }
+    }
+
     @Test fun scheduledRecoveryDoesNotInterruptAnActiveManualRun() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, EvolveDatabase::class.java)
