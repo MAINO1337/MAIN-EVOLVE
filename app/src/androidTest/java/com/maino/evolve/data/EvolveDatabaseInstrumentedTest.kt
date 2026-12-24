@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class EvolveDatabaseInstrumentedTest {
+    private object WorkflowSchedulePolicyInterval { const val MINIMUM = 15 * 60 * 1000L }
     private lateinit var database: EvolveDatabase
 
     @Before fun createDatabase() {
@@ -74,6 +75,54 @@ class EvolveDatabaseInstrumentedTest {
         assertEquals(record, database.genomeDao().getRecent().single())
     }
 
+
+    @Test fun scheduleClaimIsAtomicAndStateSurvivesDatabaseReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "workflow-schedule-${System.nanoTime()}.db"
+        context.deleteDatabase(databaseName)
+        var stored = Room.databaseBuilder(context, EvolveDatabase::class.java, databaseName).build()
+        val now = 10_000L
+        val record = WorkflowScheduleRecord(
+            id = "schedule-1",
+            workflowId = "workflow-1",
+            nextRunAtMillis = now,
+            intervalMillis = WorkflowSchedulePolicyInterval.MINIMUM,
+            maximumRuns = 3,
+            createdAtMillis = now - 1,
+            updatedAtMillis = now - 1
+        )
+        try {
+            stored.workflowScheduleDao().insert(record)
+            assertEquals(1, stored.workflowScheduleDao().claimIfDue(record.id, now))
+            assertEquals(0, stored.workflowScheduleDao().claimIfDue(record.id, now))
+            assertEquals(1, stored.workflowScheduleDao().rescheduleAfterSuccess(
+                record.id, now + WorkflowSchedulePolicyInterval.MINIMUM, 1, now + 10, "run-1"
+            ))
+            stored.close()
+            stored = Room.databaseBuilder(context, EvolveDatabase::class.java, databaseName).build()
+            val restored = stored.workflowScheduleDao().findById(record.id)
+            assertEquals(WorkflowScheduleRecord.SCHEDULED, restored?.state)
+            assertEquals(1, restored?.completedRuns)
+            assertEquals(now + WorkflowSchedulePolicyInterval.MINIMUM, restored?.nextRunAtMillis)
+            assertEquals("run-1", restored?.lastRunId)
+        } finally {
+            stored.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test fun scheduleCancellationWinsOnlyBeforeTerminalState() = runBlocking {
+        val now = 30_000L
+        val record = WorkflowScheduleRecord(
+            id = "cancel-schedule", workflowId = "workflow-cancel", nextRunAtMillis = now,
+            createdAtMillis = now - 1, updatedAtMillis = now - 1
+        )
+        database.workflowScheduleDao().insert(record)
+        assertEquals(1, database.workflowScheduleDao().cancel(record.id, now))
+        assertEquals(0, database.workflowScheduleDao().claimIfDue(record.id, now + 1))
+        assertEquals(WorkflowScheduleRecord.CANCELLED, database.workflowScheduleDao().findById(record.id)?.state)
+    }
+
     @Test fun version4DatabaseMigratesPurposeColumnAndPreservesExistingDraft() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "maino-evolve-migration-4-5-test.db"
@@ -125,7 +174,7 @@ class EvolveDatabaseInstrumentedTest {
             context,
             EvolveDatabase::class.java,
             databaseName
-        ).addMigrations(EvolveDatabase.MIGRATION_4_5, EvolveDatabase.MIGRATION_5_6)
+        ).addMigrations(EvolveDatabase.MIGRATION_4_5, EvolveDatabase.MIGRATION_5_6, EvolveDatabase.MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
 
