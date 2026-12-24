@@ -6,6 +6,8 @@ import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationNode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -16,6 +18,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApprovedWorkflowDispatcherTest {
+    private class RecordingJournal : WorkflowExecutionJournal {
+        val events = mutableListOf<String>()
+        override suspend fun begin(workflowId: String, workflowName: String, trigger: String): String {
+            events += "begin:$workflowId:$trigger"
+            return "journal-run-1"
+        }
+        override suspend fun finish(
+            runId: String,
+            state: WorkflowRunTerminalState,
+            trace: List<String>,
+            blockedReason: String?
+        ) {
+            events += "finish:$runId:$state"
+        }
+    }
     private fun request(now: Long = 10_000L) = WorkflowAdmissionRequest(
         workflowId = "approved-flow",
         lifecycleStatus = "APPROVED",
@@ -115,6 +132,67 @@ class ApprovedWorkflowDispatcherTest {
         assertTrue(second.throttleReason.orEmpty().contains("concurrent", ignoreCase = true))
         release.complete(Unit)
         assertTrue(first.await().started)
+    }
+
+    @Test fun explicitManualRunCanExecuteDraftButAutomaticDispatchCannot() = runBlocking {
+        val manualDraft = dispatcher().dispatch(
+            request().copy(lifecycleStatus = "DRAFT", manualInvocation = true),
+            flow(),
+            "MANUAL"
+        )
+        val automaticDraft = dispatcher().dispatch(
+            request().copy(
+                lifecycleStatus = "DRAFT",
+                manualInvocation = false,
+                triggerEnabled = true,
+                triggerMatched = true
+            ),
+            flow(),
+            "MANUAL"
+        )
+        assertTrue(manualDraft.started)
+        assertEquals(WorkflowAdmissionDecision.Code.NOT_APPROVED, automaticDraft.admission.code)
+        assertNull(automaticDraft.execution)
+    }
+
+    @Test fun dispatcherPersistsStartAndSuccessfulTerminalState() = runBlocking {
+        val journal = RecordingJournal()
+        val d = ApprovedWorkflowDispatcher(
+            runtimeProvider = {
+                AutomationFlowRuntime(AutomationRuntimeActionDispatcher { _, _ ->
+                    RuntimeActionResult(true, "recorded")
+                })
+            },
+            journal = journal
+        )
+        val result = d.dispatch(request(), flow(), "MANUAL")
+        assertTrue(result.started)
+        assertEquals("journal-run-1", result.runId)
+        assertEquals(
+            listOf("begin:approved-flow:MANUAL", "finish:journal-run-1:COMPLETED"),
+            journal.events
+        )
+    }
+
+    @Test fun cancellationIsPersistedAsCancelledBeforeItPropagates() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val journal = RecordingJournal()
+        val d = ApprovedWorkflowDispatcher(
+            runtimeProvider = {
+                AutomationFlowRuntime(AutomationRuntimeActionDispatcher { _, _ ->
+                    entered.complete(Unit)
+                    awaitCancellation()
+                })
+            },
+            journal = journal
+        )
+        val run = async { d.dispatch(request(), flow(), "MANUAL") }
+        entered.await()
+        run.cancelAndJoin()
+        assertEquals(
+            listOf("begin:approved-flow:MANUAL", "finish:journal-run-1:CANCELLED"),
+            journal.events
+        )
     }
 
 }
