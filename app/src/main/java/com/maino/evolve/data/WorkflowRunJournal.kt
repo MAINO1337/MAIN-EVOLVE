@@ -65,7 +65,6 @@ class WorkflowRunJournal(private val dao: WorkflowRunDao) {
     suspend fun prune(now: Long = System.currentTimeMillis(), retentionMillis: Long = 30L * 24 * 60 * 60 * 1000): Int {
         require(retentionMillis > 0L)
         val cutoff = (now - retentionMillis).coerceAtLeast(0L)
-        dao.pruneBefore(cutoff)
-        return 0
+        return dao.pruneBefore(cutoff)
     }
 }
