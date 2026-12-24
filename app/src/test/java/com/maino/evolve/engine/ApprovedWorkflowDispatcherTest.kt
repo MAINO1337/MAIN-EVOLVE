@@ -4,7 +4,10 @@ import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationConnection
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.automation.AutomationNode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -85,4 +88,33 @@ class ApprovedWorkflowDispatcherTest {
         assertFalse(second.started)
         assertNotNull(second.throttleReason)
     }
+    @Test fun concurrentDispatchesRespectInternalPerWorkflowReservation() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val blockingFlow = AutomationFlow(
+            name = "Concurrent dispatch test",
+            nodes = listOf(
+                AutomationNode(id = "entry", type = AutomationBlockType.TRIGGER, config = mapOf("event" to "MANUAL")),
+                AutomationNode(id = "log", type = AutomationBlockType.LOG_EVENT),
+                AutomationNode(id = "end", type = AutomationBlockType.END)
+            ),
+            connections = listOf(
+                AutomationConnection("entry", "NEXT", "log"),
+                AutomationConnection("log", "NEXT", "end")
+            )
+        )
+        val d = ApprovedWorkflowDispatcher(AutomationFlowRuntime(AutomationRuntimeActionDispatcher { _, _ ->
+            entered.complete(Unit)
+            release.await()
+            RuntimeActionResult(true, "released")
+        }))
+        val first = async { d.dispatch(request(), blockingFlow, "MANUAL") }
+        entered.await()
+        val second = d.dispatch(request(now = 10_001L), flow(), "MANUAL")
+        assertFalse(second.started)
+        assertTrue(second.throttleReason.orEmpty().contains("concurrent", ignoreCase = true))
+        release.complete(Unit)
+        assertTrue(first.await().started)
+    }
+
 }
