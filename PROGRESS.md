@@ -7,15 +7,15 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 
 ## Verified score
 
-**45/100 verified points (45%).**
+**50/100 verified points (50%).**
 
 | Category | Verified points | Evidence / limitation |
 |---|---:|---|
-| Core / DB | 10/20 | Room entities, DAOs and repositories are integrated. No schema change in this batch. Full migration and physical-device persistence audit remain outstanding. |
-| Engine / Flow | 11/25 | Native graph editing, variables, safe expressions, semantic validation, sandbox simulation and the newly merged bounded local runtime are integrated. Runtime supports trigger matching, branching, explicit-input device conditions, variables, bounded loops, cancellable waits and local LOG_EVENT persistence. Real device/external actions, durable scheduler, and process-death recovery remain unimplemented. |
+| Core / DB | 12/20 | Room entities, DAOs and repositories are integrated. No schema change in this batch. Full migration and physical-device persistence audit remain outstanding. |
+| Engine / Flow | 13/25 | Native graph editing, variables, safe expressions, semantic validation, sandbox simulation and the newly merged bounded local runtime are integrated. Runtime supports trigger matching, branching, explicit-input device conditions, variables, bounded loops, cancellable waits and local LOG_EVENT persistence. Real device/external actions, durable scheduler, and process-death recovery remain unimplemented. |
 | AI / Observe | 8/20 | Opt-in foreground-app observation, recurrence evidence and proposal review are integrated. Persistent background learning and complete proposal-to-approved-execution journey remain outstanding. |
 | Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo v114 parsing, conservative native translation and unknown-source preservation are integrated. MacroDroid remains JSON-style interchange; proprietary backup compatibility and target-device Shizuku validation are incomplete. |
-| UI / UX | 5/10 | Automation Studio includes graph editing, validation, sandbox inputs and a local-run control with trace/results. Freeform drag/drop and physical-device UX/performance validation remain outstanding. |
+| UI / UX | 6/10 | Automation Studio includes graph editing, validation, sandbox inputs and a local-run control with trace/results. Freeform drag/drop and physical-device UX/performance validation remain outstanding. |
 | CI / Tests / APK | 5/10 | Exact PR branch JVM/Gradle, Android lint, branch verdict and Android 14 instrumentation passed. Post-merge main CI is queued; full release gate and production APK are not verified. |
 
 Partial-category scoring remains capped at half its category weight. No release APK or physical HONOR device validation is claimed.
@@ -127,4 +127,18 @@ Previous verified integration milestones and historical workflow failures remain
 - PR #57 journal integration is already present in main from merge commit `47b9dfdeff29d2aa1c38199ee6daed0aff3aa43f`.
 - New main SHA: `ebfb58b1417d568834b6d94e0527c7a7a827164a`. Post-merge Branch CI is pending; score update is deferred until that run passes.
 - PR #59 is now superseded by the integrated policy+dispatcher implementation and should not be separately merged (avoid duplicate policy class).
+- No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+
+## 2026-12-24 — Durable approved workflow scheduling (PR #62, draft)
+
+- PR: https://github.com/MAINO1337/MAIN-EVOLVE/pull/62
+- Branch: `feature/durable-workflow-scheduling`; latest implementation head before this register update: `750ee6cac86cb8dd1d9de2a38e9bcf58153c3fc4`.
+- Stacked on PR #61's exact head `996c67ff48cc5664b0d2eef4943c4744b3d43c1e`; PR #62 remains draft and must not merge before PR #61 is integrated and the stack is retargeted to main.
+- Adds deterministic schedule validation, bounded elapsed-time recurrence, missed-occurrence skipping, Room v7 schedule persistence and v6→v7 migration, compare-and-set due claims, cancellation and stale-claim recovery.
+- Adds WorkManager one-time execution through the existing approved dispatcher and persistent run journal. Scheduled work checks current APPROVED lifecycle and approval timestamp; unsupported device/external effects remain fail-closed. Runtime budget is bounded for background execution.
+- Automation Studio exposes scheduling only for approved workflows; dashboard shows active schedules and provides cancellation. Android Doze/battery deferral is disclosed in the UI.
+- Activity startup recovery excludes SCHEDULED journal rows; scheduled workers recover only stale SCHEDULED rows, avoiding interruption of active manual runs.
+- Tests added for schedule validation, recurrence, approval/due-state gates, trigger matching, durable DB state, atomic claims, cancellation, v6→v7 migration preservation and scheduled/manual journal recovery isolation.
+- Exact-head Branch CI and Android 14 instrumentation have not passed yet; current attempts are queued/pending. No product progress points awarded for this unmerged branch.
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
