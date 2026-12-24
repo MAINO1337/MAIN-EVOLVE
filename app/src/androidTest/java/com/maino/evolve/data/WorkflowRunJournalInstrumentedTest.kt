@@ -77,6 +77,55 @@ class WorkflowRunJournalInstrumentedTest {
         }
     }
 
+
+    @Test fun versionSixMigrationAddsScheduleTableAndIndexesWithoutDroppingRunHistory() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "workflow-schedule-migration-${System.nanoTime()}.db"
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(6) {
+                    override fun onCreate(database: SupportSQLiteDatabase) {
+                        database.execSQL("CREATE TABLE legacy_marker (id TEXT NOT NULL PRIMARY KEY)")
+                        database.execSQL("INSERT INTO legacy_marker VALUES ('preserved')")
+                        database.execSQL(
+                            "CREATE TABLE workflow_run_records (" +
+                                "id TEXT NOT NULL, workflowId TEXT NOT NULL, workflowName TEXT NOT NULL, " +
+                                "trigger TEXT NOT NULL, state TEXT NOT NULL, startedAt INTEGER NOT NULL, " +
+                                "updatedAt INTEGER NOT NULL, finishedAt INTEGER, trace TEXT NOT NULL, " +
+                                "blockedReason TEXT NOT NULL, PRIMARY KEY(id))"
+                        )
+                        database.execSQL("INSERT INTO workflow_run_records VALUES ('run-1','flow-1','Run','MANUAL','COMPLETED',1,2,2,'done','')")
+                    }
+                    override fun onUpgrade(database: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                }).build()
+        )
+        try {
+            val database = helper.writableDatabase
+            EvolveDatabase.MIGRATION_6_7.migrate(database)
+            database.query("SELECT id FROM legacy_marker").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("preserved", cursor.getString(0))
+            }
+            database.query("SELECT id, state FROM workflow_run_records").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("run-1", cursor.getString(0))
+                assertEquals("COMPLETED", cursor.getString(1))
+            }
+            database.query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workflow_schedule_records'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            database.query("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN ('index_workflow_schedule_records_workflowId','index_workflow_schedule_records_state','index_workflow_schedule_records_nextRunAtMillis')").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(3, cursor.getInt(0))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun versionFiveMigrationCreatesJournalTableAndIndexesWithoutTouchingExistingTables() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "run-journal-migration-${System.nanoTime()}.db"
