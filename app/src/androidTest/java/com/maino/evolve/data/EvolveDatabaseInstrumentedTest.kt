@@ -125,7 +125,7 @@ class EvolveDatabaseInstrumentedTest {
             context,
             EvolveDatabase::class.java,
             databaseName
-        ).addMigrations(EvolveDatabase.MIGRATION_4_5)
+        ).addMigrations(EvolveDatabase.MIGRATION_4_5, EvolveDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
 
