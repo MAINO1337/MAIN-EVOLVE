@@ -194,4 +194,15 @@ class ApprovedWorkflowDispatcherTest {
         )
     }
 
+    @Test fun archivedWorkflowCannotRunEvenWithManualConfirmation() = runBlocking {
+        val result = dispatcher().dispatch(
+            request().copy(lifecycleStatus = "ARCHIVED", manualInvocation = true),
+            flow(),
+            "MANUAL"
+        )
+        assertFalse(result.started)
+        assertEquals(WorkflowAdmissionDecision.Code.NOT_APPROVED, result.admission.code)
+        assertNull(result.execution)
+    }
+
 }
