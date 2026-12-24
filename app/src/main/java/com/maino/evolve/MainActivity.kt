@@ -393,6 +393,25 @@ class MainActivity : ComponentActivity() {
                             onComplete(result)
                         }
                     },
+                    onScheduleWorkflow = { workflowId, firstRunAtMillis, intervalMillis, maximumRuns ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val scheduled = WorkflowScheduleCoordinator.create(
+                                this@MainActivity,
+                                database,
+                                workflowId,
+                                firstRunAtMillis,
+                                intervalMillis,
+                                maximumRuns
+                            )
+                            withContext(Dispatchers.Main) {
+                                scheduled.onSuccess { id ->
+                                    Toast.makeText(this@MainActivity, "Workflow schedule created: ${id.take(8)}", Toast.LENGTH_LONG).show()
+                                }.onFailure { failure ->
+                                    Toast.makeText(this@MainActivity, "Schedule rejected: ${failure.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    },
                     onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
                     onExportAutomationFlow = { flow ->
                         pendingExportText = AutomationFlowCodec.encode(flow)
