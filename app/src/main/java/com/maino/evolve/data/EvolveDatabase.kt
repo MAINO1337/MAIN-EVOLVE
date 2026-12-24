@@ -8,14 +8,15 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class],
-    version = 5,
+    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class, WorkflowRunRecord::class],
+    version = 6,
     exportSchema = true
 )
 abstract class EvolveDatabase : RoomDatabase() {
     abstract fun eventDao(): EventDao
     abstract fun workflowDao(): WorkflowDao
     abstract fun genomeDao(): GenomeDao
+    abstract fun workflowRunDao(): WorkflowRunDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -56,13 +57,34 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS workflow_run_records (" +
+                        "id TEXT NOT NULL, workflowId TEXT NOT NULL, workflowName TEXT NOT NULL, " +
+                        "trigger TEXT NOT NULL, state TEXT NOT NULL, startedAt INTEGER NOT NULL, " +
+                        "updatedAt INTEGER NOT NULL, finishedAt INTEGER, trace TEXT NOT NULL, " +
+                        "blockedReason TEXT NOT NULL, PRIMARY KEY(id))"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_workflow_run_records_workflowId " +
+                        "ON workflow_run_records(workflowId)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_workflow_run_records_updatedAt " +
+                        "ON workflow_run_records(updatedAt)"
+                )
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
         }
     }
 }
