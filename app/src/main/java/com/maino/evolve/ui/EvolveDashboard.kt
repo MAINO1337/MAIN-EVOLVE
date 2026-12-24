@@ -22,6 +22,7 @@ import com.maino.evolve.engine.SafeFlowExecutionResult
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
+import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SandboxSimulator
 import com.maino.evolve.engine.SimulationResult
@@ -48,6 +49,7 @@ fun EvolveDashboard(
     totalEventCount: Int,
     workflows: List<WorkflowRecord>,
     genomes: List<GenomeRecord>,
+    runtimeRunHistory: List<WorkflowRunRecord> = emptyList(),
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
@@ -575,6 +577,34 @@ fun EvolveDashboard(
                     }
                 }
             }
+        }
+
+        Text("LOCAL EXECUTION JOURNAL", style = MaterialTheme.typography.titleMedium)
+        if (runtimeRunHistory.isEmpty()) {
+            Text("No local runtime attempts recorded.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        } else {
+            runtimeRunHistory.take(8).forEach { run ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(run.workflowName, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                            Text(run.state, color = when (run.state) {
+                                WorkflowRunRecord.COMPLETED -> Color(0xFF8DE6C5)
+                                WorkflowRunRecord.RUNNING -> Color(0xFF64B5F6)
+                                else -> Color(0xFFE6C27A)
+                            }, fontSize = 10.sp)
+                        }
+                        Text("${run.trigger} · ${formatLearningTimestamp(run.startedAt)}", color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        run.blockedReason.takeIf { it.isNotBlank() }?.let {
+                            Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        }
+                        run.trace.lineSequence().take(3).forEach { line ->
+                            Text(line, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
+            Text("Interrupted runs are marked and are never replayed automatically.", color = Color(0xFF91A3AE), fontSize = 9.sp)
         }
 
         Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
