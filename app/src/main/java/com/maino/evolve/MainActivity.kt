@@ -308,6 +308,7 @@ class MainActivity : ComponentActivity() {
             val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
             val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
             val runHistory by runJournal.observeRecent().collectAsState(initial = emptyList())
+            val workflowSchedules by database.workflowScheduleDao().observeActive().collectAsState(initial = emptyList())
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
                 secondary = Color(0xFF64B5F6),
@@ -321,6 +322,7 @@ class MainActivity : ComponentActivity() {
                     workflows = workflows,
                     genomes = genomes,
                     runtimeRunHistory = runHistory,
+                    workflowSchedules = workflowSchedules,
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
@@ -391,6 +393,18 @@ class MainActivity : ComponentActivity() {
                                 blockedReason = dispatch.throttleReason ?: dispatch.admission.reason
                             )
                             onComplete(result)
+                        }
+                    },
+                    onCancelSchedule = { scheduleId ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val cancelled = WorkflowScheduleCoordinator.cancel(this@MainActivity, database, scheduleId)
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    if (cancelled) "Schedule cancelled." else "Schedule was already finished or unavailable.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                     },
                     onScheduleWorkflow = { workflowId, firstRunAtMillis, intervalMillis, maximumRuns ->
