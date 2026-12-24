@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
         val approvedDispatcher = ApprovedWorkflowDispatcher(
             runtimeProvider = { flow ->
                 AutomationFlowRuntime(
-                    actionDispatcher = AutomationRuntimeActionDispatcher { node, runtimeVariables ->
+                    actionDispatcher = AutomationRuntimeActionDispatcher { node, _ ->
                         if (node.type == AutomationBlockType.LOG_EVENT) {
                             val message = (node.config["message"] ?: node.title).take(500)
                             eventRepository.record(
