@@ -7,37 +7,9 @@ on:
   # the explicit all-branches release verification workflow.
   push:
     branches: ["main"]
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "gradlew*"
-      - "*.gradle*"
-      - "**/*.gradle*"
-      - "*.properties"
-      - "**/*.properties"
-      - "settings.gradle*"
-      - "buildSrc/**"
-      - "build-logic/**"
-      - "scripts/**"
-      - ".github/workflows/**"
-      - ".github/actions/**"
   pull_request:
     branches: ["main"]
     types: [opened, synchronize, reopened]
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "gradlew*"
-      - "*.gradle*"
-      - "**/*.gradle*"
-      - "*.properties"
-      - "**/*.properties"
-      - "settings.gradle*"
-      - "buildSrc/**"
-      - "build-logic/**"
-      - "scripts/**"
-      - ".github/workflows/**"
-      - ".github/actions/**"
   workflow_dispatch:
 env:
   ACTIONS_STEP_DEBUG: "true"

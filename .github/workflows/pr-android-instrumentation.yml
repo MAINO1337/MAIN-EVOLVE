@@ -8,14 +8,6 @@ on:
       - opened
       - synchronize
       - reopened
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "gradlew*"
-      - "*.gradle*"
-      - "*.properties"
-      - "scripts/ci/android-instrumentation.sh"
-      - ".github/workflows/pr-android-instrumentation.yml"
 
 concurrency:
   group: maino-evolve-pr-instrumentation-${{ github.event.pull_request.number }}
