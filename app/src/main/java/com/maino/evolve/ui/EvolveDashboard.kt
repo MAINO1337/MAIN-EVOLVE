@@ -23,6 +23,7 @@ import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.data.WorkflowRunRecord
+import com.maino.evolve.data.WorkflowScheduleRecord
 import com.maino.evolve.engine.PatternDetector
 import com.maino.evolve.engine.SandboxSimulator
 import com.maino.evolve.engine.SimulationResult
@@ -50,6 +51,7 @@ fun EvolveDashboard(
     workflows: List<WorkflowRecord>,
     genomes: List<GenomeRecord>,
     runtimeRunHistory: List<WorkflowRunRecord> = emptyList(),
+    workflowSchedules: List<WorkflowScheduleRecord> = emptyList(),
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
@@ -66,6 +68,7 @@ fun EvolveDashboard(
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
     onRunLocalFlow: (AutomationFlow, Map<String, String>, (SafeFlowExecutionResult) -> Unit) -> Unit,
     onScheduleWorkflow: (String, Long, Long, Int) -> Unit,
+    onCancelSchedule: (String) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     onExportMacroFlow: (AutomationFlow) -> Unit,
@@ -576,6 +579,32 @@ fun EvolveDashboard(
                             }
                             OutlinedButton(onClick = { onDeleteWorkflow(workflow.id) }) { Text("DELETE DRAFT") }
                         }
+                    }
+                }
+            }
+        }
+
+        Text("DURABLE SCHEDULES", style = MaterialTheme.typography.titleMedium)
+        if (workflowSchedules.isEmpty()) {
+            Text("No active workflow schedules.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        } else {
+            workflowSchedules.forEach { schedule ->
+                val scheduledWorkflow = workflows.firstOrNull { it.id == schedule.workflowId }
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(scheduledWorkflow?.name ?: schedule.workflowId, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                            Text(schedule.state, color = if (schedule.state == WorkflowScheduleRecord.RUNNING) Color(0xFF64B5F6) else Color(0xFF8DE6C5), fontSize = 10.sp)
+                        }
+                        Text("Next run: ${formatLearningTimestamp(schedule.nextRunAtMillis)}", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Text("Completed ${schedule.completedRuns} / ${schedule.maximumRuns} runs", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        if (schedule.lastFailure.isNotBlank()) {
+                            Text(schedule.lastFailure, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onCancelSchedule(schedule.id) },
+                            enabled = schedule.state in setOf(WorkflowScheduleRecord.SCHEDULED, WorkflowScheduleRecord.RUNNING)
+                        ) { Text("CANCEL SCHEDULE") }
                     }
                 }
             }
