@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.automation.AutomationFlow
+import com.maino.evolve.engine.SafeFlowExecutionResult
 import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
@@ -61,6 +62,7 @@ fun EvolveDashboard(
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
     onSaveAutomationFlow: (AutomationFlow) -> Unit,
+    onRunLocalFlow: (AutomationFlow, Map<String, String>, (SafeFlowExecutionResult) -> Unit) -> Unit,
     onImportAutomationFlow: () -> Unit,
     onExportAutomationFlow: (AutomationFlow) -> Unit,
     onExportMacroFlow: (AutomationFlow) -> Unit,
@@ -81,6 +83,7 @@ fun EvolveDashboard(
             workflows = workflows,
             onSave = onSaveAutomationFlow,
             onImport = onImportAutomationFlow,
+            onRunLocalFlow = onRunLocalFlow,
             onExport = onExportAutomationFlow,
             onExportMacro = onExportMacroFlow,
             onExportFlo = onExportOriginalFlo,

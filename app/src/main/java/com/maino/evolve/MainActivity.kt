@@ -30,6 +30,9 @@ import com.maino.evolve.automation.AutomationImportResult
 import com.maino.evolve.automation.AutomationImportService
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.MacroDroidStyleAdapter
+import com.maino.evolve.engine.AutomationFlowRuntime
+import com.maino.evolve.engine.AutomationRuntimeActionDispatcher
+import com.maino.evolve.engine.RuntimeActionResult
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.GenomeRepository
@@ -281,6 +284,31 @@ class MainActivity : ComponentActivity() {
                     },
                     onSaveAutomationFlow = { flow ->
                         lifecycleScope.launch { workflowRepository.saveFlow(flow) }
+                    },
+                    onRunLocalFlow = { flow, variables, onComplete ->
+                        lifecycleScope.launch {
+                            val runtime = AutomationFlowRuntime(
+                                actionDispatcher = AutomationRuntimeActionDispatcher { node, runtimeVariables ->
+                                    if (node.type == AutomationBlockType.LOG_EVENT) {
+                                        val message = (node.config["message"] ?: node.title).take(500)
+                                        eventRepository.record(
+                                            type = "WORKFLOW_RUNTIME_LOG",
+                                            source = "AUTOMATION_STUDIO",
+                                            summary = message,
+                                            attributes = flow.id
+                                        )
+                                        RuntimeActionResult(true, "Local event saved to history.")
+                                    } else {
+                                        RuntimeActionResult(
+                                            false,
+                                            "No approved local provider handles ${node.type.name}; device and external actions are blocked."
+                                        )
+                                    }
+                                }
+                            )
+                            val result = runtime.execute(flow, "MANUAL", variables)
+                            onComplete(result)
+                        }
                     },
                     onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
                     onExportAutomationFlow = { flow ->
