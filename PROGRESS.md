@@ -70,3 +70,30 @@ Previous verified integration milestones and historical workflow failures remain
 - Branch CI run [51598336232](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598336232) and Android 14 instrumentation [51598351103](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598351103) were still running when recorded.
 - PR #57 Android 14 instrumentation run [51595830516](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51595830516) remains in progress with no updated timestamp since 13:34:52Z; logs/artifacts were unavailable at the time of inspection. Do not merge PR #57 until the required check resolves.
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+## 2026-12-24 — Android 14 migration regression diagnosed and repaired on PR #57
+
+- Failed instrumentation run [51595830516](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51595830516) was inspected using its uploaded artifact `pr-android-instrumentation-57`.
+- Exact failure: `EvolveDatabaseInstrumentedTest.version4DatabaseMigratesPurposeColumnAndPreservesExistingDraft` created a v4 database and registered only `MIGRATION_4_5`, while the application schema was advanced to v6 and also requires `MIGRATION_5_6`.
+- The new journal's own v5→v6 migration test passed; the defect was the legacy v4 fixture's incomplete migration registration.
+- Fixed the fixture on `feature/persistent-run-journal-recovery` to register both migrations. Fix commit: `204c5993237484b04ef901366e0d3c0fdd984363`.
+- New exact-head Android 14 instrumentation run [51598944689](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598944689) and Branch CI [51598933944](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598933944) were in progress when this register entry was prepared.
+- Previous failed run retained in history; no test assertion removed or weakened.
+
+## 2026-12-24 — Approved runtime dispatch vertical slice (PR #60)
+
+- PR #60: https://github.com/MAINO1337/MAIN-EVOLVE/pull/60
+- Branch: `feature/approved-workflow-dispatch`; latest source/test commit `356f07b55e43448f88deb2e787c56f2c07ba8bd9`.
+- Adds `WorkflowAdmissionPolicy`, `ApprovedWorkflowDispatcher`, and JVM tests.
+- Dispatcher now evaluates explicit lifecycle/current approval, trigger enablement/match, timing, caller concurrency and external capability gates before calling the existing `AutomationFlowRuntime`; applies existing loop/cooldown guard; adds an internal per-workflow active-execution reservation released in `finally`.
+- Tests cover denial before runtime, real validated trigger→END execution, automatic trigger gates, capability/concurrency denial, cooldown and concurrent dispatch reservation.
+- PR #60 remains open and its latest Branch CI [51599039602](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51599039602) was queued. The preceding instrumentation attempt [51599030253](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51599030253) was cancelled after the branch was updated; latest exact-head instrumentation is not yet complete.
+- No progress points awarded until exact-head checks and Android 14 instrumentation pass, merge is completed, and post-merge main CI passes.
+
+## 2026-12-24 — Verification queue snapshot
+
+- PR #59 admission-policy-only Branch CI [51598336232](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598336232) completed successfully; Android 14 instrumentation [51598351103](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598351103) remained in progress.
+- PR #57 corrected migration fixture checks remain pending as above.
+- Main Branch CI for register commit `7506a1bca0dc55ecde6739b55c8d5b26decd2558` run [51598492893](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598492893) was queued.
+- Product score remains 45/100 until an implementation PR is integrated and verified on main. PR #58 is a process-documentation merge and contributes no product points.
+- No APK produced; no physical HONOR GFY-LX2 validation performed.
