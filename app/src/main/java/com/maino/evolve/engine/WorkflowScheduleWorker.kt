@@ -15,7 +15,6 @@ import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.WorkflowRunJournal
 import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.data.WorkflowScheduleRecord
-import com.maino.evolve.data.WorkflowScheduleSpec
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
