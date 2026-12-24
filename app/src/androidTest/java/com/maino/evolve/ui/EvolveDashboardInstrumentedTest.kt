@@ -25,6 +25,57 @@ class EvolveDashboardInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+
+    @Test fun approvedAutomationStudioExposesWorkingScheduleAction() {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER, config = mapOf("event" to "SCHEDULED"))
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val flow = AutomationFlow(
+            id = "approved-schedule-flow",
+            name = "Approved scheduled flow",
+            nodes = listOf(trigger, end),
+            connections = listOf(AutomationConnection(trigger.id, toNodeId = end.id))
+        )
+        val workflow = WorkflowRecord(
+            id = flow.id,
+            name = flow.name,
+            steps = AutomationFlowCodec.encode(flow),
+            createdAt = 1L,
+            status = "APPROVED",
+            origin = "INFERRED",
+            approvedAt = 1L,
+            userPurpose = "Record a scheduled local event."
+        )
+        var scheduledId: String? = null
+        var interval = -1L
+        var maximumRuns = -1
+        composeRule.setContent {
+            MaterialTheme {
+                AutomationStudio(
+                    workflows = listOf(workflow),
+                    onSave = {},
+                    onImport = {},
+                    onExport = {},
+                    onExportMacro = {},
+                    onExportFlo = {},
+                    onRunLocalFlow = { _, _, complete ->
+                        complete(SafeFlowExecutionResult(true, listOf("FLOW END"), emptyMap()))
+                    },
+                    onSchedule = { id, firstRun, repeatInterval, runs ->
+                        scheduledId = id
+                        interval = repeatInterval
+                        maximumRuns = runs
+                        assertTrue(firstRun > 0L)
+                    },
+                    onClose = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("SCHEDULE APPROVED WORKFLOW").performScrollTo().performClick()
+        assertTrue(scheduledId == flow.id)
+        assertTrue(interval == 0L)
+        assertTrue(maximumRuns == 1)
+    }
+
     @Test fun dashboardRendersCoreControlsAndOfflineStatus() {
         val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
         val log = AutomationNode(type = AutomationBlockType.LOG_EVENT, config = mapOf("message" to "instrumented local run"))
@@ -66,6 +117,7 @@ class EvolveDashboardInstrumentedTest {
                         localRunRequested = true
                         complete(SafeFlowExecutionResult(true, listOf("FLOW END"), emptyMap(), stepsExecuted = 3))
                     },
+                    onScheduleWorkflow = { _, _, _, _ -> },
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
                     onExportMacroFlow = {},
