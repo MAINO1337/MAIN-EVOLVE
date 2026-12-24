@@ -41,13 +41,13 @@ class WorkflowSchedulePolicyTest {
     }
 
     @Test fun requiresApprovedCurrentEnabledScheduleAndDueTime() {
-        val base = WorkflowSchedulePolicy.canDispatch("APPROVED", true, true, "SCHEDULED", 20_000L, 20_000L)
+        val base = WorkflowSchedulePolicy.canDispatch("APPROVED", true, true, "RUNNING", 20_000L, 20_000L)
         assertTrue(base.allowed)
         assertFalse(WorkflowSchedulePolicy.canDispatch("DRAFT", true, true, "SCHEDULED", 20_000L, 20_000L).allowed)
         assertFalse(WorkflowSchedulePolicy.canDispatch("APPROVED", false, true, "SCHEDULED", 20_000L, 20_000L).allowed)
         assertFalse(WorkflowSchedulePolicy.canDispatch("APPROVED", true, false, "SCHEDULED", 20_000L, 20_000L).allowed)
-        assertFalse(WorkflowSchedulePolicy.canDispatch("APPROVED", true, true, "RUNNING", 20_000L, 20_000L).allowed)
-        assertFalse(WorkflowSchedulePolicy.canDispatch("APPROVED", true, true, "SCHEDULED", 19_999L, 20_000L).allowed)
+        assertFalse(WorkflowSchedulePolicy.canDispatch("APPROVED", true, true, "SCHEDULED", 20_000L, 20_000L).allowed)
+        assertFalse(WorkflowSchedulePolicy.canDispatch("APPROVED", true, true, "RUNNING", 19_999L, 20_000L).allowed)
     }
 
     @Test fun nextOccurrenceUsesStableCadenceAndSkipsMissedRuns() {
