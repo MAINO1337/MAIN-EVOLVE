@@ -80,7 +80,7 @@ object WorkflowSchedulePolicy {
         nowMillis: Long,
         dueAtMillis: Long
     ): ScheduleDecision {
-        if (scheduleState != "SCHEDULED") return deny("Schedule is not in the SCHEDULED state.")
+        if (scheduleState != "RUNNING") return deny("Schedule must hold the atomic RUNNING claim before dispatch.")
         if (lifecycleStatus != "APPROVED") return deny("Scheduled execution requires an approved workflow.")
         if (!userApprovalCurrent) return deny("Workflow approval is missing or no longer current.")
         if (!triggerEnabled) return deny("Scheduled trigger has been disabled.")
