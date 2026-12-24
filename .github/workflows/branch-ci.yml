@@ -2,8 +2,28 @@
 name: MAINO EVOLVE — Branch Commit Verification
 run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
 on:
+  # Verify main after integration and verify every proposed change at PR level.
+  # Unassociated feature branches remain manually dispatchable and are included in
+  # the explicit all-branches release verification workflow.
   push:
-    branches: ["**"]
+    branches: ["main"]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradlew*"
+      - "*.gradle*"
+      - "**/*.gradle*"
+      - "*.properties"
+      - "**/*.properties"
+      - "settings.gradle*"
+      - "buildSrc/**"
+      - "build-logic/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+      - ".github/actions/**"
+  pull_request:
+    branches: ["main"]
+    types: [opened, synchronize, reopened]
     paths:
       - "app/**"
       - "gradle/**"
@@ -26,7 +46,7 @@ env:
 concurrency:
   # Coalesce rapid commits on one branch: only the newest SHA needs a full verdict.
   # Different branches remain independent; cancelled history stays visible in Actions.
-  group: maino-evolve-branch-ci-${{ github.ref }}
+  group: maino-evolve-branch-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -286,7 +306,7 @@ jobs:
     steps:
       - name: Publish branch and commit verdict
         env:
-          BRANCH: ${{ github.ref_name }}
+          BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
           COMMIT: ${{ github.sha }}
           JVM: ${{ needs.jvm-gradle.result }}
           LINT: ${{ needs.android-lint.result }}
