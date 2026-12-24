@@ -4,6 +4,20 @@ run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
 on:
   push:
     branches: ["**"]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradlew*"
+      - "*.gradle*"
+      - "**/*.gradle*"
+      - "*.properties"
+      - "**/*.properties"
+      - "settings.gradle*"
+      - "buildSrc/**"
+      - "build-logic/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+      - ".github/actions/**"
   workflow_dispatch:
 env:
   ACTIONS_STEP_DEBUG: "true"
@@ -19,6 +33,7 @@ permissions:
   checks: write
 jobs:
   jvm-gradle:
+    if: github.event.created != true
     name: JVM tests + Gradle checks — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -143,6 +158,7 @@ jobs:
   # Emulator-backed instrumentation is centralized in android-ci.yml, whose
   # global matrix caps emulator concurrency. Do not launch one emulator per branch push.
   android-lint:
+    if: github.event.created != true
     name: Android lint — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -264,7 +280,7 @@ jobs:
           retention-days: 14
   branch-verification-summary:
     name: Branch verification verdict — ${{ github.ref_name }}
-    if: always()
+    if: ${{ always() && github.event.created != true }}
     needs: [jvm-gradle, android-lint]
     runs-on: ubuntu-latest
     steps:
