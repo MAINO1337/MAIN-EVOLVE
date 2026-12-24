@@ -103,7 +103,7 @@ class ApprovedWorkflowDispatcher(
             if (runId != null && journal != null) {
                 withContext(NonCancellable) {
                     runCatching {
-                        journal.finish(
+                        journal?.finish(
                             runId = runId,
                             state = WorkflowRunTerminalState.CANCELLED,
                             trace = listOf("Run cancelled before completion.")
@@ -116,7 +116,7 @@ class ApprovedWorkflowDispatcher(
             val reason = failure.message ?: failure.javaClass.simpleName
             if (runId != null && journal != null) {
                 runCatching {
-                    journal.finish(
+                    journal?.finish(
                         runId = runId,
                         state = WorkflowRunTerminalState.BLOCKED,
                         trace = listOf("Execution failed: $reason"),
