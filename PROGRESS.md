@@ -128,3 +128,32 @@ Previous verified integration milestones and historical workflow failures remain
 - New main SHA: `ebfb58b1417d568834b6d94e0527c7a7a827164a`. Post-merge Branch CI is pending; score update is deferred until that run passes.
 - PR #59 is now superseded by the integrated policy+dispatcher implementation and should not be separately merged (avoid duplicate policy class).
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+## 2026-12-24 — Verified product score after journal and dispatch merges
+
+- PR #57 post-merge main Branch CI passed for merge SHA `47b9dfdeff29d2aa1c38199ee6daed0aff3aa43f`: run [51646113176](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646113176).
+- PR #60 post-merge main Branch CI passed for merge SHA `ebfb58b1417d568834b6d94e0527c7a7a827164a`: run [51646194833](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646194833).
+- Main Branch CI passed for progress-register main SHA `b9315cb1e243247d47a17c5ca758991b3de340a2`: run [51646215619](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646215619).
+- Exact-head PR #57 and PR #60 checks passed, including JVM/Gradle, Android lint and Android 14 emulator instrumentation.
+- PR #59 closed as superseded by PR #60; no unique functionality was discarded and duplicate admission-policy implementation was avoided.
+- Verified score updated to **50/100**:
+  - Core/DB 12/20 — Room-backed run journal, migration path, interrupted-run recovery.
+  - Engine/Flow 13/25 — tested admission policy, dispatch boundary, concurrency/cooldown protections.
+  - AI/Observe 8/20.
+  - Interop 6/15.
+  - UI/UX 6/10 — run history surfaced in dashboard.
+  - CI/Tests/APK 5/10.
+- The 5-point increase counts only the merged and passing journal, dispatcher foundation and dashboard history. It does not count unmerged follow-on work.
+
+## 2026-12-24 — PR #61: wire approved dispatcher into Automation Studio and journal
+
+- PR #61: https://github.com/MAINO1337/MAIN-EVOLVE/pull/61
+- Branch: `feature/dispatch-journal-ui-integration`; latest head `9331f694bd5f60d26833cac8c023f6a8dadd4f43`.
+- Routes the actual Automation Studio manual-run callback through `ApprovedWorkflowDispatcher`; removes the direct UI call to `AutomationFlowRuntime.execute`.
+- Adds a small engine-level journal interface backed by the existing Room `WorkflowRunJournal`, persisting RUNNING before runtime and COMPLETED/BLOCKED/CANCELLED afterward. Journal-start failure fails closed; cancellation terminal update uses NonCancellable.
+- Explicit manual Run action is treated as current per-run confirmation for DRAFT manual/imported flows. Automatic dispatch still requires APPROVED lifecycle, enabled/matched trigger and current approval; ARCHIVED workflows are denied even manually.
+- Adds tests for DRAFT manual vs automatic admission, journal start/completion and cancellation, plus archived-workflow rejection.
+- Earlier intermediate commits failed compilation because nullable `WorkflowExecutionJournal?` was dereferenced inside terminal-handler lambdas. Root cause fixed using null-safe calls in commit `9331f694bd5f60d26833cac8c023f6a8dadd4f43`; earlier failures remain in Actions history.
+- Exact-head Branch CI [51646969073](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646969073) and Android 14 instrumentation [51646976973](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646976973) were running when recorded.
+- PR #61 is not merged and earns no points until exact-head checks pass, merge occurs and post-merge main CI passes.
+- Current verified score remains 50/100. No APK produced; no physical HONOR GFY-LX2 validation performed.
