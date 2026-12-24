@@ -33,6 +33,7 @@ import com.maino.evolve.automation.MacroDroidStyleAdapter
 import com.maino.evolve.engine.ApprovedWorkflowDispatcher
 import com.maino.evolve.engine.WorkflowAdmissionRequest
 import com.maino.evolve.engine.WorkflowExecutionJournal
+import com.maino.evolve.engine.WorkflowScheduleCoordinator
 import com.maino.evolve.engine.WorkflowRunTerminalState
 import com.maino.evolve.engine.AutomationFlowRuntime
 import com.maino.evolve.engine.AutomationRuntimeActionDispatcher
@@ -79,6 +80,9 @@ class MainActivity : ComponentActivity() {
         appActivityObservationEnabled = settingsPreferences.getBoolean("app_activity_observation_enabled", false)
         usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         val database = EvolveDatabase.getInstance(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            WorkflowScheduleCoordinator.reconcile(this@MainActivity, database.workflowScheduleDao().getScheduled())
+        }
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val runJournal = WorkflowRunJournal(database.workflowRunDao())
