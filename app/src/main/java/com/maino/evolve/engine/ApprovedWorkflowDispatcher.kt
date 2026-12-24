@@ -69,6 +69,8 @@ class ApprovedWorkflowDispatcher(
             if (journal != null) {
                 runId = try {
                     journal.begin(request.workflowId, flow.name, trigger)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: Exception) {
                     return WorkflowDispatchResult(
                         admission,
@@ -90,6 +92,8 @@ class ApprovedWorkflowDispatcher(
                         trace = result.trace,
                         blockedReason = result.blockedReason
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: Exception) {
                     journalWarning = "Run executed, but terminal history update failed: ${failure.message ?: failure.javaClass.simpleName}"
                 }
