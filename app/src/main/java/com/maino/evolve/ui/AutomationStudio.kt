@@ -530,7 +530,7 @@ fun AutomationStudio(
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("DURABLE SCHEDULE", color = Color(0xFF39D5C8), fontSize = 11.sp)
-                    Text("Only an approved workflow with current approval can be scheduled. WorkManager persists the request across app restarts; missed intervals are skipped, not replayed in a burst.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    Text("Only an approved workflow with current approval can be scheduled. WorkManager persists the request across app restarts; Android may defer execution for Doze or battery policy. Missed intervals are skipped, not replayed in a burst.", color = Color(0xFF91A3AE), fontSize = 10.sp)
                     OutlinedTextField(
                         value = scheduleStartMinutes,
                         onValueChange = { scheduleStartMinutes = it.filter(Char::isDigit).take(6) },
