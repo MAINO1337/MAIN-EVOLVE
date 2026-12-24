@@ -115,3 +115,16 @@ Previous verified integration milestones and historical workflow failures remain
 - Android 14 emulator instrumentation [51599046182](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51599046182): passed.
 - PR #60 became non-mergeable after PR #57 advanced main. Its three-file implementation is being re-based onto current main in a clean integration branch; no duplicate implementation will be merged.
 - PR #59 standalone admission-policy branch has passed exact-head checks [51598336232](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598336232) and Android instrumentation [51598351103](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598351103), but is superseded by PR #60's integrated dispatcher and will not be merged separately.
+
+## 2026-12-24 — PR #60 merged: approved workflow dispatch into runtime
+
+- PR #60 merged successfully with squash commit `ebfb58b1417d568834b6d94e0527c7a7a827164a`.
+- Exact tested head: `356f07b55e43448f88deb2e787c56f2c07ba8bd9`.
+- Branch CI [51599039602](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51599039602): passed all jobs (JVM/Gradle, Android lint, branch verdict).
+- Android 14 emulator instrumentation [51599046182](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51599046182): passed.
+- Integrated `WorkflowAdmissionPolicy` and `ApprovedWorkflowDispatcher` with the existing `AutomationFlowRuntime`. Explicit lifecycle and per-dispatch approval, automatic trigger gates, cooldown/timing, caller concurrency, external capability authorization, internal active-run reservation and loop protection are checked before execution.
+- JVM tests verify rejected requests do not reach runtime, approved flows execute, and trigger/capability/concurrency/cooldown gates behave as intended, including simultaneous dispatch reservation.
+- PR #57 journal integration is already present in main from merge commit `47b9dfdeff29d2aa1c38199ee6daed0aff3aa43f`.
+- New main SHA: `ebfb58b1417d568834b6d94e0527c7a7a827164a`. Post-merge Branch CI is pending; score update is deferred until that run passes.
+- PR #59 is now superseded by the integrated policy+dispatcher implementation and should not be separately merged (avoid duplicate policy class).
+- No APK produced; no physical HONOR GFY-LX2 validation performed.
