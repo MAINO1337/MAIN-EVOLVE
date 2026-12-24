@@ -49,6 +49,7 @@ import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +82,15 @@ class MainActivity : ComponentActivity() {
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val runJournal = WorkflowRunJournal(database.workflowRunDao())
+        val runRecovery = CompletableDeferred<Result<Unit>>()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val recovery = runCatching {
+                runJournal.recoverInterrupted()
+                runJournal.prune()
+                Unit
+            }
+            runRecovery.complete(recovery)
+        }
         val approvedDispatcher = ApprovedWorkflowDispatcher(
             runtimeProvider = { flow ->
                 AutomationFlowRuntime(
@@ -126,10 +136,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         )
-        lifecycleScope.launch(Dispatchers.IO) {
-            runJournal.recoverInterrupted()
-            runJournal.prune()
-        }
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
@@ -345,6 +351,19 @@ class MainActivity : ComponentActivity() {
                     },
                     onRunLocalFlow = { flow, variables, onComplete ->
                         lifecycleScope.launch {
+                            val recovery = runRecovery.await()
+                            if (recovery.isFailure) {
+                                val reason = "Run history recovery failed: ${recovery.exceptionOrNull()?.message ?: "unknown error"}"
+                                onComplete(
+                                    com.maino.evolve.engine.SafeFlowExecutionResult(
+                                        completed = false,
+                                        trace = listOf("BLOCKED: $reason"),
+                                        variables = variables,
+                                        blockedReason = reason
+                                    )
+                                )
+                                return@launch
+                            }
                             val storedWorkflow = workflowRepository.getById(flow.id)
                             val request = WorkflowAdmissionRequest(
                                 workflowId = flow.id,
