@@ -93,7 +93,7 @@ class EvolveDatabaseInstrumentedTest {
         )
         try {
             stored.workflowScheduleDao().insert(record)
-            assertEquals(1, stored.workflowScheduleDao().claimIfDue(record.id, now))
+            assertEquals(1, stored.workflowScheduleDao().claimIfDue(record.id, now, now - 1))
             assertEquals(0, stored.workflowScheduleDao().claimIfDue(record.id, now))
             assertEquals(1, stored.workflowScheduleDao().rescheduleAfterSuccess(
                 record.id, now + WorkflowSchedulePolicyInterval.MINIMUM, 1, now + 10, "run-1"
@@ -119,7 +119,7 @@ class EvolveDatabaseInstrumentedTest {
         )
         database.workflowScheduleDao().insert(record)
         assertEquals(1, database.workflowScheduleDao().cancel(record.id, now))
-        assertEquals(0, database.workflowScheduleDao().claimIfDue(record.id, now + 1))
+        assertEquals(0, database.workflowScheduleDao().claimIfDue(record.id, now + 1, now))
         assertEquals(WorkflowScheduleRecord.CANCELLED, database.workflowScheduleDao().findById(record.id)?.state)
     }
 
