@@ -56,8 +56,19 @@ class WorkflowScheduleWorker(
                 schedules.finish(scheduleId, WorkflowScheduleRecord.BLOCKED, record.completedRuns, now, null, "Workflow no longer exists.")
                 return Result.success()
             }
-            if (workflow.status != "APPROVED" || workflow.approvedAt == null) {
-                schedules.finish(scheduleId, WorkflowScheduleRecord.BLOCKED, record.completedRuns, now, null, "Workflow approval is missing or no longer current.")
+            val eligibility = WorkflowSchedulePolicy.canDispatch(
+                lifecycleStatus = workflow.status,
+                userApprovalCurrent = workflow.approvedAt != null,
+                triggerEnabled = true,
+                scheduleState = record.state,
+                nowMillis = now,
+                dueAtMillis = record.nextRunAtMillis
+            )
+            if (!eligibility.allowed) {
+                schedules.finish(
+                    scheduleId, WorkflowScheduleRecord.BLOCKED, record.completedRuns,
+                    now, null, eligibility.reason
+                )
                 return Result.success()
             }
 
