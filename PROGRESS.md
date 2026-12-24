@@ -49,3 +49,24 @@ Partial-category scoring remains capped at half its category weight. No release 
 ## Historical records
 
 Previous verified integration milestones and historical workflow failures remain in GitHub Actions history. Do not reinterpret old failed, cancelled, skipped or infrastructure-failed runs as passes, and do not erase them from reporting.
+
+## 2026-12-24 — Accelerated delivery playbook
+
+- PR #58: https://github.com/MAINO1337/MAIN-EVOLVE/pull/58
+- Scope: documentation-only; added `docs/ACCELERATED_DELIVERY_PLAYBOOK.md` (126 lines).
+- Exact PR head: `301394a8d23ae233d18026748880086cb6f651f1`.
+- Branch CI run [51598003453](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598003453) passed all three jobs: JVM/Gradle, Android lint and branch verification verdict.
+- Squash merge commit / new main SHA: `a44cbcd05310e390f329ecfb1abf5a6508f86aef`.
+- Post-merge Branch CI run [51598447518](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598447518) was queued when this register entry was prepared; do not record as passed until completed.
+- No product progress points awarded for a process/documentation-only merge. Verified product score remains 45/100.
+- No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+## 2026-12-24 — Scheduler admission policy work in progress
+
+- PR #59: https://github.com/MAINO1337/MAIN-EVOLVE/pull/59
+- Branch: `feature/scheduler-admission-policy`; exact head `51b650a6ed42223b46aea0df70ad1d952655817c`.
+- Added pure Kotlin `WorkflowAdmissionPolicy` and JVM tests for approval lifecycle, current dispatch approval, trigger enablement/match, cooldown eligibility, concurrency, capability authorization, invalid inputs and manual invocation boundaries.
+- This policy is not yet wired to a durable scheduler and earns no integrated points until merged and verified.
+- Branch CI run [51598336232](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598336232) and Android 14 instrumentation [51598351103](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598351103) were still running when recorded.
+- PR #57 Android 14 instrumentation run [51595830516](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51595830516) remains in progress with no updated timestamp since 13:34:52Z; logs/artifacts were unavailable at the time of inspection. Do not merge PR #57 until the required check resolves.
+- No APK produced; no physical HONOR GFY-LX2 validation performed.
