@@ -55,7 +55,7 @@ class AutomationFlowRuntime(
             if (candidate.type.family != "TRIGGER") return@firstOrNull false
             val expected = candidate.config["event"] ?: candidate.config["filter"] ?: candidate.type.name
             trigger == candidate.id || trigger == expected || trigger == candidate.type.name ||
-                (candidate.type == AutomationBlockType.TRIGGER && trigger == "MANUAL")
+                (candidate.type == AutomationBlockType.TRIGGER && trigger in setOf("MANUAL", "SCHEDULED"))
         } ?: return blocked(
             listOf("TRIGGER MISMATCH: no entry accepts '$trigger'."),
             initialVariables,
