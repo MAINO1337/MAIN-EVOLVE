@@ -118,6 +118,7 @@ class EvolveDashboardInstrumentedTest {
                         complete(SafeFlowExecutionResult(true, listOf("FLOW END"), emptyMap(), stepsExecuted = 3))
                     },
                     onScheduleWorkflow = { _, _, _, _ -> },
+                    onCancelSchedule = {},
                     onImportAutomationFlow = {},
                     onExportAutomationFlow = {},
                     onExportMacroFlow = {},
