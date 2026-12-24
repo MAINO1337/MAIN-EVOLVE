@@ -11,7 +11,6 @@ import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlowCodec
 import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
-import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.WorkflowRunJournal
 import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.data.WorkflowScheduleRecord
@@ -82,9 +81,11 @@ class WorkflowScheduleWorker(
 
             val eventRepository = EventRepository(database.eventDao())
             val runJournal = WorkflowRunJournal(database.workflowRunDao())
+            runJournal.recoverStaleScheduled(now, CLAIM_LEASE_MILLIS)
             val dispatcher = ApprovedWorkflowDispatcher(
                 runtimeProvider = { sourceFlow ->
-                    AutomationFlowRuntime(AutomationRuntimeActionDispatcher { node, _ ->
+                    AutomationFlowRuntime(
+                        actionDispatcher = AutomationRuntimeActionDispatcher { node, _ ->
                         if (node.type == AutomationBlockType.LOG_EVENT) {
                             val message = (node.config["message"] ?: node.title).take(500)
                             eventRepository.record(
@@ -97,7 +98,10 @@ class WorkflowScheduleWorker(
                         } else {
                             RuntimeActionResult(false, "No approved local provider handles ${node.type.name}; device and external actions are blocked.")
                         }
-                    })
+                    },
+                        maxSteps = 50,
+                        maxWaitMillis = 5_000L
+                    )
                 },
                 journal = object : WorkflowExecutionJournal {
                     override suspend fun begin(workflowId: String, workflowName: String, trigger: String): String =
