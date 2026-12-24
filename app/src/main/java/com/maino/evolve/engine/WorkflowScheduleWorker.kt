@@ -15,6 +15,8 @@ import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.WorkflowRunJournal
 import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.data.WorkflowScheduleRecord
+import com.maino.evolve.data.WorkflowScheduleSpec
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
@@ -175,6 +177,46 @@ class WorkflowScheduleWorker(
 
 /** Small WorkManager adapter; unique work names plus Room claims prevent duplicate runs. */
 object WorkflowScheduleCoordinator {
+    suspend fun create(
+        context: Context,
+        database: EvolveDatabase,
+        workflowId: String,
+        firstRunAtMillis: Long,
+        intervalMillis: Long = 0L,
+        maximumRuns: Int = 1
+    ): Result<String> {
+        val workflow = database.workflowDao().getById(workflowId)
+            ?: return Result.failure(IllegalArgumentException("Workflow no longer exists."))
+        if (workflow.status != "APPROVED" || workflow.approvedAt == null) {
+            return Result.failure(IllegalStateException("Only currently approved workflows can be scheduled."))
+        }
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis().coerceAtLeast(1L)
+        val spec = WorkflowScheduleSpec(id, workflowId, firstRunAtMillis, intervalMillis, maximumRuns)
+        val validation = WorkflowSchedulePolicy.validate(spec, now)
+        if (!validation.allowed) return Result.failure(IllegalArgumentException(validation.reason))
+        return runCatching {
+            database.workflowScheduleDao().insert(
+                WorkflowScheduleRecord(
+                    id = id,
+                    workflowId = workflowId,
+                    nextRunAtMillis = firstRunAtMillis,
+                    intervalMillis = intervalMillis,
+                    maximumRuns = maximumRuns,
+                    createdAtMillis = now,
+                    updatedAtMillis = now
+                )
+            )
+            enqueue(context, id, firstRunAtMillis)
+            id
+        }
+    }
+
+    suspend fun cancel(context: Context, database: EvolveDatabase, scheduleId: String): Boolean {
+        val changed = database.workflowScheduleDao().cancel(scheduleId, System.currentTimeMillis().coerceAtLeast(1L))
+        if (changed == 1) WorkManager.getInstance(context).cancelUniqueWork(uniqueName(scheduleId))
+        return changed == 1
+    }
     fun enqueue(context: Context, scheduleId: String, dueAtMillis: Long, append: Boolean = false) {
         val delay = (dueAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
         val request = OneTimeWorkRequestBuilder<WorkflowScheduleWorker>()
