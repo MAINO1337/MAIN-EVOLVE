@@ -97,3 +97,21 @@ Previous verified integration milestones and historical workflow failures remain
 - Main Branch CI for register commit `7506a1bca0dc55ecde6739b55c8d5b26decd2558` run [51598492893](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598492893) was queued.
 - Product score remains 45/100 until an implementation PR is integrated and verified on main. PR #58 is a process-documentation merge and contributes no product points.
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+## 2026-12-24 — PR #57 merged: persistent workflow run journal
+
+- PR #57 merged successfully with squash merge commit `47b9dfdeff29d2aa1c38199ee6daed0aff3aa43f`.
+- Exact tested head: `204c5993237484b04ef901366e0d3c0fdd984363`.
+- Branch CI [51598933944](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598933944): passed all jobs (JVM/Gradle, Android lint, branch verdict).
+- Android 14 emulator instrumentation [51598944689](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598944689): passed.
+- Migration fixture repair included the full v4→v5→v6 path; journal migration, DB reopen, interrupted-run recovery and journal invariants were verified by the instrumentation suite.
+- Main SHA immediately after merge: `47b9dfdeff29d2aa1c38199ee6daed0aff3aa43f`. Post-merge main CI must still be checked before awarding points.
+- Product scoring remains 45/100 pending successful post-merge verification.
+
+## 2026-12-24 — Approved dispatcher CI verification
+
+- PR #60 exact head `356f07b55e43448f88deb2e787c56f2c07ba8bd9`.
+- Branch CI [51599039602](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51599039602): passed all jobs (JVM/Gradle, Android lint, branch verdict).
+- Android 14 emulator instrumentation [51599046182](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51599046182): passed.
+- PR #60 became non-mergeable after PR #57 advanced main. Its three-file implementation is being re-based onto current main in a clean integration branch; no duplicate implementation will be merged.
+- PR #59 standalone admission-policy branch has passed exact-head checks [51598336232](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598336232) and Android instrumentation [51598351103](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51598351103), but is superseded by PR #60's integrated dispatcher and will not be merged separately.
