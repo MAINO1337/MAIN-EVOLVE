@@ -18,8 +18,8 @@ interface WorkflowScheduleDao {
     fun observeActive(): Flow<List<WorkflowScheduleRecord>>
 
     /** Compare-and-set claim prevents duplicate workers from dispatching one schedule. */
-    @Query("UPDATE workflow_schedule_records SET state = 'RUNNING', updatedAtMillis = :now WHERE id = :id AND state = 'SCHEDULED' AND nextRunAtMillis <= :now")
-    suspend fun claimIfDue(id: String, now: Long): Int
+    @Query("UPDATE workflow_schedule_records SET state = 'RUNNING', updatedAtMillis = :now WHERE id = :id AND nextRunAtMillis <= :now AND ((state = 'SCHEDULED') OR (state = 'RUNNING' AND updatedAtMillis <= :staleBefore))")
+    suspend fun claimIfDue(id: String, now: Long, staleBefore: Long): Int
 
     @Query("UPDATE workflow_schedule_records SET state = 'SCHEDULED', nextRunAtMillis = :nextRunAt, completedRuns = :completedRuns, updatedAtMillis = :now, lastRunId = :runId, lastFailure = '' WHERE id = :id AND state = 'RUNNING'")
     suspend fun rescheduleAfterSuccess(id: String, nextRunAt: Long, completedRuns: Int, now: Long, runId: String?): Int
