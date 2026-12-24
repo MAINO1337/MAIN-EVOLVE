@@ -31,5 +31,5 @@ interface WorkflowRunDao {
     suspend fun findById(id: String): WorkflowRunRecord?
 
     @Query("DELETE FROM workflow_run_records WHERE updatedAt < :cutoff")
-    suspend fun pruneBefore(cutoff: Long)
+    suspend fun pruneBefore(cutoff: Long): Int
 }
