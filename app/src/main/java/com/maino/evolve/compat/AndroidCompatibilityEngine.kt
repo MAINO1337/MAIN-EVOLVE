@@ -31,8 +31,14 @@ data class DeviceRuntimeInfo(
  */
 class AndroidCompatibilityEngine(context: Context) {
     private val client = ShizukuDeviceControlClient(context)
+    private val restrictionPatches = AndroidRestrictionPatchEngine(context)
 
     fun privilegeState(): ShizukuState = ShizukuTerminal().state()
+
+    fun activateRuntimePatchSession(): AndroidRestrictionPatchEngine.PatchSession =
+        restrictionPatches.activate(privilegeState() == ShizukuState.READY)
+
+    fun deactivateRuntimePatchSession() = restrictionPatches.deactivate()
 
     suspend fun runtimeInfo(): DeviceRuntimeInfo = withContext(Dispatchers.IO) {
         val json = JSONObject(client.service().getRuntimeInfo())
@@ -50,15 +56,41 @@ class AndroidCompatibilityEngine(context: Context) {
         client.service().getWifiState()
     }
 
-    suspend fun setWifiEnabled(enabled: Boolean): DeviceOperationResult =
-        withContext(Dispatchers.IO) { parse(client.service().setWifiEnabled(enabled)) }
+    suspend fun setWifiEnabled(enabled: Boolean): DeviceOperationResult = withContext(Dispatchers.IO) {
+        val direct = runCatching { parse(client.service().setWifiEnabled(enabled)) }
+            .getOrElse { DeviceOperationResult(false, "shizuku_user_service", "UNKNOWN", "UNKNOWN",
+                it.message ?: "Shizuku operation failed.", -1) }
+        if (direct.success) return@withContext direct
+        val handedOff = runCatching {
+            withContext(Dispatchers.Main.immediate) { restrictionPatches.requestWifiUserAction() }
+        }.getOrDefault(false)
+        direct.copy(
+            method = if (handedOff) "settings_panel_handoff" else direct.method,
+            message = if (handedOff) {
+                "Direct Wi-Fi control was denied or unverifiable. Android connectivity controls were opened; user action is required. " + direct.message
+            } else direct.message
+        )
+    }
 
     suspend fun getBluetoothState(): String = withContext(Dispatchers.IO) {
         client.service().getBluetoothState()
     }
 
-    suspend fun setBluetoothEnabled(enabled: Boolean): DeviceOperationResult =
-        withContext(Dispatchers.IO) { parse(client.service().setBluetoothEnabled(enabled)) }
+    suspend fun setBluetoothEnabled(enabled: Boolean): DeviceOperationResult = withContext(Dispatchers.IO) {
+        val direct = runCatching { parse(client.service().setBluetoothEnabled(enabled)) }
+            .getOrElse { DeviceOperationResult(false, "shizuku_user_service", "UNKNOWN", "UNKNOWN",
+                it.message ?: "Shizuku operation failed.", -1) }
+        if (direct.success) return@withContext direct
+        val handedOff = runCatching {
+            withContext(Dispatchers.Main.immediate) { restrictionPatches.requestBluetoothUserAction() }
+        }.getOrDefault(false)
+        direct.copy(
+            method = if (handedOff) "settings_panel_handoff" else direct.method,
+            message = if (handedOff) {
+                "Direct Bluetooth control was denied or unverifiable. Android Bluetooth settings were opened; user action is required. " + direct.message
+            } else direct.message
+        )
+    }
 
     suspend fun readSetting(namespace: String, key: String): String = withContext(Dispatchers.IO) {
         client.service().readSetting(namespace, key)
