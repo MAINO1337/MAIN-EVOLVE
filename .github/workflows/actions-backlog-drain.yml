@@ -1,0 +1,159 @@
+name: MAINO EVOLVE — Actions Backlog Drain
+run-name: Actions backlog drain — ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      batch_size:
+        description: Maximum unresolved jobs to retry in this pass (1–100)
+        required: true
+        default: "25"
+        type: string
+      prune_exact_duplicates:
+        description: Delete only completed runs with an exact equivalent successful run, after archiving metadata
+        required: true
+        default: true
+        type: boolean
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: maino-evolve-actions-backlog-drain
+  cancel-in-progress: false
+jobs:
+  inventory:
+    name: Inventory, preserve, deduplicate and drain outstanding CI work
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Inventory workflow history and build a conservative repair queue
+        id: inventory
+        uses: actions/github-script@v7
+        env:
+          BATCH_SIZE: ${{ inputs.batch_size }}
+          PRUNE_DUPLICATES: ${{ inputs.prune_exact_duplicates }}
+        with:
+          script: |
+            const owner=context.repo.owner, repo=context.repo.repo;
+            const limit=Math.max(1,Math.min(100,Number(process.env.BATCH_SIZE)||25));
+            const prune=process.env.PRUNE_DUPLICATES==='true';
+            const all=[]; let total=0;
+            for(let page=1;page<=100;page++){
+              const response=await github.rest.actions.listWorkflowRunsForRepo({owner,repo,per_page:100,page});
+              if(page===1) total=response.data.total_count;
+              const batch=response.data.workflow_runs||[]; all.push(...batch);
+              if(batch.length<100||all.length>=total) break;
+            }
+            const key=r=>[r.workflow_id,r.head_sha,r.event,r.path].join('|');
+            const groups=new Map();
+            for(const r of all){const k=key(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+            const exactCovered=new Set(), duplicateCandidates=[];
+            for(const group of groups.values()){
+              const passes=group.filter(r=>r.status==='completed'&&r.conclusion==='success')
+                .sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at));
+              if(!passes.length) continue;
+              for(const r of group){
+                if(r.id!==passes[0].id&&r.status==='completed'&&['failure','cancelled'].includes(r.conclusion)){
+                  exactCovered.add(r.id);
+                  duplicateCandidates.push({id:r.id,equivalent_success_run_id:passes[0].id,
+                    workflow_id:r.workflow_id,head_sha:r.head_sha,branch:r.head_branch,
+                    conclusion:r.conclusion,url:r.html_url});
+                }
+              }
+            }
+            const unresolved=all.filter(r=>r.status==='completed'&&['failure','cancelled'].includes(r.conclusion)&&!exactCovered.has(r.id));
+            const coveredByDescendant=new Map(), cache=new Map();
+            const isAncestor=async(oldSha,newSha)=>{
+              const k=oldSha+'...'+newSha;if(cache.has(k))return cache.get(k);
+              try{const c=await github.rest.repos.compareCommits({owner,repo,base:oldSha,head:newSha});
+                const yes=['ahead','identical'].includes(c.data.status);cache.set(k,yes);return yes;
+              }catch(e){core.warning('Ancestry proof unavailable '+k+': '+e.message);return false;}
+            };
+            for(const r of unresolved){
+              const later=all.filter(w=>w.workflow_id===r.workflow_id&&w.path===r.path&&w.head_branch===r.head_branch&&
+                w.status==='completed'&&w.conclusion==='success'&&new Date(w.created_at)>new Date(r.created_at))
+                .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+              for(const w of later){if(await isAncestor(r.head_sha,w.head_sha)){coveredByDescendant.set(r.id,w.id);break;}}
+            }
+            const outstanding=unresolved.filter(r=>!coveredByDescendant.has(r.id));
+            const latestByLane=new Map();
+            for(const r of outstanding){
+              const lane=[r.workflow_id,r.path,r.head_branch].join('|'), prior=latestByLane.get(lane);
+              if(!prior||new Date(r.created_at)>new Date(prior.created_at))latestByLane.set(lane,r);
+            }
+            const repairRuns=[...latestByLane.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+            const ledger={generated_at:new Date().toISOString(),repository:owner+'/'+repo,api_total:total,
+              retrieved:all.length,inventory_complete:all.length===total,
+              counts:{success:all.filter(r=>r.conclusion==='success').length,
+                failure:all.filter(r=>r.conclusion==='failure').length,
+                cancelled:all.filter(r=>r.conclusion==='cancelled').length,
+                active:all.filter(r=>r.status!=='completed').length,
+                exact_duplicate_candidates:duplicateCandidates.length,
+                covered_by_descendant:coveredByDescendant.size,unresolved_unique_lanes:repairRuns.length},
+              exact_duplicate_candidates:duplicateCandidates,
+              descendant_coverage:[...coveredByDescendant.entries()].map(([run_id,covered_by_run_id])=>({run_id,covered_by_run_id})),
+              repair_queue:repairRuns.map(r=>({run_id:r.id,workflow_id:r.workflow_id,workflow:r.name,
+                branch:r.head_branch,sha:r.head_sha,conclusion:r.conclusion,url:r.html_url}))};
+            require('fs').writeFileSync('actions-backlog-ledger.json',JSON.stringify(ledger,null,2));
+            core.setOutput('inventory_complete',String(ledger.inventory_complete));
+            core.setOutput('repair_runs',JSON.stringify(repairRuns.slice(0,limit).map(r=>r.id)));
+            core.setOutput('prune',String(prune));
+            core.info(JSON.stringify(ledger.counts));
+            if(!ledger.inventory_complete)core.setFailed('Incomplete inventory: refusing retries and deletion.');
+      - name: Upload backlog ledger before any destructive action
+        if: steps.inventory.outputs.inventory_complete == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maino-evolve-actions-backlog-ledger-${{ github.run_id }}
+          path: actions-backlog-ledger.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retry failed or cancelled jobs in the selected batch
+        if: steps.inventory.outputs.inventory_complete == 'true'
+        uses: actions/github-script@v7
+        env:
+          REPAIR_RUNS: ${{ steps.inventory.outputs.repair_runs }}
+        with:
+          script: |
+            const owner=context.repo.owner,repo=context.repo.repo;
+            const ids=JSON.parse(process.env.REPAIR_RUNS||'[]');
+            let retried=0,manual=0;
+            for(const run_id of ids){
+              const response=await github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id,per_page:100});
+              const jobs=response.data.jobs||[];
+              const retryable=jobs.filter(j=>j.status==='completed'&&['failure','cancelled'].includes(j.conclusion));
+              if(!retryable.length){manual++;core.warning('No retryable job in run '+run_id+'; retained for manual review.');continue;}
+              for(const job of retryable){
+                try{await github.rest.actions.reRunJobForWorkflowRun({owner,repo,job_id:job.id});
+                  core.info('Retry queued: job '+job.id+' '+job.name+' run '+run_id);retried++;
+                }catch(e){core.warning('Retry rejected for job '+job.id+': '+e.message);}
+              }
+            }
+            core.notice('Retry requests accepted: '+retried+'; manual-review runs: '+manual+'.');
+      - name: Delete only exact duplicates covered by a successful equivalent
+        if: steps.inventory.outputs.inventory_complete == 'true' && steps.inventory.outputs.prune == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs=require('fs'),owner=context.repo.owner,repo=context.repo.repo;
+            const ledger=JSON.parse(fs.readFileSync('actions-backlog-ledger.json','utf8'));
+            if(!ledger.inventory_complete)throw new Error('Refusing deletion: incomplete inventory.');
+            let deleted=0,retained=0;
+            for(const candidate of ledger.exact_duplicate_candidates){
+              const [oldResponse,passResponse]=await Promise.all([
+                github.rest.actions.getWorkflowRun({owner,repo,run_id:candidate.id}),
+                github.rest.actions.getWorkflowRun({owner,repo,run_id:candidate.equivalent_success_run_id})]);
+              const old=oldResponse.data,pass=passResponse.data;
+              const exact=old.workflow_id===pass.workflow_id&&old.head_sha===pass.head_sha&&
+                old.event===pass.event&&old.path===pass.path&&old.status==='completed'&&
+                ['failure','cancelled'].includes(old.conclusion)&&pass.status==='completed'&&pass.conclusion==='success';
+              if(!exact){retained++;continue;}
+              const [oldJobs,passJobs]=await Promise.all([
+                github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id:old.id,per_page:100}),
+                github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id:pass.id,per_page:100})]);
+              const passNames=new Set((passJobs.data.jobs||[]).map(j=>j.name));
+              const oldNames=(oldJobs.data.jobs||[]).map(j=>j.name);
+              if(!oldNames.length||oldNames.some(n=>!passNames.has(n))){retained++;continue;}
+              await github.rest.actions.deleteWorkflowRun({owner,repo,run_id:old.id});
+              core.info('Deleted exact duplicate '+old.id+'; successful equivalent '+pass.id+' retained.');deleted++;
+            }
+            core.notice('Exact duplicate runs deleted: '+deleted+'; retained after recheck: '+retained+'. Unique/unresolved work was never deleted.');
