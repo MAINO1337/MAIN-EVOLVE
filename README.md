@@ -19,7 +19,7 @@ A local-first Android automation research and creation environment.
 - Automation Studio with a native typed flow graph, block palette, editable parameters, sequential connectors, saved-flow selection, structural validation, and JSON import/export.
 - MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
 - LlamaLab Automate .flo v114 partial decoder with bounded object-graph parsing, back-reference handling, a small verified serializer registry, conservative conversion of supported blocks into native drafts, and preservation of original source bytes.
-- Native legacy APK installer handoff based on Android's Package Installer. It uses the system install flow, requires the user to permit installs from EVOLVE where Android requires it, and leaves final package approval to Android; the original Automate extension APK is not embedded or executed.
+- Legacy-extension compatibility research: Automate Legacy is a separate LlamaLab add-on service for selected deprecated Android capabilities and its package-install workaround. It is not the Automate engine and is not a general-purpose SDK for third-party apps; EVOLVE will implement equivalent capabilities natively through its own permissioned Shizuku bridge rather than bundle or impersonate Automate.
 - Mandatory Shizuku access gate: the EVOLVE dashboard remains locked until the Shizuku service is running and this app is explicitly authorised. Binder lifecycle changes refresh the gate automatically. The integration includes a read-only allow-listed diagnostic terminal and a separately configured Rish script/DEX command bridge.
 
 ## Important compatibility boundaries
