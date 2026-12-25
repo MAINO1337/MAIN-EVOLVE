@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run one independently reportable JVM test shard, or focused release-variant compilation.
+# Run one independently reportable JVM test shard, or release-variant unit tests.
 set -euo pipefail
 bash scripts/ci/validate-jvm-test-shards.sh
 shard="${1:-}"

@@ -310,7 +310,7 @@ jobs:
             sudo udevadm trigger --name-match=kvm
             ls -l /dev/kvm
           else
-            echo "::warning::/dev/kvm is unavailable; emulator will use the cached snapshot and software fallback."
+            echo "::warning::/dev/kvm is unavailable; emulator will use the software CPU emulation (TCG) fallback."
           fi
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
