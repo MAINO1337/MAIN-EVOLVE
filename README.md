@@ -20,6 +20,7 @@ A local-first Android automation research and creation environment.
 - MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
 - LlamaLab Automate .flo v114 partial decoder with bounded object-graph parsing, back-reference handling, a small verified serializer registry, conservative conversion of supported blocks into native drafts, and preservation of original source bytes.
 - Legacy-extension compatibility research: Automate Legacy is a separate LlamaLab add-on service for selected deprecated Android capabilities and its package-install workaround. It is not the Automate engine and is not a general-purpose SDK for third-party apps; EVOLVE will implement equivalent capabilities natively through its own permissioned Shizuku bridge rather than bundle or impersonate Automate.
+- Shizuku UserService compatibility engine: native AIDL service executes explicit, allow-listed privileged operations without requiring manually installed Rish files. Initial capabilities include verified Wi-Fi enable/disable with `cmd wifi` then `svc wifi` fallback, Bluetooth enable/disable through `svc bluetooth`, read-only allow-listed settings, and bounded verified writes for selected display settings.
 - Mandatory Shizuku access gate: the EVOLVE dashboard remains locked until the Shizuku service is running and this app is explicitly authorised. Binder lifecycle changes refresh the gate automatically. The integration includes a read-only allow-listed diagnostic terminal and a separately configured Rish script/DEX command bridge.
 
 ## Important compatibility boundaries
@@ -30,6 +31,7 @@ A local-first Android automation research and creation environment.
 - Rish script and DEX files can be installed into app-private storage. The current checks validate basic file structure, not cryptographic authenticity; use files obtained from a trusted official Shizuku distribution. Rish commands require individual confirmation and are not restricted to the diagnostic allow-list.
 - The app can install a Rish script and DEX into app-private storage and run user-entered commands after per-command confirmation. This path is separate from the read-only diagnostic allow-list and can cause side effects within the current Shizuku privilege level. The process bridge has a 15-second timeout and a 12,000-character output cap; UserService migration and device-specific compatibility verification remain outstanding.
 - Real-world workflow execution is not enabled. The simulator operates only on in-memory virtual state and rejects external side effects.
+- Device-control operations are an initial compatibility layer, not universal Android bypasses. Wi-Fi/Bluetooth command availability and verification output vary by Android release and OEM. Shell UID is not root; operations requiring root, system signing, device-owner status or user confirmation remain unavailable. Hardware verification is pending.
 
 ## Safety and privacy
 
