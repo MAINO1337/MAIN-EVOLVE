@@ -33,6 +33,10 @@ interface WorkflowScheduleDao {
     @Query("UPDATE workflow_schedule_records SET state = 'CANCELLED', updatedAtMillis = :now WHERE id = :id AND state IN ('SCHEDULED', 'RUNNING')")
     suspend fun cancel(id: String, now: Long): Int
 
-    @Query("SELECT * FROM workflow_schedule_records WHERE state = 'SCHEDULED' ORDER BY nextRunAtMillis")
-    suspend fun getScheduled(): List<WorkflowScheduleRecord>
+    /**
+     * Returns rows that startup can safely enqueue: scheduled work and RUNNING
+     * claims whose worker lease has expired. Fresh RUNNING claims remain untouched.
+     */
+    @Query("SELECT * FROM workflow_schedule_records WHERE state = 'SCHEDULED' OR (state = 'RUNNING' AND updatedAtMillis <= :staleBefore) ORDER BY nextRunAtMillis")
+    suspend fun getRecoverable(staleBefore: Long): List<WorkflowScheduleRecord>
 }

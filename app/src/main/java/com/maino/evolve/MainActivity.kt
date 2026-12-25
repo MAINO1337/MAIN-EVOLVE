@@ -34,6 +34,7 @@ import com.maino.evolve.engine.ApprovedWorkflowDispatcher
 import com.maino.evolve.engine.WorkflowAdmissionRequest
 import com.maino.evolve.engine.WorkflowExecutionJournal
 import com.maino.evolve.engine.WorkflowScheduleCoordinator
+import com.maino.evolve.engine.WorkflowScheduleWorker
 import com.maino.evolve.engine.WorkflowRunTerminalState
 import com.maino.evolve.engine.AutomationFlowRuntime
 import com.maino.evolve.engine.AutomationRuntimeActionDispatcher
@@ -81,7 +82,10 @@ class MainActivity : ComponentActivity() {
         usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         val database = EvolveDatabase.getInstance(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
-            WorkflowScheduleCoordinator.reconcile(this@MainActivity, database.workflowScheduleDao().getScheduled())
+            val reconciliationNow = System.currentTimeMillis().coerceAtLeast(1L)
+            val staleBefore = (reconciliationNow - WorkflowScheduleWorker.CLAIM_LEASE_MILLIS).coerceAtLeast(0L)
+            val recoverableSchedules = database.workflowScheduleDao().getRecoverable(staleBefore)
+            WorkflowScheduleCoordinator.reconcile(this@MainActivity, recoverableSchedules, reconciliationNow)
         }
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())

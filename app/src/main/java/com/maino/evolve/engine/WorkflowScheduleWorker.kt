@@ -246,9 +246,21 @@ object WorkflowScheduleCoordinator {
         WorkManager.getInstance(context).cancelUniqueWork(uniqueName(scheduleId))
     }
 
-    fun reconcile(context: Context, records: List<WorkflowScheduleRecord>) {
-        records.filter { it.state == WorkflowScheduleRecord.SCHEDULED }
-            .forEach { enqueue(context, it.id, it.nextRunAtMillis) }
+    /**
+     * Re-enqueue scheduled rows and expired RUNNING claims after process recovery.
+     * Unique work plus the Room compare-and-set claim prevents duplicate dispatch.
+     */
+    fun reconcile(
+        context: Context,
+        records: List<WorkflowScheduleRecord>,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val staleBefore = (nowMillis.coerceAtLeast(1L) - WorkflowScheduleWorker.CLAIM_LEASE_MILLIS)
+            .coerceAtLeast(0L)
+        records.filter { record ->
+            record.state == WorkflowScheduleRecord.SCHEDULED ||
+                (record.state == WorkflowScheduleRecord.RUNNING && record.updatedAtMillis <= staleBefore)
+        }.forEach { enqueue(context, it.id, it.nextRunAtMillis) }
     }
 
     private fun uniqueName(scheduleId: String) = "maino-workflow-schedule-$scheduleId"

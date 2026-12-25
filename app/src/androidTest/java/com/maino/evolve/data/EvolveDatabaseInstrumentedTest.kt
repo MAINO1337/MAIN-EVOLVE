@@ -189,4 +189,38 @@ class EvolveDatabaseInstrumentedTest {
             context.deleteDatabase(databaseName)
         }
     }
+
+    @Test fun startupRecoveryIncludesScheduledAndExpiredRunningClaimsOnly() = runBlocking {
+        val leaseMillis = 15L * 60L * 1000L
+        val now = 2_000_000L
+        val staleBefore = now - leaseMillis
+        database.workflowScheduleDao().insert(
+            WorkflowScheduleRecord(
+                id = "scheduled", workflowId = "workflow-1",
+                nextRunAtMillis = now + 60_000L,
+                createdAtMillis = now - 100L, updatedAtMillis = now - 100L
+            )
+        )
+        database.workflowScheduleDao().insert(
+            WorkflowScheduleRecord(
+                id = "expired-running", workflowId = "workflow-2",
+                nextRunAtMillis = now - 60_000L, state = WorkflowScheduleRecord.RUNNING,
+                createdAtMillis = now - leaseMillis - 1_000L,
+                updatedAtMillis = staleBefore - 1L
+            )
+        )
+        database.workflowScheduleDao().insert(
+            WorkflowScheduleRecord(
+                id = "fresh-running", workflowId = "workflow-3",
+                nextRunAtMillis = now - 60_000L, state = WorkflowScheduleRecord.RUNNING,
+                createdAtMillis = now - 1_000L,
+                updatedAtMillis = staleBefore + 1L
+            )
+        )
+
+        val recoverable = database.workflowScheduleDao().getRecoverable(staleBefore)
+
+        assertEquals(setOf("scheduled", "expired-running"), recoverable.map { it.id }.toSet())
+    }
+
 }
