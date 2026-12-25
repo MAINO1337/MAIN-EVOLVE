@@ -1,4 +1,4 @@
-# Shared pass ledger: bump the v6 shared contract when test commands or runtime configuration change.
+# Shared pass ledger: bump the v7 shared contract when test commands or runtime configuration change.
 name: MAINO EVOLVE — Branch Commit Verification
 run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
 on:
