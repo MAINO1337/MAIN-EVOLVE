@@ -27,6 +27,8 @@ class DeviceControlPolicyTest {
         assertEquals("ENABLED", DeviceControlPolicy.parseWifiState("Wi-Fi is enabled"))
         assertEquals("DISABLED", DeviceControlPolicy.parseWifiState("Wi-Fi is disabled"))
         assertEquals("ENABLED", DeviceControlPolicy.parseWifiState("mWifiEnabled: true"))
+        assertEquals("DISABLED", DeviceControlPolicy.parseWifiState("Wi-Fi is not enabled"))
+        assertEquals("DISABLED", DeviceControlPolicy.parseWifiState("Wi-Fi is enabled\nmWifiEnabled: false"))
         assertNull(DeviceControlPolicy.parseWifiState("permission denied"))
     }
 
