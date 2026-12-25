@@ -37,8 +37,8 @@ class DeviceControlUserService : IDeviceControlService.Stub {
         val before = readWifiState()
         if (before == target) return operation(true, "already_in_target_state", before, before, "Wi-Fi was already $target.", 0)
         val attempts = listOf(
-            "cmd_wifi" to listOf("cmd", "wifi", "set-wifi-enabled", if (enabled) "enabled" else "disabled"),
-            "svc_wifi" to listOf("svc", "wifi", if (enabled) "enable" else "disable")
+            "cmd_wifi" to listOf("/system/bin/cmd", "wifi", "set-wifi-enabled", if (enabled) "enabled" else "disabled"),
+            "svc_wifi" to listOf("/system/bin/svc", "wifi", if (enabled) "enable" else "disable")
         )
         var lastExit = -1
         var lastOutput = ""
@@ -61,7 +61,7 @@ class DeviceControlUserService : IDeviceControlService.Stub {
         val target = if (enabled) "ENABLED" else "DISABLED"
         val before = readBluetoothState()
         if (before == target) return operation(true, "already_in_target_state", before, before, "Bluetooth was already $target.", 0)
-        val result = execute(listOf("svc", "bluetooth", if (enabled) "enable" else "disable"))
+        val result = execute(listOf("/system/bin/svc", "bluetooth", if (enabled) "enable" else "disable"))
         val after = awaitBluetoothState(target)
         val success = after == target
         return operation(success, "svc_bluetooth", before, after,
@@ -72,7 +72,7 @@ class DeviceControlUserService : IDeviceControlService.Stub {
 
     override fun readSetting(namespace: String, key: String): String {
         if (!DeviceControlPolicy.isReadableSetting(namespace, key)) return "ERROR: setting is not on the read allow-list"
-        val result = execute(listOf("settings", "get", namespace, key))
+        val result = execute(listOf("/system/bin/settings", "get", namespace, key))
         return if (result.exitCode == 0) result.output.trim().take(500) else "ERROR: " + result.output.take(500)
     }
 
@@ -81,7 +81,7 @@ class DeviceControlUserService : IDeviceControlService.Stub {
             return operation(false, "settings_put", "NOT_READ", "NOT_VERIFIED", "Setting or value is not on the write allow-list.", -1)
         }
         val before = readSetting(namespace, key)
-        val command = execute(listOf("settings", "put", namespace, key, value))
+        val command = execute(listOf("/system/bin/settings", "put", namespace, key, value))
         val after = readSetting(namespace, key)
         val success = command.exitCode == 0 && after == value
         return operation(success, "settings_put", before, after,
@@ -90,14 +90,14 @@ class DeviceControlUserService : IDeviceControlService.Stub {
     }
 
     private fun readWifiState(): String {
-        val status = execute(listOf("cmd", "wifi", "status"))
+        val status = execute(listOf("/system/bin/cmd", "wifi", "status"))
         DeviceControlPolicy.parseWifiState(status.output)?.let { return it }
-        val dump = execute(listOf("dumpsys", "wifi"))
+        val dump = execute(listOf("/system/bin/dumpsys", "wifi"))
         return DeviceControlPolicy.parseWifiState(dump.output) ?: "UNKNOWN"
     }
 
     private fun readBluetoothState(): String {
-        val dump = execute(listOf("dumpsys", "bluetooth_manager"))
+        val dump = execute(listOf("/system/bin/dumpsys", "bluetooth_manager"))
         return DeviceControlPolicy.parseBluetoothState(dump.output) ?: "UNKNOWN"
     }
 
