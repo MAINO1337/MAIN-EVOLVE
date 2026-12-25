@@ -18,8 +18,6 @@ permissions:
   checks: write
 
 env:
-  ACTIONS_STEP_DEBUG: "true"
-  ACTIONS_RUNNER_DEBUG: "true"
   MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 
 jobs:
@@ -38,7 +36,7 @@ jobs:
         uses: actions/github-script@v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          PASS_CHECK_NAME: "MAINO EVOLVE PR PASS v1 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -65,12 +63,14 @@ jobs:
             }
 
       - name: Set up Java 17
+        if: steps.pass-check.outputs.reused != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 8.9
+        if: steps.pass-check.outputs.reused != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
