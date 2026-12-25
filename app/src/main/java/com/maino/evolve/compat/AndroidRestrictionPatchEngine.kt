@@ -29,14 +29,14 @@ class AndroidRestrictionPatchEngine(context: Context) {
     private var session: PatchSession? = null
 
     fun activate(shizukuReady: Boolean): PatchSession {
-        val active = shizukuReady
+        val active = AndroidRestrictionPatchPolicy.mayExposeFullCapabilityMode(shizukuReady)
         return PatchSession(
             active = active,
             sdk = Build.VERSION.SDK_INT,
             manufacturer = Build.MANUFACTURER,
             model = Build.MODEL,
             shizukuRequired = true,
-            status = if (active) "ACTIVE" else "WAITING_FOR_SHIZUKU"
+            status = AndroidRestrictionPatchPolicy.sessionState(shizukuReady).name
         ).also { session = it }
     }
 
