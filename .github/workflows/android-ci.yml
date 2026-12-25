@@ -1,4 +1,4 @@
-# Shared pass ledger: bump the v8 contract when test commands or runtime configuration change.
+# Shared pass ledger: JVM v8; Android instrumentation v9. Bump suite contracts independently.
 name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
 run-name: MAJOR VERIFICATION — All Branches, All Suites
@@ -11,19 +11,8 @@ env:
   MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 
 on:
+  # Expensive all-branch audit is opt-in. Normal pushes run PR/main-scoped checks.
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/android-ci.yml"
-      - ".github/workflows/branch-ci.yml"
-      - ".github/workflows/pr-android-instrumentation.yml"
-      - "app/**"
-      - "gradle/**"
-      - "**/*.gradle*"
-      - "**/*.properties"
-      - "gradlew*"
 
 concurrency:
   group: maino-evolve-major-verification-${{ github.ref }}
@@ -231,7 +220,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v9 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -319,7 +308,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
           emulator-boot-timeout: 1200
           channel: stable
           script: bash .maino-ci/scripts/ci/android-instrumentation.sh
@@ -331,7 +320,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v9 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             try {

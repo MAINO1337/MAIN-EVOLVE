@@ -1,6 +1,9 @@
 name: MAINO EVOLVE — PR Android Instrumentation
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -10,7 +13,7 @@ on:
       - reopened
 
 concurrency:
-  group: maino-evolve-pr-instrumentation-${{ github.event.pull_request.number }}
+  group: maino-evolve-instrumentation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -29,14 +32,14 @@ jobs:
       - name: Checkout exact pull request commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Check for an exact reusable Android 14 instrumentation pass
         id: pass-check
         uses: actions/github-script@v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v9 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -85,7 +88,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
           emulator-boot-timeout: 1200
           channel: stable
           script: bash scripts/ci/android-instrumentation.sh
@@ -95,9 +98,9 @@ jobs:
         uses: actions/github-script@v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          PASS_CHECK_NAME: "MAINO EVOLVE PR PASS v1 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
-          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
-          TARGET_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v9 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         with:
           script: |
             try {
@@ -123,7 +126,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pr-android-instrumentation-${{ github.event.pull_request.number }}
+          name: android-instrumentation-${{ github.event.pull_request.number || github.run_id }}
           path: |
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
