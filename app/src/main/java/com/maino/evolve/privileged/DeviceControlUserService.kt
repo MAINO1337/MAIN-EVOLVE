@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Runs inside Shizuku's UserService process (shell UID when Shizuku was started through ADB).
  * Only fixed, allow-listed operations are exposed over AIDL; no arbitrary command endpoint exists.
  */
+@Keep
 class DeviceControlUserService : IDeviceControlService.Stub {
     constructor() : super()
 
