@@ -51,11 +51,25 @@ Partial-category scoring remains capped at half its category weight. No release 
 - The manual all-branches audit remains available. Its summary now aggregates all five JVM shards per branch and blocks its downstream artifact step on any missing or failed shard, instrumentation or lint result. Aggregation logic was locally exercised; the manual all-branches workflow itself was not dispatched in this batch.
 - No JVM test suite was removed; release-variant unit tests remain. No release APK was produced and no physical HONOR GFY-LX2 validation is claimed.
 - This is CI/process acceleration only. Per the scoring policy, no product points are awarded; verified product score remains **50/100**.
-- PR #61, #62 and #64 remain open and are now based on the previous main SHA `2443d1e23a34ed01793018fed487a4581c85e152`. They are non-mergeable against current main. Rebase PR #61 first, then rebase/retarget dependent PR #62; rebase PR #64 independently.
+- PR #61, #62 and #64 remain open and are based on the previous main SHA `2443d1e23a34ed01793018fed487a4581c85e152`; they are behind current main. Rebase PR #61 first, then rebase/retarget dependent PR #62; rebase PR #64 independently.
+
+## 2026-12-25 — PR #66 merged: stable reusable-pass fingerprints
+
+- PR #66: https://github.com/MAINO1337/MAIN-EVOLVE/pull/66
+- Exact tested PR head: `120e04a53dec46317ef18956c37902e42ef99bb4`.
+- Squash merge commit / main SHA: `b7a16e291551a8a69c749717bf97ff56be70682a`.
+- PR Branch CI [51817949266](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51817949266): all five JVM shards, release-variant unit tests, Android lint and aggregate verdict passed.
+- PR Android instrumentation [51817949262](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51817949262): full suite passed, 14/14 tests.
+- Stable tracked-source fingerprint `50b468b061f6869a08100ddae403fb92196da7ea19b178a3f3fe8d1e40733336` was identical at pass lookup and post-test recording for JVM data, lint and Android instrumentation. Generated `app/build` outputs no longer invalidate the pass key.
+- Post-merge main Branch CI [51818254427](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51818254427): all five JVM shards and Android lint reused their successful PR results. Java setup, Gradle setup, test execution and lint execution were skipped.
+- Post-merge main full-main instrumentation [51818254399](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51818254399): full gate passed, 14/14 tests; emulator boot 24.2 seconds and instrumentation Gradle task 24 seconds.
+- Older branches without the fingerprint helper use the inline tracked-file fallback; the manual all-branches audit remains compatible.
+- This confirms both selective test execution and stable cross-commit pass reuse. No tests were removed or weakened.
+- CI-only changes: verified product score remains **50/100**. No release APK or physical-device validation is claimed.
 
 ## Remaining release blockers and next priorities
 
-1. Rebase PR #61 onto `eee0efe36661d9cca09c8288bb7d7c83e273fcda`, verify its exact head and Android instrumentation, then integrate PR #62 in dependency order. Rebase and verify PR #64 separately.
+1. Rebase PR #61 onto current main, verify its exact head and Android instrumentation, then integrate PR #62 in dependency order. Rebase and verify PR #64 separately.
 2. Extend the local runtime with durable execution state, cancellation/recovery semantics and scheduler admission, preserving explicit approval gates.
 3. Wire approved Android capability providers one at a time with permission/capability checks, audit trail and fail-closed fallback.
 4. Complete Automate .flo decoding and export/round-trip diagnostics; retain opaque blocks losslessly.
