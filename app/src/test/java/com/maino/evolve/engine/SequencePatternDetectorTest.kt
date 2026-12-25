@@ -132,8 +132,8 @@ class SequencePatternDetectorTest {
     @Test fun highConfidenceRequiresRepeatedSpecificEvidence() {
         val events = buildList {
             repeat(8) { index ->
-                add(DeviceEvent("a$index", "A", "test", index * 2_000L + 1_000L, ""))
-                add(DeviceEvent("b$index", "B", "test", index * 2_000L + 2_000L, ""))
+                add(DeviceEvent("a$index", "A", "test", index * 3_600_000L + 1_000L, ""))
+                add(DeviceEvent("b$index", "B", "test", index * 3_600_000L + 2_000L, ""))
             }
         }
         val pattern = SequencePatternDetector().detect(events).single()
