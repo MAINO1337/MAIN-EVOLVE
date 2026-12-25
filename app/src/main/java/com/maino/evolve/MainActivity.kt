@@ -46,6 +46,7 @@ import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
+import com.maino.evolve.ui.ShizukuRequiredGate
 import com.maino.evolve.compat.AndroidCompatibilityEngine
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -78,14 +79,17 @@ class MainActivity : ComponentActivity() {
     }
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
+        compatibilityEngine.activateRuntimePatchSession()
         if (shizukuState == "READY") refreshDeviceState()
     }
     private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
         shizukuState = ShizukuTerminal().state().name
+        compatibilityEngine.activateRuntimePatchSession()
         if (shizukuState == "READY") refreshDeviceState()
     }
     private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
         shizukuState = ShizukuTerminal().state().name
+        compatibilityEngine.deactivateRuntimePatchSession()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -159,6 +163,7 @@ class MainActivity : ComponentActivity() {
         Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
         Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
         shizukuState = ShizukuTerminal().state().name
+        compatibilityEngine.activateRuntimePatchSession()
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
@@ -330,7 +335,8 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xFF080D12),
                 surface = Color(0xFF101820)
             )) {
-                EvolveDashboard(
+                if (shizukuState == "READY") {
+                    EvolveDashboard(
                     events = events,
                     learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
@@ -515,6 +521,20 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     )
+                } else {
+                    ShizukuRequiredGate(
+                        state = shizukuState,
+                        onRequestPermission = {
+                            runCatching { ShizukuTerminal().requestPermission() }
+                                .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                        },
+                        onRetry = {
+                            shizukuState = ShizukuTerminal().state().name
+                            compatibilityEngine.activateRuntimePatchSession()
+                            if (shizukuState == "READY") refreshDeviceState()
+                        }
+                    )
+                }
             }
         }
     }
@@ -598,7 +618,10 @@ class MainActivity : ComponentActivity() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
         Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
-        if (::compatibilityEngine.isInitialized) compatibilityEngine.close()
+        if (::compatibilityEngine.isInitialized) {
+            compatibilityEngine.deactivateRuntimePatchSession()
+            compatibilityEngine.close()
+        }
         super.onDestroy()
     }
 
