@@ -42,7 +42,6 @@ import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
-import com.maino.evolve.ui.ShizukuAccessGate
 import com.maino.evolve.compat.AndroidCompatibilityEngine
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
@@ -276,8 +275,7 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xFF080D12),
                 surface = Color(0xFF101820)
             )) {
-                if (shizukuState == "READY") {
-                    EvolveDashboard(
+                EvolveDashboard(
                     events = events,
                     learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
@@ -480,20 +478,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     )
-                } else {
-                    ShizukuAccessGate(
-                        state = shizukuState,
-                        onLaunchShizuku = {
-                            val launchIntent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                            if (launchIntent != null) startActivity(launchIntent)
-                            else Toast.makeText(this@MainActivity, "Install Shizuku, start its service, then return to MAINO EVOLVE.", Toast.LENGTH_LONG).show()
-                        },
-                        onRequestPermission = {
-                            runCatching { ShizukuTerminal().requestPermission() }
-                                .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
-                        }
-                    )
-                }
             }
         }
     }
