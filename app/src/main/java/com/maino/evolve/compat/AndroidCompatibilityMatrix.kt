@@ -23,7 +23,7 @@ object AndroidCompatibilityMatrix {
                 "Shizuku UserService: cmd wifi, then svc wifi; verify with cmd wifi status/dumpsys wifi",
                 "Command support and output differ across Android releases and OEM builds."),
             CapabilityDescriptor("bluetooth.toggle", "Bluetooth enable/disable",
-                if (privileged && sdk >= 33) CapabilityAvailability.AVAILABLE else if (privileged) CapabilityAvailability.UNSUPPORTED else CapabilityAvailability.REQUIRES_SHIZUKU,
+                if (privileged) CapabilityAvailability.AVAILABLE else CapabilityAvailability.REQUIRES_SHIZUKU,
                 "Shizuku UserService: svc bluetooth; verify with dumpsys bluetooth_manager",
                 "Some OEM builds restrict the shell command or expose different diagnostic output."),
             CapabilityDescriptor("settings.read", "Allow-listed system settings read",
