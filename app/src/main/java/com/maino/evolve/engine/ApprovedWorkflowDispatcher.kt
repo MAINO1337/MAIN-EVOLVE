@@ -57,6 +57,7 @@ class ApprovedWorkflowDispatcher(
         )
 
         var runId: String? = null
+        var runtimeInvocationStarted = false
         try {
             val throttle = guard.canExecute(
                 workflowId = request.workflowId,
@@ -79,10 +80,15 @@ class ApprovedWorkflowDispatcher(
                 }
             }
 
-            // Record the admitted attempt before execution so repeated triggers cannot
-            // race through the in-memory loop guard while a flow is still running.
+            // Construct the runtime before consuming the cooldown/loop window. A
+            // provider failure is a failed start, not an attempted execution.
+            val runtime = runtimeProvider(flow)
+
+            // Record the admitted attempt immediately before invoking the runtime so
+            // repeated triggers cannot race through the in-memory loop guard.
             guard.recordExecution(request.workflowId, request.nowMillis)
-            val result = runtimeProvider(flow).execute(flow, trigger, initialVariables)
+            runtimeInvocationStarted = true
+            val result = runtime.execute(flow, trigger, initialVariables)
             var journalWarning: String? = null
             if (runId != null) {
                 try {
@@ -132,6 +138,7 @@ class ApprovedWorkflowDispatcher(
                     variables = initialVariables,
                     blockedReason = reason
                 ),
+                throttleReason = if (runtimeInvocationStarted) null else "Runtime could not start: $reason",
                 runId = runId
             )
         } finally {
