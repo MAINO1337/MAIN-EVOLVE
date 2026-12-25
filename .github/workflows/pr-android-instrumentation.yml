@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "**/*.gradle*"
+      - "**/*.properties"
+      - "gradlew*"
+      - "scripts/**"
+      - ".github/workflows/**"
+      - ".github/actions/**"
   pull_request:
     branches:
       - main
@@ -47,9 +56,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "push" ]]; then
-            echo "scope=full" >> "$GITHUB_OUTPUT"
+            echo "scope=full-main" >> "$GITHUB_OUTPUT"
             echo "package=" >> "$GITHUB_OUTPUT"
-            echo "Main-branch verification always runs the complete instrumentation suite."
+            echo "Main-branch verification uses its own full-main pass key and runs the complete suite to seed the default-branch AVD cache."
             exit 0
           fi
 
@@ -158,6 +167,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Restore Android 14 emulator AVD snapshot
+        if: steps.pass-check.outputs.reused != 'true'
         id: avd-cache
         uses: actions/cache@v4
         with:
@@ -166,6 +176,7 @@ jobs:
             ~/.android/adb*
           key: maino-evolve-avd-api34-x86_64-default-v1
       - name: Enable KVM when the hosted runner exposes it
+        if: steps.pass-check.outputs.reused != 'true'
         run: |
           if [ -e /dev/kvm ]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

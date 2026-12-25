@@ -302,6 +302,7 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         run: gradle --build-cache --parallel --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace
       - name: Restore Android 14 emulator AVD snapshot
+        if: steps.pass-check.outputs.reused != 'true'
         id: avd-cache
         uses: actions/cache@v4
         with:
@@ -310,6 +311,7 @@ jobs:
             ~/.android/adb*
           key: maino-evolve-avd-api34-x86_64-default-v1
       - name: Enable KVM when the hosted runner exposes it
+        if: steps.pass-check.outputs.reused != 'true'
         run: |
           if [ -e /dev/kvm ]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -564,16 +566,26 @@ jobs:
               detailedJobsAvailable = false;
               core.warning('Per-job report lookup unavailable; using authoritative aggregate matrix job results so API rate limits cannot falsify the release verdict: ' + error.message);
             }
+            const expectedJvmShards = ['automation', 'data', 'engine', 'observer-terminal', 'gradle-check'];
             const suites = new Map();
+            const branchState = branch => {
+              if (!suites.has(branch)) suites.set(branch, {});
+              return suites.get(branch);
+            };
             if (detailedJobsAvailable) {
               for (const job of jobs) {
-                const separator = job.name.indexOf(' — ');
-                if (separator < 0) continue;
-                const suite = job.name.slice(0, separator);
-                const branch = job.name.slice(separator + 3);
+                const parts = job.name.split(' — ');
+                if (parts[0] === 'JVM shard' && parts.length >= 3) {
+                  const branch = parts.slice(2).join(' — ');
+                  const state = branchState(branch);
+                  state.jvmShards ||= {};
+                  state.jvmShards[parts[1]] = job.conclusion || job.status;
+                  continue;
+                }
+                const suite = parts[0];
+                const branch = parts.slice(1).join(' — ');
                 if (!['JVM tests + Gradle check', 'Android instrumentation', 'Android lint'].includes(suite)) continue;
-                if (!suites.has(branch)) suites.set(branch, {});
-                suites.get(branch)[suite] = job.conclusion || job.status;
+                branchState(branch)[suite] = job.conclusion || job.status;
               }
             }
             const columns = ['Branch', 'Commit SHA', 'JVM + Gradle', 'Instrumentation', 'Lint', 'Branch verdict'];
@@ -581,7 +593,10 @@ jobs:
             let allPassed = process.env.DISCOVERY === 'success' && targets.length > 0;
             for (const target of targets) {
               const state = suites.get(target.branch) || {};
-              const jvm = detailedJobsAvailable ? (state['JVM tests + Gradle check'] || 'missing') : (aggregate.jvm === 'success' ? 'success (matrix aggregate)' : (aggregate.jvm || 'unknown'));
+              const missingShards = expectedJvmShards.filter(shard => state.jvmShards?.[shard] !== 'success');
+              const jvm = detailedJobsAvailable
+                ? (state['JVM tests + Gradle check'] || (missingShards.length === 0 ? 'success' : 'failed/missing: ' + missingShards.join(', ')))
+                : (aggregate.jvm === 'success' ? 'success (matrix aggregate)' : (aggregate.jvm || 'unknown'));
               const instrumentation = detailedJobsAvailable ? (state['Android instrumentation'] || 'missing') : (aggregate.instrumentation === 'success' ? 'success (matrix aggregate)' : (aggregate.instrumentation || 'unknown'));
               const lint = detailedJobsAvailable ? (state['Android lint'] || 'missing') : (aggregate.lint === 'success' ? 'success (matrix aggregate)' : (aggregate.lint || 'unknown'));
               const passed = detailedJobsAvailable
@@ -598,7 +613,7 @@ jobs:
                 ? 'Per-branch job results were read from the Actions API.'
                 : 'The Actions API was unavailable; each suite column reflects the aggregate result of the complete matrix job. No suite was skipped.')
               .addHeading(allPassed ? 'VERDICT: ALL REQUIRED CHECKS PASSED' : 'VERDICT: REPAIR REQUIRED', 2)
-              .addRaw('Each branch is evaluated across JVM/Gradle, Android instrumentation and Android lint.')
+              .addRaw('Each branch is evaluated across all five JVM/Gradle shards, Android instrumentation and Android lint.')
               .write();
             core.info('Branch-by-branch report generated for ' + targets.length + ' branches.');
             if (!allPassed) core.setFailed('Release verification is not green. APK generation remains blocked.');
