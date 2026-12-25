@@ -34,8 +34,10 @@ object DeviceControlPolicy {
     }
 
     fun parseWifiState(text: String): String? {
-        if (Regex("(?i)wi-?fi[^\\n]*(?:disabled|off)|mWifiEnabled\\s*[:=]\\s*false").containsMatchIn(text)) return "DISABLED"
-        if (Regex("(?i)wi-?fi[^\\n]*(?:enabled|on)|mWifiEnabled\\s*[:=]\\s*true").containsMatchIn(text)) return "ENABLED"
+        Regex("(?im)^\\s*mWifiEnabled\\s*[:=]\\s*(true|false)\\b")
+            .find(text)?.groupValues?.get(1)?.let { return if (it.equals("true", true)) "ENABLED" else "DISABLED" }
+        if (Regex("(?i)\\bwi-?fi\\b[^\\n]*\\b(?:disabled|off|not enabled)\\b").containsMatchIn(text)) return "DISABLED"
+        if (Regex("(?i)\\bwi-?fi\\b[^\\n]*\\b(?:enabled|on)\\b").containsMatchIn(text)) return "ENABLED"
         return null
     }
 
