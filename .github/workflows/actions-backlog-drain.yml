@@ -42,7 +42,7 @@ jobs:
           script: |
             const owner=context.repo.owner, repo=context.repo.repo;
             const limit=Math.max(1,Math.min(100,Number(process.env.BATCH_SIZE)||100));
-            const prune=process.env.PRUNE_DUPLICATES==='true'||context.eventName==='push';
+            const prune=process.env.PRUNE_DUPLICATES==='true';
             const all=[]; let total=0;
             for(let page=1;page<=100;page++){
               const response=await github.rest.actions.listWorkflowRunsForRepo({owner,repo,per_page:100,page});
@@ -61,7 +61,7 @@ jobs:
               const names=(response.data.jobs||[]).map(j=>j.name);
               jobCache.set(runId,names);return names;
             };
-            const equivalentJobs=async oldRun,successRun=>{
+            const equivalentJobs=async (oldRun,successRun)=>{
               const [oldNames,successNames]=await Promise.all([jobNames(oldRun.id),jobNames(successRun.id)]);
               return oldNames.length>0&&oldNames.every(n=>successNames.includes(n));
             };
