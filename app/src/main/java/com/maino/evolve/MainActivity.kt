@@ -103,19 +103,6 @@ class MainActivity : ComponentActivity() {
         var pendingBinaryFilename by mutableStateOf("automation.flo")
 
         setContent {
-            val legacyPackageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) {
-                    runCatching {
-                        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                            .setData(uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                        startActivity(installIntent)
-                    }.onFailure {
-                        Toast.makeText(this@MainActivity, "Package installer could not open the selected APK: ${it.message}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) lifecycleScope.launch {
                     val imported = runCatching {
@@ -295,22 +282,6 @@ class MainActivity : ComponentActivity() {
                     usageAccessGranted = usageAccessGranted,
                     onAppActivityObservationToggle = { enabled -> updateAppActivityObservation(enabled) },
                     onRequestUsageAccess = { requestUsageAccess() },
-                    onInstallLegacyPackage = {
-                        if (!packageManager.canRequestPackageInstalls()) {
-                            runCatching {
-                                startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                        Uri.parse("package:$packageName")
-                                    )
-                                )
-                            }.onFailure {
-                                Toast.makeText(this@MainActivity, "Allow MAINO EVOLVE to request APK installs in Android Settings.", Toast.LENGTH_LONG).show()
-                            }
-                        } else {
-                            legacyPackageLauncher.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
-                        }
-                    },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
