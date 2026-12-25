@@ -114,6 +114,9 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
+      - name: Validate JVM shard runner syntax
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash -n scripts/ci/run-jvm-test-shard.sh
       - name: Run isolated JVM test shard
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
@@ -124,7 +127,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v7 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             try {
@@ -157,6 +160,20 @@ jobs:
           retention-days: 14
   # Emulator-backed instrumentation is centralized in android-ci.yml, whose
   # global matrix caps emulator concurrency. Do not launch one emulator per branch push.
+  jvm-gradle-verdict:
+    name: JVM tests + Gradle checks — ${{ github.ref_name }}
+    if: always()
+    needs: [jvm-gradle]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every isolated JVM shard and Gradle check to pass
+        run: |
+          if [[ "${{ needs.jvm-gradle.result }}" != "success" ]]; then
+            echo "::error::At least one JVM test shard or Gradle check failed."
+            exit 1
+          fi
+          echo "All JVM shards and non-test Gradle checks passed."
+
   android-lint:
     if: github.event.created != true
     name: Android lint — ${{ github.ref_name }}
