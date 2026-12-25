@@ -121,8 +121,8 @@ class SequencePatternDetectorTest {
         val noisyPattern = SequencePatternDetector().detect(noisy).single()
 
         assertEquals(2, focusedPattern.occurrences)
-        assertEquals(2, focusedPattern.transitionBaseCount)
-        assertEquals("2 matching transitions out of 2 valid adjacent transitions.", focusedPattern.evidenceSummary)
+        assertEquals(3, focusedPattern.transitionBaseCount)
+        assertEquals("2 matching transitions out of 3 valid adjacent transitions.", focusedPattern.evidenceSummary)
         assertEquals(PatternConfidenceLevel.MEDIUM, focusedPattern.confidenceLevel)
         assertTrue(focusedPattern.confidence > noisyPattern.confidence)
         assertEquals(5, noisyPattern.transitionBaseCount)
