@@ -94,7 +94,11 @@ jobs:
               const later=all.filter(w=>w.workflow_id===r.workflow_id&&w.path===r.path&&w.head_branch===r.head_branch&&
                 w.status==='completed'&&w.conclusion==='success'&&new Date(w.created_at)>new Date(r.created_at))
                 .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-              for(const w of later){if(await isAncestor(r.head_sha,w.head_sha)){coveredByDescendant.set(r.id,w.id);break;}}
+              for(const w of later){
+                if(await isAncestor(r.head_sha,w.head_sha)&&await equivalentJobs(r,w)){
+                  coveredByDescendant.set(r.id,w.id);break;
+                }
+              }
             }
             const outstanding=unresolved.filter(r=>!coveredByDescendant.has(r.id));
             // Never collapse older outstanding runs into a newer run. Each unresolved run remains
@@ -103,7 +107,6 @@ jobs:
             const pendingRuns=all.filter(r=>r.status!=='completed');
             const pendingJobs=[];
             for(const r of pendingRuns){
-              const names=await jobNames(r.id);
               const response=await github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id:r.id,per_page:100});
               for(const j of response.data.jobs||[]){
                 if(j.status!=='completed'||['queued','in_progress','waiting','pending'].includes(j.status))
