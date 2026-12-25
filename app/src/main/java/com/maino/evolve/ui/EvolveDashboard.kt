@@ -77,7 +77,15 @@ fun EvolveDashboard(
     onInstallRishDex: () -> Unit,
     onRunRishCommand: (String) -> Unit,
     onRunTerminalCommand: (String) -> Unit,
-    onRequestShizukuPermission: () -> Unit
+    onRequestShizukuPermission: () -> Unit,
+    wifiState: String,
+    bluetoothState: String,
+    deviceControlOutput: String,
+    screenBrightness: String,
+    onRefreshDeviceState: () -> Unit,
+    onSetWifiEnabled: (Boolean) -> Unit,
+    onSetBluetoothEnabled: (Boolean) -> Unit,
+    onReadScreenBrightness: () -> Unit
 ) {
     var showAutomationStudio by remember { mutableStateOf(false) }
     if (showAutomationStudio) {
@@ -152,6 +160,18 @@ fun EvolveDashboard(
                 Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
             }
         }
+        DeviceControlPanel(
+            wifiState = wifiState,
+            bluetoothState = bluetoothState,
+            output = deviceControlOutput,
+            screenBrightness = screenBrightness,
+            onRefresh = onRefreshDeviceState,
+            onWifiEnable = { onSetWifiEnabled(true) },
+            onWifiDisable = { onSetWifiEnabled(false) },
+            onBluetoothEnable = { onSetBluetoothEnabled(true) },
+            onBluetoothDisable = { onSetBluetoothEnabled(false) },
+            onReadBrightness = onReadScreenBrightness
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("DEVICE OBSERVATION", color = Color(0xFF39D5C8), fontSize = 12.sp)
