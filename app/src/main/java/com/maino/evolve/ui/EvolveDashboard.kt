@@ -57,7 +57,6 @@ fun EvolveDashboard(
     usageAccessGranted: Boolean,
     onAppActivityObservationToggle: (Boolean) -> Unit,
     onRequestUsageAccess: () -> Unit,
-    onInstallLegacyPackage: () -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>, String) -> Unit,
     onUpdateInferredDraft: (String, String, List<String>, String) -> Unit,
@@ -409,20 +408,6 @@ fun EvolveDashboard(
             genomes.take(3).forEach { genome ->
                 Text("GEN ${genome.generation}  FITNESS ${(genome.fitness * 100).toInt()}%  PARENTS ${genome.parentIds}",
                     color = Color(0xFF91A3AE), fontSize = 10.sp)
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("LEGACY PACKAGE INSTALLER", color = Color(0xFF39D5C8), fontSize = 12.sp)
-                Text(
-                    "Native Android package-installer handoff for APK files. Android verifies the package and displays its own installation confirmation; MAINO EVOLVE does not silently install or bypass system checks.",
-                    color = Color(0xFF91A3AE),
-                    fontSize = 10.sp
-                )
-                Button(onClick = onInstallLegacyPackage, modifier = Modifier.fillMaxWidth()) {
-                    Text("SELECT APK TO INSTALL")
-                }
             }
         }
 
