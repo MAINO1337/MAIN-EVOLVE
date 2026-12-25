@@ -60,7 +60,7 @@ class AndroidCompatibilityEngine(context: Context) {
         val direct = runCatching { parse(client.service().setWifiEnabled(enabled)) }
             .getOrElse { DeviceOperationResult(false, "shizuku_user_service", "UNKNOWN", "UNKNOWN",
                 it.message ?: "Shizuku operation failed.", -1) }
-        if (direct.success) return@withContext direct
+        if (!AndroidRestrictionPatchPolicy.shouldOfferUserActionFallback(direct.success)) return@withContext direct
         val handedOff = runCatching {
             withContext(Dispatchers.Main.immediate) { restrictionPatches.requestWifiUserAction() }
         }.getOrDefault(false)
