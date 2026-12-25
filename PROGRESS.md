@@ -35,9 +35,27 @@ Partial-category scoring remains capped at half its category weight. No release 
 - Post-merge Branch CI [51594777267](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51594777267) and all-branches verification [51594777250](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51594777250) were queued when this register update was prepared. They are not recorded as passed.
 - No branches or unrelated PRs were deleted. No tests were weakened. No APK was produced.
 
+## 2026-12-25 — PR #65 merged: aggressive CI feedback acceleration
+
+- PR #65: https://github.com/MAINO1337/MAIN-EVOLVE/pull/65
+- Exact tested PR head: `e22d0b5b745cc5971ab90d130cf6ef73b6d84559`.
+- Squash merge commit / new main SHA: `eee0efe36661d9cca09c8288bb7d7c83e273fcda`.
+- PR Branch CI [51816452493](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51816452493): all five JVM shards, Android lint and branch verdict passed.
+- PR Android 14 instrumentation [51816452446](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51816452446): full suite passed, 14/14 tests.
+- Post-merge main Branch CI [51816885523](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51816885523): all five JVM shards, Android lint and branch verdict passed.
+- Post-merge main full instrumentation [51816885543](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51816885543): full-main gate passed, 14/14 tests.
+- Measured Android instrumentation step reduced from **12m 44s to 2m 20s (81.7% faster)** on the final tested PR head. Emulator boot fell from 301 seconds to 27 seconds after enabling hosted-runner KVM; the connected instrumentation Gradle task fell from 6m 40s to 1m 8s.
+- AVD snapshot caching was benchmarked and removed: cached-snapshot launch took about 68 seconds versus a 27-second KVM cold boot and did not improve total verification time.
+- JVM verification now runs five independently reported shards: automation, data, engine, observer/terminal and release-variant unit tests. Android lint is separate. Failed instrumentation classes are retried individually on the already-booted emulator.
+- PR Android instrumentation is change-aware: data and UI changes run their corresponding test packages; automation/engine/observer/JVM-only changes skip emulator startup; ambiguous or platform/build/workflow changes run the full suite. Main code/config pushes use a separate full-main pass key and run the complete instrumentation suite; docs-only pushes do not start emulator verification.
+- The manual all-branches audit remains available. Its summary now aggregates all five JVM shards per branch and blocks its downstream artifact step on any missing or failed shard, instrumentation or lint result. Aggregation logic was locally exercised; the manual all-branches workflow itself was not dispatched in this batch.
+- No JVM test suite was removed; release-variant unit tests remain. No release APK was produced and no physical HONOR GFY-LX2 validation is claimed.
+- This is CI/process acceleration only. Per the scoring policy, no product points are awarded; verified product score remains **50/100**.
+- PR #61, #62 and #64 remain open and are now based on the previous main SHA `2443d1e23a34ed01793018fed487a4581c85e152`. They are non-mergeable against current main. Rebase PR #61 first, then rebase/retarget dependent PR #62; rebase PR #64 independently.
+
 ## Remaining release blockers and next priorities
 
-1. Verify post-merge main CI on `0f52b4c81749b52d2907505381a1a0fc937e3771`.
+1. Rebase PR #61 onto `eee0efe36661d9cca09c8288bb7d7c83e273fcda`, verify its exact head and Android instrumentation, then integrate PR #62 in dependency order. Rebase and verify PR #64 separately.
 2. Extend the local runtime with durable execution state, cancellation/recovery semantics and scheduler admission, preserving explicit approval gates.
 3. Wire approved Android capability providers one at a time with permission/capability checks, audit trail and fail-closed fallback.
 4. Complete Automate .flo decoding and export/round-trip diagnostics; retain opaque blocks losslessly.
