@@ -45,7 +45,18 @@ jobs:
         id: source-fingerprint
         shell: bash
         run: |
-          value="$(bash scripts/ci/source-config-fingerprint.sh)"
+          if [[ -f scripts/ci/source-config-fingerprint.sh ]]; then
+            value="$(bash scripts/ci/source-config-fingerprint.sh)"
+          else
+            # Older release branches may not contain the helper yet; use the
+            # same tracked-file algorithm inline against that exact branch tip.
+            value="$(git ls-files -z -- \
+              'app/**' 'gradle/**' 'gradlew*' '*.gradle*' '*.properties' \
+              'settings.gradle*' 'buildSrc/**' 'build-logic/**' 'scripts/**' \
+              '.github/workflows/android-ci.yml' '.github/workflows/branch-ci.yml' \
+              '.github/workflows/pr-android-instrumentation.yml' '.github/actions/**' \
+              | xargs -0 -r sha256sum | sha256sum | awk '{print $1}')"
+          fi
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful JVM + Gradle test
         id: pass-check
@@ -193,7 +204,18 @@ jobs:
         id: source-fingerprint
         shell: bash
         run: |
-          value="$(bash scripts/ci/source-config-fingerprint.sh)"
+          if [[ -f scripts/ci/source-config-fingerprint.sh ]]; then
+            value="$(bash scripts/ci/source-config-fingerprint.sh)"
+          else
+            # Older release branches may not contain the helper yet; use the
+            # same tracked-file algorithm inline against that exact branch tip.
+            value="$(git ls-files -z -- \
+              'app/**' 'gradle/**' 'gradlew*' '*.gradle*' '*.properties' \
+              'settings.gradle*' 'buildSrc/**' 'build-logic/**' 'scripts/**' \
+              '.github/workflows/android-ci.yml' '.github/workflows/branch-ci.yml' \
+              '.github/workflows/pr-android-instrumentation.yml' '.github/actions/**' \
+              | xargs -0 -r sha256sum | sha256sum | awk '{print $1}')"
+          fi
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful Android lint test
         id: pass-check
