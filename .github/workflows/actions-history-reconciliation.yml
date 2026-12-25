@@ -20,8 +20,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: maino-evolve-actions-history-reconciliation
-  cancel-in-progress: true
+  # Every inventory invocation is independent; never replace or cancel older reconciliation work.
+  group: maino-evolve-actions-history-reconciliation-${{ github.run_id }}
+  cancel-in-progress: false
 
 env:
   ACTIONS_STEP_DEBUG: "true"
