@@ -77,6 +77,6 @@ class ShizukuDeviceControlClient(context: Context) {
         val current = connection ?: return
         connection = null
         remote = null
-        runCatching { Shizuku.unbindUserService(args, current, false) }
+        runCatching { Shizuku.unbindUserService(args, current, true) }
     }
 }
