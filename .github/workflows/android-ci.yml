@@ -78,11 +78,11 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
         suite:
-          - { id: automation, pathA: 'app/src/test/java/com/maino/evolve/automation/**', pathB: 'app/src/test/java/com/maino/evolve/automation/**' }
-          - { id: data, pathA: 'app/src/test/java/com/maino/evolve/data/**', pathB: 'app/src/test/java/com/maino/evolve/data/**' }
-          - { id: engine, pathA: 'app/src/test/java/com/maino/evolve/engine/**', pathB: 'app/src/test/java/com/maino/evolve/engine/**' }
-          - { id: observer-terminal, pathA: 'app/src/test/java/com/maino/evolve/observer/**', pathB: 'app/src/test/java/com/maino/evolve/terminal/**' }
-          - { id: gradle-check, pathA: 'app/src/main/**', pathB: 'app/src/main/**' }
+          - { id: automation, unused: automation }
+          - { id: data, unused: data }
+          - { id: engine, unused: engine }
+          - { id: observer-terminal, unused: observer-terminal }
+          - { id: gradle-check, unused: gradle-check }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -95,7 +95,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v8 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/src/main/**', matrix.suite.pathA, matrix.suite.pathB, 'app/*.gradle*', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v8 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -175,7 +175,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v8 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/src/main/**', matrix.suite.pathA, matrix.suite.pathB, 'app/*.gradle*', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v8 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             try {
