@@ -59,7 +59,14 @@ if [ "$api_level" -lt 21 ]; then
 fi
 adb shell pm list packages >/dev/null
 set +e
-gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --console=plain
+gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --console=plain)
+if [ -n "${INSTRUMENTATION_PACKAGE:-}" ]; then
+  echo "Running targeted instrumentation package: ${INSTRUMENTATION_PACKAGE}"
+  gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.package=${INSTRUMENTATION_PACKAGE}")
+else
+  echo "Running the complete Android instrumentation suite."
+fi
+gradle "${gradle_args[@]}"
 result=$?
 set -e
 
