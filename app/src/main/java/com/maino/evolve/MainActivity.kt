@@ -74,9 +74,11 @@ class MainActivity : ComponentActivity() {
     }
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
+        if (shizukuState == "READY") refreshDeviceState()
     }
     private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
         shizukuState = ShizukuTerminal().state().name
+        if (shizukuState == "READY") refreshDeviceState()
     }
     private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
         shizukuState = ShizukuTerminal().state().name
@@ -446,23 +448,7 @@ class MainActivity : ComponentActivity() {
                     bluetoothState = bluetoothState,
                     deviceControlOutput = deviceControlOutput,
                     screenBrightness = screenBrightness,
-                    onRefreshDeviceState = {
-                        lifecycleScope.launch {
-                            deviceControlOutput = "Reading device capabilities through Shizuku UserService..."
-                            runCatching {
-                                val info = compatibilityEngine.runtimeInfo()
-                                val wifi = compatibilityEngine.getWifiState()
-                                val bluetooth = compatibilityEngine.getBluetoothState()
-                                val brightness = compatibilityEngine.readSetting("system", "screen_brightness")
-                                wifiState = wifi
-                                bluetoothState = bluetooth
-                                screenBrightness = brightness
-                                deviceControlOutput = "UID ${info.uid} • Android ${info.release} (API ${info.sdk}) • ${info.manufacturer} ${info.model} • SELinux ${info.selinuxContext}"
-                            }.onFailure {
-                                deviceControlOutput = "DEVICE CHECK FAILED: ${it.message}"
-                            }
-                        }
-                    },
+                    onRefreshDeviceState = { refreshDeviceState() },
                     onSetWifiEnabled = { enabled ->
                         lifecycleScope.launch {
                             deviceControlOutput = "Attempting Wi-Fi ${if (enabled) "enable" else "disable"}..."
@@ -521,6 +507,21 @@ class MainActivity : ComponentActivity() {
         appActivityObservationEnabled = preferences.getBoolean("app_activity_observation_enabled", false)
         usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         if (observationEnabled) requestNotificationPermissionAndStart()
+        if (shizukuState == "READY") refreshDeviceState()
+    }
+
+    private fun refreshDeviceState() {
+        if (!::compatibilityEngine.isInitialized || shizukuState != "READY") return
+        lifecycleScope.launch {
+            deviceControlOutput = "Reading device capabilities through Shizuku UserService..."
+            runCatching {
+                val info = compatibilityEngine.runtimeInfo()
+                wifiState = compatibilityEngine.getWifiState()
+                bluetoothState = compatibilityEngine.getBluetoothState()
+                screenBrightness = compatibilityEngine.readSetting("system", "screen_brightness")
+                deviceControlOutput = "UID ${info.uid} • Android ${info.release} (API ${info.sdk}) • ${info.manufacturer} ${info.model} • SELinux ${info.selinuxContext}"
+            }.onFailure { deviceControlOutput = "DEVICE CHECK FAILED: ${it.message}" }
+        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
