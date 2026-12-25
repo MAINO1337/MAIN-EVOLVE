@@ -68,7 +68,7 @@ jobs:
           done <<< "$branch_lines"
 
   unit-and-gradle-check:
-    name: JVM tests + Gradle check — ${{ matrix.target.branch }}
+    name: JVM shard — ${{ matrix.suite.id }} — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -77,6 +77,12 @@ jobs:
       max-parallel: 4
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
+        suite:
+          - { id: automation }
+          - { id: data }
+          - { id: engine }
+          - { id: observer-terminal }
+          - { id: gradle-check }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,7 +95,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v7 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -155,9 +161,9 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
-      - name: Run JVM tests and every configured Gradle check dependency
+      - name: Run isolated JVM test shard
         if: steps.pass-check.outputs.reused != 'true'
-        run: gradle --build-cache --parallel --max-workers=2 testDebugUnitTest check --stacktrace
+        run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
@@ -191,7 +197,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gradle-check-reports-${{ strategy.job-index }}
+          name: gradle-check-reports-${{ matrix.suite.id }}-${{ strategy.job-index }}
           path: |
             app/build/reports/tests/**
             app/build/test-results/**
