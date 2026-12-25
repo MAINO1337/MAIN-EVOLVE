@@ -1,12 +1,12 @@
 package com.maino.evolve;
 
 interface IDeviceControlService {
-    String getRuntimeInfo();
-    String getWifiState();
-    String setWifiEnabled(boolean enabled);
-    String getBluetoothState();
-    String setBluetoothEnabled(boolean enabled);
-    String readSetting(String namespace, String key);
-    String writeSetting(String namespace, String key, String value);
-    void destroy() = 16777114;
+    String getRuntimeInfo() = 1;
+    String getWifiState() = 2;
+    String setWifiEnabled(boolean enabled) = 3;
+    String getBluetoothState() = 4;
+    String setBluetoothEnabled(boolean enabled) = 5;
+    String readSetting(String namespace, String key) = 6;
+    String writeSetting(String namespace, String key, String value) = 7;
+    void destroy() = 8;
 }
