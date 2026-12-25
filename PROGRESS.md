@@ -203,3 +203,17 @@ Previous verified integration milestones and historical workflow failures remain
 - This is CI/process efficiency work, not a product feature; verified product score remains 50/100.
 - PR #61 and PR #62 remain unmerged. PR #61's previous JVM job was cancelled, so its prior overall branch verdict is not green. PR #62 remains stacked/draft and requires rebasing/retargeting and exact-head verification.
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+
+## 2026-12-25 — PR #67 merged: observation consent restart guard
+
+- PR #67: https://github.com/MAINO1337/MAIN-EVOLVE/pull/67
+- Exact tested PR head: `8eb21462e686adddad33129ad7eb822267eed630`.
+- Scope: 3 files; 45 additions; no schema change.
+- Branch CI [51823565129](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51823565129): all five JVM shards, Android lint, and branch verification verdict passed.
+- Android 14 instrumentation [51823564988](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51823564988): passed.
+- The service now requires persisted observation consent for explicit starts and Android sticky restarts; unknown actions are rejected. Stop handling remains intact.
+- Squash merge succeeded. Merge commit / new main SHA: `b02b45846f40887fe2c6f335ae9ae9f44247d8b8`.
+- Product score remains 50/100 pending post-merge CI verification and score-category reconciliation; no points are awarded merely for merging.
+- PR #64 is a stale duplicate of this change based on old main and must not be merged separately.
+- No release APK or physical HONOR GFY-LX2 validation is claimed.
