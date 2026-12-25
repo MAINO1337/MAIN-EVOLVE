@@ -40,6 +40,17 @@ class DeviceObservationService : Service() {
             return START_NOT_STICKY
         }
 
+        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (!ObservationLifecyclePolicy.shouldStart(
+                savedConsent = preferences.getBoolean(OBSERVATION_ENABLED, false),
+                action = intent?.action
+            )
+        ) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         return try {
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
