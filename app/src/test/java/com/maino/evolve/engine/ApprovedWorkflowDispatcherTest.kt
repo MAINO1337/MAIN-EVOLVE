@@ -283,4 +283,33 @@ class ApprovedWorkflowDispatcherTest {
         )
     }
 
+
+    @Test fun runtimeConstructionFailureDoesNotConsumeCooldownWindow() = runBlocking {
+        var failFirstConstruction = true
+        val automatic = request().copy(
+            manualInvocation = false,
+            triggerEnabled = true,
+            triggerMatched = true
+        )
+        val d = ApprovedWorkflowDispatcher(
+            runtimeProvider = {
+                if (failFirstConstruction) {
+                    failFirstConstruction = false
+                    throw IllegalStateException("runtime provider unavailable")
+                }
+                AutomationFlowRuntime(AutomationRuntimeActionDispatcher { _, _ ->
+                    RuntimeActionResult(true, "retry succeeded")
+                })
+            }
+        )
+
+        val failedStart = d.dispatch(automatic, flow(), "MANUAL", cooldownMillis = 30_000L)
+        val retry = d.dispatch(automatic, flow(), "MANUAL", cooldownMillis = 30_000L)
+
+        assertFalse(failedStart.started)
+        assertTrue(failedStart.throttleReason.orEmpty().contains("could not start", ignoreCase = true))
+        assertTrue(retry.started)
+        assertTrue(retry.execution!!.completed)
+    }
+
 }
