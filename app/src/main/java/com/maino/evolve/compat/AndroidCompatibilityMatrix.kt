@@ -25,7 +25,7 @@ object AndroidCompatibilityMatrix {
             CapabilityDescriptor("bluetooth.toggle", "Bluetooth enable/disable",
                 if (privileged) CapabilityAvailability.AVAILABLE else CapabilityAvailability.REQUIRES_SHIZUKU,
                 "Shizuku UserService: svc bluetooth; verify with dumpsys bluetooth_manager",
-                "Some OEM builds restrict the shell command or expose different diagnostic output."),
+                if (sdk < 33) "Legacy Android builds may expose different Bluetooth shell controls; the operation is attempted and verified at runtime." else "Some OEM builds restrict the shell command or expose different diagnostic output."),
             CapabilityDescriptor("settings.read", "Allow-listed system settings read",
                 if (privileged) CapabilityAvailability.AVAILABLE else CapabilityAvailability.REQUIRES_SHIZUKU,
                 "Shizuku UserService: settings get",
