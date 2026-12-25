@@ -1,22 +1,31 @@
-# Shared pass ledger: bump the v3 contract when test commands or runtime configuration change.
+# Shared pass ledger: bump the v6 shared contract when test commands or runtime configuration change.
 name: MAINO EVOLVE — Branch Commit Verification
 run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
 on:
+  # Verify main after integration and verify every proposed change at PR level.
+  # Unassociated feature branches remain manually dispatchable and are included in
+  # the explicit all-branches release verification workflow.
   push:
-    branches: ["**"]
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 env:
   ACTIONS_STEP_DEBUG: "true"
   ACTIONS_RUNNER_DEBUG: "true"
   MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 concurrency:
-  group: maino-evolve-branch-ci-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # Coalesce rapid commits on one branch: only the newest SHA needs a full verdict.
+  # Different branches remain independent; cancelled history stays visible in Actions.
+  group: maino-evolve-branch-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   checks: write
 jobs:
   jvm-gradle:
+    if: github.event.created != true
     name: JVM tests + Gradle checks — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -31,7 +40,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -107,7 +116,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             try {
@@ -141,6 +150,7 @@ jobs:
   # Emulator-backed instrumentation is centralized in android-ci.yml, whose
   # global matrix caps emulator concurrency. Do not launch one emulator per branch push.
   android-lint:
+    if: github.event.created != true
     name: Android lint — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -155,7 +165,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android lint — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -231,7 +241,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v3 — Android lint — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android lint — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             try {
@@ -262,13 +272,13 @@ jobs:
           retention-days: 14
   branch-verification-summary:
     name: Branch verification verdict — ${{ github.ref_name }}
-    if: always()
+    if: ${{ always() && github.event.created != true }}
     needs: [jvm-gradle, android-lint]
     runs-on: ubuntu-latest
     steps:
       - name: Publish branch and commit verdict
         env:
-          BRANCH: ${{ github.ref_name }}
+          BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
           COMMIT: ${{ github.sha }}
           JVM: ${{ needs.jvm-gradle.result }}
           LINT: ${{ needs.android-lint.result }}

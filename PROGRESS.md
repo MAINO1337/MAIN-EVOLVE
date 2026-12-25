@@ -1,22 +1,22 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
-Last verified: 2026-12-24 (UTC)
+Last verified: 2026-12-25 (UTC)
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
 
 ## Verified score
 
-**50/100 verified points (50%).**
+**50/100 verified points (50%).** This is the last product score supported by merged implementation and passing post-merge verification. CI-only changes do not add product points.
 
 | Category | Verified points | Evidence / limitation |
 |---|---:|---|
-| Core / DB | 12/20 | Room entities, DAOs and repositories are integrated. No schema change in this batch. Full migration and physical-device persistence audit remain outstanding. |
-| Engine / Flow | 13/25 | Native graph editing, variables, safe expressions, semantic validation, sandbox simulation and the newly merged bounded local runtime are integrated. Runtime supports trigger matching, branching, explicit-input device conditions, variables, bounded loops, cancellable waits and local LOG_EVENT persistence. Real device/external actions, durable scheduler, and process-death recovery remain unimplemented. |
-| AI / Observe | 8/20 | Opt-in foreground-app observation, recurrence evidence and proposal review are integrated. Persistent background learning and complete proposal-to-approved-execution journey remain outstanding. |
-| Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo v114 parsing, conservative native translation and unknown-source preservation are integrated. MacroDroid remains JSON-style interchange; proprietary backup compatibility and target-device Shizuku validation are incomplete. |
-| UI / UX | 6/10 | Automation Studio includes graph editing, validation, sandbox inputs and a local-run control with trace/results. Freeform drag/drop and physical-device UX/performance validation remain outstanding. |
-| CI / Tests / APK | 5/10 | Exact PR branch JVM/Gradle, Android lint, branch verdict and Android 14 instrumentation passed. Post-merge main CI is queued; full release gate and production APK are not verified. |
+| Core / DB | 12/20 | Room-backed execution journal, additive migration path, persisted terminal states and interrupted-run recovery are integrated and verified. |
+| Engine / Flow | 13/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. Automation Studio integration is pending PR #61. |
+| AI / Observe | 8/20 | Opt-in foreground-app observation, recurrence evidence and proposal review are integrated; full observation-to-approved-execution journey remains incomplete. |
+| Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo parsing, conservative translation and unknown-source preservation; complete format decoding/export and full MacroDroid/Shizuku compatibility remain incomplete. |
+| UI / UX | 6/10 | Automation Studio graph editing, validation, sandbox execution and dashboard run history are integrated; device UX/performance validation remains outstanding. |
+| CI / Tests / APK | 5/10 | JVM/Gradle, lint, branch verdict and Android 14 instrumentation are verified for integrated features. Full release gate and production APK are not verified. |
 
 Partial-category scoring remains capped at half its category weight. No release APK or physical HONOR device validation is claimed.
 
@@ -129,16 +129,45 @@ Previous verified integration milestones and historical workflow failures remain
 - PR #59 is now superseded by the integrated policy+dispatcher implementation and should not be separately merged (avoid duplicate policy class).
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
 
+## 2026-12-24 — Verified product score after journal and dispatch merges
 
-## 2026-12-24 — Durable approved workflow scheduling (PR #62, draft)
+- PR #57 post-merge main Branch CI passed for merge SHA `47b9dfdeff29d2aa1c38199ee6daed0aff3aa43f`: run [51646113176](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646113176).
+- PR #60 post-merge main Branch CI passed for merge SHA `ebfb58b1417d568834b6d94e0527c7a7a827164a`: run [51646194833](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646194833).
+- Main Branch CI passed for progress-register main SHA `b9315cb1e243247d47a17c5ca758991b3de340a2`: run [51646215619](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646215619).
+- Exact-head PR #57 and PR #60 checks passed, including JVM/Gradle, Android lint and Android 14 emulator instrumentation.
+- PR #59 closed as superseded by PR #60; no unique functionality was discarded and duplicate admission-policy implementation was avoided.
+- Verified score updated to **50/100**:
+  - Core/DB 12/20 — Room-backed run journal, migration path, interrupted-run recovery.
+  - Engine/Flow 13/25 — tested admission policy, dispatch boundary, concurrency/cooldown protections.
+  - AI/Observe 8/20.
+  - Interop 6/15.
+  - UI/UX 6/10 — run history surfaced in dashboard.
+  - CI/Tests/APK 5/10.
+- The 5-point increase counts only the merged and passing journal, dispatcher foundation and dashboard history. It does not count unmerged follow-on work.
 
-- PR: https://github.com/MAINO1337/MAIN-EVOLVE/pull/62
-- Branch: `feature/durable-workflow-scheduling`; latest implementation head before this register update: `750ee6cac86cb8dd1d9de2a38e9bcf58153c3fc4`.
-- Stacked on PR #61's exact head `996c67ff48cc5664b0d2eef4943c4744b3d43c1e`; PR #62 remains draft and must not merge before PR #61 is integrated and the stack is retargeted to main.
-- Adds deterministic schedule validation, bounded elapsed-time recurrence, missed-occurrence skipping, Room v7 schedule persistence and v6→v7 migration, compare-and-set due claims, cancellation and stale-claim recovery.
-- Adds WorkManager one-time execution through the existing approved dispatcher and persistent run journal. Scheduled work checks current APPROVED lifecycle and approval timestamp; unsupported device/external effects remain fail-closed. Runtime budget is bounded for background execution.
-- Automation Studio exposes scheduling only for approved workflows; dashboard shows active schedules and provides cancellation. Android Doze/battery deferral is disclosed in the UI.
-- Activity startup recovery excludes SCHEDULED journal rows; scheduled workers recover only stale SCHEDULED rows, avoiding interruption of active manual runs.
-- Tests added for schedule validation, recurrence, approval/due-state gates, trigger matching, durable DB state, atomic claims, cancellation, v6→v7 migration preservation and scheduled/manual journal recovery isolation.
-- Exact-head Branch CI and Android 14 instrumentation have not passed yet; current attempts are queued/pending. No product progress points awarded for this unmerged branch.
+## 2026-12-24 — PR #61: wire approved dispatcher into Automation Studio and journal
+
+- PR #61: https://github.com/MAINO1337/MAIN-EVOLVE/pull/61
+- Branch: `feature/dispatch-journal-ui-integration`; latest head `9331f694bd5f60d26833cac8c023f6a8dadd4f43`.
+- Routes the actual Automation Studio manual-run callback through `ApprovedWorkflowDispatcher`; removes the direct UI call to `AutomationFlowRuntime.execute`.
+- Adds a small engine-level journal interface backed by the existing Room `WorkflowRunJournal`, persisting RUNNING before runtime and COMPLETED/BLOCKED/CANCELLED afterward. Journal-start failure fails closed; cancellation terminal update uses NonCancellable.
+- Explicit manual Run action is treated as current per-run confirmation for DRAFT manual/imported flows. Automatic dispatch still requires APPROVED lifecycle, enabled/matched trigger and current approval; ARCHIVED workflows are denied even manually.
+- Adds tests for DRAFT manual vs automatic admission, journal start/completion and cancellation, plus archived-workflow rejection.
+- Earlier intermediate commits failed compilation because nullable `WorkflowExecutionJournal?` was dereferenced inside terminal-handler lambdas. Root cause fixed using null-safe calls in commit `9331f694bd5f60d26833cac8c023f6a8dadd4f43`; earlier failures remain in Actions history.
+- Exact-head Branch CI [51646969073](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646969073) and Android 14 instrumentation [51646976973](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51646976973) were running when recorded.
+- PR #61 is not merged and earns no points until exact-head checks pass, merge occurs and post-merge main CI passes.
+- Current verified score remains 50/100. No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+
+## 2026-12-25 — PR #63 merged: CI coalescing and exact-pass reuse
+
+- PR #63: https://github.com/MAINO1337/MAIN-EVOLVE/pull/63
+- Exact tested PR head: `ac2d7bb8247c96023d03defe02eb20bfa70faea3`.
+- Squash merge succeeded; new main SHA: `539e328252f4f4eb4914476ee581251d83bf12dc`.
+- Branch CI run [51654141668](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51654141668): JVM/Gradle, Android lint and branch verdict all passed.
+- Android 14 instrumentation run [51654141686](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51654141686): passed on the exact PR head.
+- Consolidated feature-branch verification to PR-level updates and main pushes; coalesces superseded PR runs; shares exact source/config-fingerprinted JVM and lint passes with major verification; adds a separate exact-fingerprint PR instrumentation pass ledger. Lookup failures execute the full suite. No tests or assertions were removed or weakened.
+- Post-merge main Branch CI run [51718981416](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51718981416) was queued at register update time; do not record as passed until completed. The Actions inventory workflow [51718981429](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51718981429) was also queued.
+- This is CI/process efficiency work, not a product feature; verified product score remains 50/100.
+- PR #61 and PR #62 remain unmerged. PR #61's previous JVM job was cancelled, so its prior overall branch verdict is not green. PR #62 remains stacked/draft and requires rebasing/retargeting and exact-head verification.
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
