@@ -8,5 +8,5 @@ interface IDeviceControlService {
     String setBluetoothEnabled(boolean enabled) = 5;
     String readSetting(String namespace, String key) = 6;
     String writeSetting(String namespace, String key, String value) = 7;
-    void destroy() = 8;
+    void destroy() = 16777114;
 }
