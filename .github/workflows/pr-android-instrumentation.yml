@@ -157,6 +157,25 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Restore Android 14 emulator AVD snapshot
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: maino-evolve-avd-api34-x86_64-default-v1
+      - name: Enable KVM when the hosted runner exposes it
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -l /dev/kvm
+          else
+            echo "::warning::/dev/kvm is unavailable; emulator will use the cached snapshot and software fallback."
+          fi
+
       - name: Run selected Android instrumentation scope
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -168,8 +187,9 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
-          emulator-boot-timeout: 1200
+          force-avd-creation: false
+          emulator-options: ${{ steps.avd-cache.outputs.cache-hit == 'true' && '-no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics' || '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics' }}
+          emulator-boot-timeout: 600
           channel: stable
           script: bash scripts/ci/android-instrumentation.sh
 
