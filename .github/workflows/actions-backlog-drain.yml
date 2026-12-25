@@ -1,12 +1,16 @@
 name: MAINO EVOLVE — Actions Backlog Drain
 run-name: Actions backlog drain — ${{ github.ref_name }}
 on:
+  push:
+    branches: [feature/mandatory-shizuku-gate]
+    paths:
+      - '.github/workflows/actions-backlog-drain.yml'
   workflow_dispatch:
     inputs:
       batch_size:
         description: Maximum unresolved jobs to retry in this pass (1–100)
         required: true
-        default: "25"
+        default: "100"
         type: string
       prune_exact_duplicates:
         description: Delete only completed runs with an exact equivalent successful run, after archiving metadata
@@ -34,8 +38,8 @@ jobs:
         with:
           script: |
             const owner=context.repo.owner, repo=context.repo.repo;
-            const limit=Math.max(1,Math.min(100,Number(process.env.BATCH_SIZE)||25));
-            const prune=process.env.PRUNE_DUPLICATES==='true';
+            const limit=Math.max(1,Math.min(100,Number(process.env.BATCH_SIZE)||100));
+            const prune=process.env.PRUNE_DUPLICATES==='true'||context.eventName==='push';
             const all=[]; let total=0;
             for(let page=1;page<=100;page++){
               const response=await github.rest.actions.listWorkflowRunsForRepo({owner,repo,per_page:100,page});
@@ -60,7 +64,7 @@ jobs:
                 }
               }
             }
-            const unresolved=all.filter(r=>r.status==='completed'&&['failure','cancelled'].includes(r.conclusion)&&!exactCovered.has(r.id));
+            const unresolved=all.filter(r=>r.status==='completed'&&['failure','cancelled'].includes(r.conclusion)&&!exactCovered.has(r.id)&&Number(r.run_attempt||1)<3&&Date.now()-new Date(r.created_at).getTime()<30*24*60*60*1000);
             const coveredByDescendant=new Map(), cache=new Map();
             const isAncestor=async(oldSha,newSha)=>{
               const k=oldSha+'...'+newSha;if(cache.has(k))return cache.get(k);
