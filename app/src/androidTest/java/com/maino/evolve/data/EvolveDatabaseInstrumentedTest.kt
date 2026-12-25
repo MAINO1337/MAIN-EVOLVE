@@ -221,6 +221,8 @@ class EvolveDatabaseInstrumentedTest {
         val recoverable = database.workflowScheduleDao().getRecoverable(staleBefore)
 
         assertEquals(setOf("scheduled", "expired-running"), recoverable.map { it.id }.toSet())
+        assertEquals(1, database.workflowScheduleDao().claimIfDue("expired-running", now, staleBefore))
+        assertEquals(0, database.workflowScheduleDao().claimIfDue("fresh-running", now, staleBefore))
     }
 
 }
