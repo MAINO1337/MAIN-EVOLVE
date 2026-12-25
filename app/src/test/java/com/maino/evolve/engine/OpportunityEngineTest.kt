@@ -11,7 +11,7 @@ class OpportunityEngineTest {
         assertEquals("TRIGGER:NETWORK_LOST", opportunity.steps.first())
         assertEquals("END", opportunity.steps.last())
         assertFalse(opportunity.steps.any { it.startsWith("EXTERNAL:") })
-        assertEquals(PatternConfidenceLevel.MEDIUM, opportunity.confidenceLevel)
+        assertEquals(PatternConfidenceLevel.HIGH, opportunity.confidenceLevel)
         assertEquals("3 matching transitions out of 3 valid adjacent transitions.", opportunity.evidenceSummary)
     }
 
