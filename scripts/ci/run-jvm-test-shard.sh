@@ -10,8 +10,9 @@ case "$shard" in
   observer-terminal)
     filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*')
     ;;
+  compat) filters=(--tests 'com.maino.evolve.compat.*') ;;
   gradle-check)
-    # Debug unit tests are partitioned into four shards; lint has its own job.
+    # Debug unit tests are partitioned into five shards; lint has its own job.
     # Preserve release-variant unit tests without invoking the broad check lifecycle.
     gradle --build-cache --parallel --max-workers=2 \
       :app:testReleaseUnitTest --stacktrace --console=plain
