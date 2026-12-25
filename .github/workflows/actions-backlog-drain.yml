@@ -5,6 +5,8 @@ on:
     branches: [feature/mandatory-shizuku-gate]
     paths:
       - '.github/workflows/actions-backlog-drain.yml'
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       batch_size:
@@ -21,7 +23,8 @@ permissions:
   actions: write
   contents: read
 concurrency:
-  group: maino-evolve-actions-backlog-drain
+  # Unique per invocation: queued maintenance work is not replaced by a newer run.
+  group: maino-evolve-actions-backlog-drain-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   inventory:
