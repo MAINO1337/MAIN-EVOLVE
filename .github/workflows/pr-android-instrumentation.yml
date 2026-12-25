@@ -166,15 +166,6 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Restore Android 14 emulator AVD snapshot
-        if: steps.pass-check.outputs.reused != 'true'
-        id: avd-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: maino-evolve-avd-api34-x86_64-default-v1
       - name: Enable KVM when the hosted runner exposes it
         if: steps.pass-check.outputs.reused != 'true'
         run: |
@@ -198,8 +189,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          force-avd-creation: false
-          emulator-options: ${{ steps.avd-cache.outputs.cache-hit == 'true' && '-no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics' || '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics' }}
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
           emulator-boot-timeout: 600
           channel: stable
           script: bash scripts/ci/android-instrumentation.sh

@@ -11,11 +11,10 @@ case "$shard" in
     filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*')
     ;;
   gradle-check)
-    # Unit tests are covered by the four JVM shards and lint has its own job.
-    # Compile the release variant without rerunning release unit tests or lint.
+    # Debug unit tests are partitioned into four shards; lint has its own job.
+    # Preserve release-variant unit tests without invoking the broad check lifecycle.
     gradle --build-cache --parallel --max-workers=2 \
-      :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac \
-      --stacktrace --console=plain
+      :app:testReleaseUnitTest --stacktrace --console=plain
     exit $?
     ;;
   *)
