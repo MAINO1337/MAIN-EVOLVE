@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run one independently reportable JVM test shard, or the non-test Gradle checks.
 set -euo pipefail
+bash scripts/ci/validate-jvm-test-shards.sh
 shard="${1:-}"
 case "$shard" in
   automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
