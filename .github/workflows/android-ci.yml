@@ -1,31 +1,19 @@
-# Shared pass ledger: bump the v6 contract when test commands or runtime configuration change.
+# Shared pass ledger: JVM v8; Android instrumentation v10. Bump suite contracts independently.
 name: MAINO EVOLVE — ONE MAJOR TEST RUN
 
 run-name: MAJOR VERIFICATION — All Branches, All Suites
 
 # One manual launch snapshots every repository branch and runs the complete
 # configured Android verification suite against each exact branch-tip commit.
+# This expensive all-branch audit is manual-only; normal PR/main feedback uses scoped workflows.
 # Development commits are checked by branch-ci.yml; this workflow remains the all-branches release gate.
 # Each launch snapshots current branch tips; commits made after discovery are covered by the next launch.
 env:
-  ACTIONS_STEP_DEBUG: "true"
-  ACTIONS_RUNNER_DEBUG: "true"
   MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 
 on:
+  # Expensive all-branch audit is opt-in. Normal pushes run PR/main-scoped checks.
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/android-ci.yml"
-      - ".github/workflows/branch-ci.yml"
-      - ".github/workflows/pr-android-instrumentation.yml"
-      - "app/**"
-      - "gradle/**"
-      - "**/*.gradle*"
-      - "**/*.properties"
-      - "gradlew*"
 
 concurrency:
   group: maino-evolve-major-verification-${{ github.ref }}
@@ -70,7 +58,7 @@ jobs:
           done <<< "$branch_lines"
 
   unit-and-gradle-check:
-    name: JVM tests + Gradle check — ${{ matrix.target.branch }}
+    name: JVM shard — ${{ matrix.suite.id }} — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -79,6 +67,12 @@ jobs:
       max-parallel: 4
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
+        suite:
+          - { id: automation }
+          - { id: data }
+          - { id: engine }
+          - { id: observer-terminal }
+          - { id: gradle-check }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,7 +85,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v8 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -157,9 +151,12 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
-      - name: Run JVM tests and every configured Gradle check dependency
+      - name: Validate JVM shard runner syntax
         if: steps.pass-check.outputs.reused != 'true'
-        run: gradle --build-cache --no-parallel testDebugUnitTest check --stacktrace --info
+        run: bash -n scripts/ci/run-jvm-test-shard.sh
+      - name: Run isolated JVM test shard
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
@@ -168,7 +165,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v8 — JVM shard ${{ matrix.suite.id }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             try {
@@ -193,7 +190,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gradle-check-reports-${{ strategy.job-index }}
+          name: gradle-check-reports-${{ matrix.suite.id }}-${{ strategy.job-index }}
           path: |
             app/build/reports/tests/**
             app/build/test-results/**
@@ -224,7 +221,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v10 — Android instrumentation — full — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -290,11 +287,11 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
-      - name: Checkout instrumentation runner from workflow commit
+      - name: Checkout instrumentation runner from exact target commit
         if: steps.pass-check.outputs.reused != 'true'
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ matrix.target.sha }}
           path: .maino-ci
           sparse-checkout: scripts/ci/android-instrumentation.sh
           sparse-checkout-cone-mode: false
@@ -303,7 +300,18 @@ jobs:
         run: bash -n .maino-ci/scripts/ci/android-instrumentation.sh
       - name: Precompile app and instrumentation APKs before emulator startup
         if: steps.pass-check.outputs.reused != 'true'
-        run: gradle --build-cache --no-parallel --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace --info
+        run: gradle --build-cache --parallel --max-workers=2 assembleDebug assembleDebugAndroidTest --stacktrace
+      - name: Enable KVM when the hosted runner exposes it
+        if: steps.pass-check.outputs.reused != 'true'
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -l /dev/kvm
+          else
+            echo "::warning::/dev/kvm is unavailable; emulator will use the software CPU emulation (TCG) fallback."
+          fi
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -312,8 +320,8 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
-          emulator-boot-timeout: 1200
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
+          emulator-boot-timeout: 600
           channel: stable
           script: bash .maino-ci/scripts/ci/android-instrumentation.sh
       - name: Record durable successful Android instrumentation check
@@ -324,7 +332,7 @@ jobs:
           TARGET_BRANCH: ${{ matrix.target.branch }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v6 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v10 — Android instrumentation — full — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             try {
@@ -446,7 +454,7 @@ jobs:
           gradle-version: "8.9"
       - name: Run Android debug lint
         if: steps.pass-check.outputs.reused != 'true'
-        run: gradle --build-cache --parallel lintDebug --stacktrace --info
+        run: gradle --build-cache --parallel --max-workers=2 lintDebug --stacktrace
       - name: Record durable successful Android lint check
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
@@ -548,16 +556,26 @@ jobs:
               detailedJobsAvailable = false;
               core.warning('Per-job report lookup unavailable; using authoritative aggregate matrix job results so API rate limits cannot falsify the release verdict: ' + error.message);
             }
+            const expectedJvmShards = ['automation', 'data', 'engine', 'observer-terminal', 'gradle-check'];
             const suites = new Map();
+            const branchState = branch => {
+              if (!suites.has(branch)) suites.set(branch, {});
+              return suites.get(branch);
+            };
             if (detailedJobsAvailable) {
               for (const job of jobs) {
-                const separator = job.name.indexOf(' — ');
-                if (separator < 0) continue;
-                const suite = job.name.slice(0, separator);
-                const branch = job.name.slice(separator + 3);
+                const parts = job.name.split(' — ');
+                if (parts[0] === 'JVM shard' && parts.length >= 3) {
+                  const branch = parts.slice(2).join(' — ');
+                  const state = branchState(branch);
+                  state.jvmShards ||= {};
+                  state.jvmShards[parts[1]] = job.conclusion || job.status;
+                  continue;
+                }
+                const suite = parts[0];
+                const branch = parts.slice(1).join(' — ');
                 if (!['JVM tests + Gradle check', 'Android instrumentation', 'Android lint'].includes(suite)) continue;
-                if (!suites.has(branch)) suites.set(branch, {});
-                suites.get(branch)[suite] = job.conclusion || job.status;
+                branchState(branch)[suite] = job.conclusion || job.status;
               }
             }
             const columns = ['Branch', 'Commit SHA', 'JVM + Gradle', 'Instrumentation', 'Lint', 'Branch verdict'];
@@ -565,7 +583,10 @@ jobs:
             let allPassed = process.env.DISCOVERY === 'success' && targets.length > 0;
             for (const target of targets) {
               const state = suites.get(target.branch) || {};
-              const jvm = detailedJobsAvailable ? (state['JVM tests + Gradle check'] || 'missing') : (aggregate.jvm === 'success' ? 'success (matrix aggregate)' : (aggregate.jvm || 'unknown'));
+              const missingShards = expectedJvmShards.filter(shard => state.jvmShards?.[shard] !== 'success');
+              const jvm = detailedJobsAvailable
+                ? (state['JVM tests + Gradle check'] || (missingShards.length === 0 ? 'success' : 'failed/missing: ' + missingShards.join(', ')))
+                : (aggregate.jvm === 'success' ? 'success (matrix aggregate)' : (aggregate.jvm || 'unknown'));
               const instrumentation = detailedJobsAvailable ? (state['Android instrumentation'] || 'missing') : (aggregate.instrumentation === 'success' ? 'success (matrix aggregate)' : (aggregate.instrumentation || 'unknown'));
               const lint = detailedJobsAvailable ? (state['Android lint'] || 'missing') : (aggregate.lint === 'success' ? 'success (matrix aggregate)' : (aggregate.lint || 'unknown'));
               const passed = detailedJobsAvailable
@@ -582,7 +603,7 @@ jobs:
                 ? 'Per-branch job results were read from the Actions API.'
                 : 'The Actions API was unavailable; each suite column reflects the aggregate result of the complete matrix job. No suite was skipped.')
               .addHeading(allPassed ? 'VERDICT: ALL REQUIRED CHECKS PASSED' : 'VERDICT: REPAIR REQUIRED', 2)
-              .addRaw('Each branch is evaluated across JVM/Gradle, Android instrumentation and Android lint.')
+              .addRaw('Each branch is evaluated across all five JVM/Gradle shards, Android instrumentation and Android lint.')
               .write();
             core.info('Branch-by-branch report generated for ' + targets.length + ' branches.');
             if (!allPassed) core.setFailed('Release verification is not green. APK generation remains blocked.');
@@ -611,7 +632,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Assemble debug APK after every branch verification passes
-        run: gradle --build-cache --parallel assembleDebug --stacktrace --info
+        run: gradle --build-cache --parallel --max-workers=2 assembleDebug --stacktrace
       - name: Upload verified debug APK
         uses: actions/upload-artifact@v4
         with:

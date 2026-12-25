@@ -1,6 +1,18 @@
-name: MAINO EVOLVE — PR Android Instrumentation
+name: MAINO EVOLVE — Android Instrumentation (PR + main)
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "**/*.gradle*"
+      - "**/*.properties"
+      - "gradlew*"
+      - "scripts/**"
+      - ".github/workflows/**"
+      - ".github/actions/**"
   pull_request:
     branches:
       - main
@@ -10,7 +22,7 @@ on:
       - reopened
 
 concurrency:
-  group: maino-evolve-pr-instrumentation-${{ github.event.pull_request.number }}
+  group: maino-evolve-instrumentation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,27 +30,104 @@ permissions:
   checks: write
 
 env:
-  ACTIONS_STEP_DEBUG: "true"
-  ACTIONS_RUNNER_DEBUG: "true"
   MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 
 jobs:
-  android-instrumentation:
-    name: Android 14 emulator instrumentation
+  instrumentation-plan:
+    name: Select Android instrumentation scope
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+      package: ${{ steps.scope.outputs.package }}
+    steps:
+      - name: Checkout exact commit under verification
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Classify changed Android surfaces
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            echo "scope=full-main" >> "$GITHUB_OUTPUT"
+            echo "package=" >> "$GITHUB_OUTPUT"
+            echo "Main-branch verification uses its own full-main pass key and runs the complete suite to seed the default-branch AVD cache."
+            exit 0
+          fi
+
+          git fetch --no-tags origin "$BASE_REF"
+          git diff --name-only "$BASE_SHA...$TARGET_SHA" > changed-files.txt
+          data_changed=false
+          ui_changed=false
+          full_changed=false
+
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            case "$path" in
+              app/src/main/java/com/maino/evolve/data/*|app/src/androidTest/java/com/maino/evolve/data/*)
+                data_changed=true
+                ;;
+              app/src/main/java/com/maino/evolve/ui/*|app/src/androidTest/java/com/maino/evolve/ui/*)
+                ui_changed=true
+                ;;
+              app/src/main/java/com/maino/evolve/automation/*|app/src/main/java/com/maino/evolve/engine/*|app/src/main/java/com/maino/evolve/observer/*|app/src/test/*)
+                # These surfaces have dedicated JVM coverage; no emulator suite is needed for this PR.
+                ;;
+              *)
+                case "$path" in
+                  app/src/main/*|app/src/androidTest/*|app/build.gradle*|gradle/*|gradlew*|*.gradle*|*.properties|scripts/ci/*|.github/workflows/*)
+                    full_changed=true
+                    ;;
+                esac
+                ;;
+            esac
+          done < changed-files.txt
+
+          if [[ "$full_changed" == "true" || ( "$data_changed" == "true" && "$ui_changed" == "true" ) ]]; then
+            scope=full
+            package=""
+          elif [[ "$data_changed" == "true" ]]; then
+            scope=data
+            package=com.maino.evolve.data
+          elif [[ "$ui_changed" == "true" ]]; then
+            scope=ui
+            package=com.maino.evolve.ui
+          else
+            scope=none
+            package=""
+          fi
+
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "Instrumentation scope: $scope; package: ${package:-none}"
+          echo "Changed files:"
+          cat changed-files.txt
+
+  android-instrumentation-run:
+    name: Android 14 instrumentation — ${{ needs.instrumentation-plan.outputs.scope }}
+    needs: instrumentation-plan
+    if: needs.instrumentation-plan.outputs.scope != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Checkout exact pull request commit
+      - name: Checkout exact commit under verification
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: Check for an exact reusable Android 14 instrumentation pass
+      - name: Check for an exact reusable instrumentation pass for this scope
         id: pass-check
         uses: actions/github-script@v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          PASS_CHECK_NAME: "MAINO EVOLVE PR PASS v1 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v10 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -57,47 +146,62 @@ jobs:
               );
               core.setOutput('reused', passed ? 'true' : 'false');
               core.info(passed
-                ? 'REUSED exact Android 14 instrumentation pass for the identical source/config fingerprint.'
-                : 'No exact reusable instrumentation pass; running the full emulator suite.');
+                ? 'REUSED exact instrumentation pass for identical source/config and test scope.'
+                : 'No exact reusable pass; running the selected instrumentation scope.');
             } catch (error) {
-              core.warning('Pass-ledger lookup failed; executing the full emulator suite: ' + error.message);
+              core.warning('Pass-ledger lookup failed; executing instrumentation: ' + error.message);
               core.setOutput('reused', 'false');
             }
 
       - name: Set up Java 17
+        if: steps.pass-check.outputs.reused != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 8.9
+        if: steps.pass-check.outputs.reused != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Run Android 14 instrumentation suite
+      - name: Enable KVM when the hosted runner exposes it
+        if: steps.pass-check.outputs.reused != 'true'
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -l /dev/kvm
+          else
+            echo "::warning::/dev/kvm is unavailable; emulator will use the software CPU emulation (TCG) fallback."
+          fi
+
+      - name: Run selected Android instrumentation scope
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          INSTRUMENTATION_PACKAGE: ${{ needs.instrumentation-plan.outputs.package }}
         with:
           api-level: 34
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data -memory 3072 -no-metrics
-          emulator-boot-timeout: 1200
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072 -no-metrics
+          emulator-boot-timeout: 600
           channel: stable
           script: bash scripts/ci/android-instrumentation.sh
 
-      - name: Record reusable Android 14 instrumentation pass
+      - name: Record reusable instrumentation pass for this scope
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          PASS_CHECK_NAME: "MAINO EVOLVE PR PASS v1 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
-          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
-          TARGET_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v10 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         with:
           script: |
             try {
@@ -111,10 +215,10 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'Reusable test pass',
-                  summary: 'Exact Android 14 instrumentation pass. Source/config fingerprint. PR branch: ' + process.env.TARGET_BRANCH + '; source commit: ' + process.env.TARGET_SHA
+                  summary: 'Exact Android instrumentation pass. Scope: ' + process.env.PASS_CHECK_NAME + '. Branch: ' + process.env.TARGET_BRANCH + '; source commit: ' + process.env.TARGET_SHA
                 }
               });
-              core.info('Recorded reusable exact instrumentation pass.');
+              core.info('Recorded reusable instrumentation pass for the exact scope.');
             } catch (error) {
               core.warning('Instrumentation passed, but pass-ledger recording failed: ' + error.message);
             }
@@ -123,9 +227,35 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pr-android-instrumentation-${{ github.event.pull_request.number }}
+          name: android-instrumentation-${{ github.event.pull_request.number || github.run_id }}
           path: |
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
           if-no-files-found: ignore
           retention-days: 14
+
+  android-instrumentation:
+    name: Android 14 emulator instrumentation
+    if: always()
+    needs: [instrumentation-plan, android-instrumentation-run]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce scoped instrumentation verdict
+        env:
+          PLAN_RESULT: ${{ needs.instrumentation-plan.result }}
+          SCOPE: ${{ needs.instrumentation-plan.outputs.scope }}
+          RUN_RESULT: ${{ needs.android-instrumentation-run.result }}
+        run: |
+          if [[ "$PLAN_RESULT" != "success" ]]; then
+            echo "::error::Instrumentation scope selection failed."
+            exit 1
+          fi
+          if [[ "$SCOPE" == "none" ]]; then
+            echo "No Android instrumentation surface changed. JVM shards and lint remain mandatory; full instrumentation runs on main."
+            exit 0
+          fi
+          if [[ "$RUN_RESULT" != "success" ]]; then
+            echo "::error::Required $SCOPE Android instrumentation did not pass."
+            exit 1
+          fi
+          echo "Android instrumentation passed for scope: $SCOPE"

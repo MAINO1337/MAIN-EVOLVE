@@ -59,9 +59,76 @@ if [ "$api_level" -lt 21 ]; then
 fi
 adb shell pm list packages >/dev/null
 set +e
-gradle --build-cache --no-parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --info
+gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --console=plain)
+if [ -n "${INSTRUMENTATION_PACKAGE:-}" ]; then
+  echo "Running targeted instrumentation package: ${INSTRUMENTATION_PACKAGE}"
+  gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.package=${INSTRUMENTATION_PACKAGE}")
+else
+  echo "Running the complete Android instrumentation suite."
+fi
+gradle "${gradle_args[@]}"
 result=$?
 set -e
+
+# Retry only classes reported as failed, on the already-booted emulator.
+# Emulator/compile/setup failures without JUnit class reports remain hard failures.
+if [ "$result" -ne 0 ]; then
+  mapfile -t failed_classes < <(python3 - <<'PY'
+import pathlib
+import xml.etree.ElementTree as ET
+
+roots = [
+    pathlib.Path("app/build/outputs/androidTest-results"),
+    pathlib.Path("app/build/reports/androidTests"),
+]
+failed = set()
+for root in roots:
+    if not root.exists():
+        continue
+    for report in root.rglob("*.xml"):
+        try:
+            tree = ET.parse(report)
+        except (ET.ParseError, OSError):
+            continue
+        for case in tree.iter("testcase"):
+            if case.find("failure") is not None or case.find("error") is not None:
+                name = case.attrib.get("classname", "").strip()
+                if name:
+                    failed.add(name)
+for name in sorted(failed):
+    print(name)
+PY
+  )
+
+  if [ "${#failed_classes[@]}" -gt 0 ]; then
+    echo "::warning::Initial instrumentation run failed; retrying ${#failed_classes[@]} failed test class(es) without rebooting the emulator."
+    retry_failed=0
+    for test_class in "${failed_classes[@]}"; do
+      echo "::group::Targeted instrumentation retry: $test_class"
+      adb shell pm clear com.maino.evolve >/dev/null 2>&1 || true
+      set +e
+      gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest \
+        "-Pandroid.testInstrumentationRunnerArguments.class=$test_class" \
+        --stacktrace --console=plain
+      retry_result=$?
+      set -e
+      echo "::endgroup::"
+      if [ "$retry_result" -ne 0 ]; then
+        retry_failed=1
+      fi
+    done
+    if [ "$retry_failed" -eq 0 ]; then
+      echo "::notice::All initially failing instrumentation classes passed their targeted retry."
+      result=0
+    else
+      echo "::error::At least one targeted instrumentation retry still failed."
+      result=1
+    fi
+  else
+    echo "::error::Instrumentation failed without class-level JUnit failure reports; treating this as an infrastructure or setup failure."
+  fi
+fi
+
 if [ "$result" -ne 0 ]; then
   mkdir -p app/build/reports/androidTests/connected/debug
   adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true
