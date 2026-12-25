@@ -78,11 +78,11 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
         suite:
-          - { id: automation, unused: automation }
-          - { id: data, unused: data }
-          - { id: engine, unused: engine }
-          - { id: observer-terminal, unused: observer-terminal }
-          - { id: gradle-check, unused: gradle-check }
+          - { id: automation }
+          - { id: data }
+          - { id: engine }
+          - { id: observer-terminal }
+          - { id: gradle-check }
     steps:
       - uses: actions/checkout@v4
         with:
