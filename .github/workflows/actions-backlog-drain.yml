@@ -67,7 +67,10 @@ jobs:
                 }
               }
             }
-            const unresolved=all.filter(r=>r.status==='completed'&&['failure','cancelled'].includes(r.conclusion)&&!exactCovered.has(r.id)&&Number(r.run_attempt||1)<3&&Date.now()-new Date(r.created_at).getTime()<30*24*60*60*1000);
+            const retryableConclusions=['failure','cancelled','timed_out','startup_failure'];
+            const unresolved=all.filter(r=>r.status==='completed'&&retryableConclusions.includes(r.conclusion)&&!exactCovered.has(r.id)&&Number(r.run_attempt||1)<3&&Date.now()-new Date(r.created_at).getTime()<30*24*60*60*1000);
+            const manualReview=all.filter(r=>r.status==='completed'&&retryableConclusions.includes(r.conclusion)&&!exactCovered.has(r.id)&&
+              (Number(r.run_attempt||1)>=3||Date.now()-new Date(r.created_at).getTime()>=30*24*60*60*1000));
             const coveredByDescendant=new Map(), cache=new Map();
             const isAncestor=async(oldSha,newSha)=>{
               const k=oldSha+'...'+newSha;if(cache.has(k))return cache.get(k);
@@ -95,8 +98,11 @@ jobs:
                 cancelled:all.filter(r=>r.conclusion==='cancelled').length,
                 active:all.filter(r=>r.status!=='completed').length,
                 exact_duplicate_candidates:duplicateCandidates.length,
-                covered_by_descendant:coveredByDescendant.size,unresolved_unique_lanes:repairRuns.length},
+                covered_by_descendant:coveredByDescendant.size,unresolved_unique_lanes:repairRuns.length,manual_review:manualReview.length},
               exact_duplicate_candidates:duplicateCandidates,
+              manual_review:manualReview.map(r=>({run_id:r.id,workflow_id:r.workflow_id,workflow:r.name,branch:r.head_branch,
+                sha:r.head_sha,conclusion:r.conclusion,run_attempt:r.run_attempt,url:r.html_url,
+                reason:Number(r.run_attempt||1)>=3?'retry_attempt_limit':'older_than_30_days'})), 
               descendant_coverage:[...coveredByDescendant.entries()].map(([run_id,covered_by_run_id])=>({run_id,covered_by_run_id})),
               repair_queue:repairRuns.map(r=>({run_id:r.id,workflow_id:r.workflow_id,workflow:r.name,
                 branch:r.head_branch,sha:r.head_sha,conclusion:r.conclusion,url:r.html_url}))};
@@ -127,7 +133,7 @@ jobs:
             for(const run_id of ids){
               const response=await github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id,per_page:100});
               const jobs=response.data.jobs||[];
-              const retryable=jobs.filter(j=>j.status==='completed'&&['failure','cancelled'].includes(j.conclusion));
+              const retryable=jobs.filter(j=>j.status==='completed'&&['failure','cancelled','timed_out','startup_failure'].includes(j.conclusion));
               if(!retryable.length){manual++;core.warning('No retryable job in run '+run_id+'; retained for manual review.');continue;}
               for(const job of retryable){
                 try{await github.rest.actions.reRunJobForWorkflowRun({owner,repo,job_id:job.id});
