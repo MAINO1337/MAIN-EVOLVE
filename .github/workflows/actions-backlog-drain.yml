@@ -15,9 +15,9 @@ on:
         default: "100"
         type: string
       prune_exact_duplicates:
-        description: Delete only completed runs with an exact equivalent successful run, after archiving metadata
+        description: Delete only verified exact duplicates after the ledger is safely archived
         required: true
-        default: true
+        default: false
         type: boolean
 permissions:
   actions: write
@@ -54,16 +54,28 @@ jobs:
             const groups=new Map();
             for(const r of all){const k=key(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
             const exactCovered=new Set(), duplicateCandidates=[];
+            const jobCache=new Map();
+            const jobNames=async runId=>{
+              if(jobCache.has(runId))return jobCache.get(runId);
+              const response=await github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id:runId,per_page:100});
+              const names=(response.data.jobs||[]).map(j=>j.name);
+              jobCache.set(runId,names);return names;
+            };
+            const equivalentJobs=async oldRun,successRun=>{
+              const [oldNames,successNames]=await Promise.all([jobNames(oldRun.id),jobNames(successRun.id)]);
+              return oldNames.length>0&&oldNames.every(n=>successNames.includes(n));
+            };
             for(const group of groups.values()){
               const passes=group.filter(r=>r.status==='completed'&&r.conclusion==='success')
                 .sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at));
               if(!passes.length) continue;
               for(const r of group){
-                if(r.id!==passes[0].id&&r.status==='completed'&&['failure','cancelled'].includes(r.conclusion)){
+                if(r.id===passes[0].id||r.status!=='completed'||!['failure','cancelled','timed_out','startup_failure'].includes(r.conclusion))continue;
+                if(await equivalentJobs(r,passes[0])){
                   exactCovered.add(r.id);
                   duplicateCandidates.push({id:r.id,equivalent_success_run_id:passes[0].id,
                     workflow_id:r.workflow_id,head_sha:r.head_sha,branch:r.head_branch,
-                    conclusion:r.conclusion,url:r.html_url});
+                    conclusion:r.conclusion,url:r.html_url,verified_job_coverage:true});
                 }
               }
             }
@@ -85,20 +97,31 @@ jobs:
               for(const w of later){if(await isAncestor(r.head_sha,w.head_sha)){coveredByDescendant.set(r.id,w.id);break;}}
             }
             const outstanding=unresolved.filter(r=>!coveredByDescendant.has(r.id));
-            const latestByLane=new Map();
-            for(const r of outstanding){
-              const lane=[r.workflow_id,r.path,r.head_branch].join('|'), prior=latestByLane.get(lane);
-              if(!prior||new Date(r.created_at)>new Date(prior.created_at))latestByLane.set(lane,r);
+            // Never collapse older outstanding runs into a newer run. Each unresolved run remains
+            // a first-class queue item until its own required jobs pass or equivalent coverage is proven.
+            const repairRuns=[...outstanding].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+            const pendingRuns=all.filter(r=>r.status!=='completed');
+            const pendingJobs=[];
+            for(const r of pendingRuns){
+              const names=await jobNames(r.id);
+              const response=await github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id:r.id,per_page:100});
+              for(const j of response.data.jobs||[]){
+                if(j.status!=='completed'||['queued','in_progress','waiting','pending'].includes(j.status))
+                  pendingJobs.push({run_id:r.id,job_id:j.id,name:j.name,status:j.status,conclusion:j.conclusion||null,
+                    workflow:r.name,branch:r.head_branch,sha:r.head_sha,url:r.html_url});
+              }
             }
-            const repairRuns=[...latestByLane.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
             const ledger={generated_at:new Date().toISOString(),repository:owner+'/'+repo,api_total:total,
               retrieved:all.length,inventory_complete:all.length===total,
               counts:{success:all.filter(r=>r.conclusion==='success').length,
                 failure:all.filter(r=>r.conclusion==='failure').length,
                 cancelled:all.filter(r=>r.conclusion==='cancelled').length,
-                active:all.filter(r=>r.status!=='completed').length,
+                active:pendingRuns.length,pending_jobs:pendingJobs.length,
                 exact_duplicate_candidates:duplicateCandidates.length,
-                covered_by_descendant:coveredByDescendant.size,unresolved_unique_lanes:repairRuns.length,manual_review:manualReview.length},
+                covered_by_descendant:coveredByDescendant.size,unresolved_runs:repairRuns.length,manual_review:manualReview.length},
+              pending_runs:pendingRuns.map(r=>({run_id:r.id,workflow_id:r.workflow_id,workflow:r.name,branch:r.head_branch,
+                sha:r.head_sha,status:r.status,url:r.html_url})),
+              pending_jobs,
               exact_duplicate_candidates:duplicateCandidates,
               manual_review:manualReview.map(r=>({run_id:r.id,workflow_id:r.workflow_id,workflow:r.name,branch:r.head_branch,
                 sha:r.head_sha,conclusion:r.conclusion,run_attempt:r.run_attempt,url:r.html_url,
@@ -141,7 +164,8 @@ jobs:
                 }catch(e){core.warning('Retry rejected for job '+job.id+': '+e.message);}
               }
             }
-            core.notice('Retry requests accepted: '+retried+'; manual-review runs: '+manual+'.');
+            core.notice('Retry requests accepted: '+retried+'; manual-review runs: '+manual+
+              '. Pending/queued/in-progress runs and jobs remain in the durable ledger and are not duplicated or cancelled.');
       - name: Delete only exact duplicates covered by a successful equivalent
         if: steps.inventory.outputs.inventory_complete == 'true' && steps.inventory.outputs.prune == 'true'
         uses: actions/github-script@v7
