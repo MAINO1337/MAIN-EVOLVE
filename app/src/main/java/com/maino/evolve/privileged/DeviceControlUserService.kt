@@ -3,6 +3,7 @@ package com.maino.evolve.privileged
 import android.content.Context
 import android.os.Build
 import android.system.Os
+import java.io.File
 import androidx.annotation.Keep
 import com.maino.evolve.IDeviceControlService
 import org.json.JSONObject
@@ -28,7 +29,7 @@ class DeviceControlUserService : IDeviceControlService.Stub {
         .put("release", Build.VERSION.RELEASE)
         .put("manufacturer", Build.MANUFACTURER)
         .put("model", Build.MODEL)
-        .put("selinux", runCatching { Os.getcon() }.getOrDefault("unknown"))
+        .put("selinux", readSelinuxContext())
         .toString()
 
     override fun getWifiState(): String = readWifiState()
@@ -89,6 +90,10 @@ class DeviceControlUserService : IDeviceControlService.Stub {
             if (success) "Setting write verified." else "Setting write could not be verified. " + command.output.take(300),
             command.exitCode)
     }
+
+    private fun readSelinuxContext(): String = runCatching {
+        File("/proc/self/attr/current").readText().trim().ifBlank { "unknown" }
+    }.getOrDefault("unknown")
 
     private fun readWifiState(): String {
         val status = execute(listOf("/system/bin/cmd", "wifi", "status"))
