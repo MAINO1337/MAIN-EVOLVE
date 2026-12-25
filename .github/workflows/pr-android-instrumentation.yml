@@ -8,14 +8,6 @@ on:
       - opened
       - synchronize
       - reopened
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "gradlew*"
-      - "*.gradle*"
-      - "*.properties"
-      - "scripts/ci/android-instrumentation.sh"
-      - ".github/workflows/pr-android-instrumentation.yml"
 
 concurrency:
   group: maino-evolve-pr-instrumentation-${{ github.event.pull_request.number }}
@@ -23,10 +15,12 @@ concurrency:
 
 permissions:
   contents: read
+  checks: write
 
 env:
   ACTIONS_STEP_DEBUG: "true"
   ACTIONS_RUNNER_DEBUG: "true"
+  MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
 
 jobs:
   android-instrumentation:
@@ -38,6 +32,37 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check for an exact reusable Android 14 instrumentation pass
+        id: pass-check
+        uses: actions/github-script@v7
+        env:
+          PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PR PASS v1 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+        with:
+          script: |
+            const name = process.env.PASS_CHECK_NAME;
+            try {
+              const checks = await github.paginate(github.rest.checks.listForRef, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: process.env.PASS_LEDGER_SHA,
+                check_name: name,
+                per_page: 100
+              });
+              const passed = checks.some(check =>
+                check.name === name &&
+                check.conclusion === 'success' &&
+                check.output?.title === 'Reusable test pass'
+              );
+              core.setOutput('reused', passed ? 'true' : 'false');
+              core.info(passed
+                ? 'REUSED exact Android 14 instrumentation pass for the identical source/config fingerprint.'
+                : 'No exact reusable instrumentation pass; running the full emulator suite.');
+            } catch (error) {
+              core.warning('Pass-ledger lookup failed; executing the full emulator suite: ' + error.message);
+              core.setOutput('reused', 'false');
+            }
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -51,6 +76,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Run Android 14 instrumentation suite
+        if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -63,6 +89,35 @@ jobs:
           emulator-boot-timeout: 1200
           channel: stable
           script: bash scripts/ci/android-instrumentation.sh
+
+      - name: Record reusable Android 14 instrumentation pass
+        if: success() && steps.pass-check.outputs.reused != 'true'
+        uses: actions/github-script@v7
+        env:
+          PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
+          PASS_CHECK_NAME: "MAINO EVOLVE PR PASS v1 — Android instrumentation — ${{ hashFiles('app/**', 'gradle/**', 'gradlew*', '*.gradle*', '*.properties', 'settings.gradle*', 'buildSrc/**', 'build-logic/**', 'scripts/**', '.github/workflows/android-ci.yml', '.github/workflows/branch-ci.yml', '.github/workflows/pr-android-instrumentation.yml', '.github/actions/**') }}"
+          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref }}
+        with:
+          script: |
+            try {
+              await github.rest.checks.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: process.env.PASS_CHECK_NAME,
+                head_sha: process.env.PASS_LEDGER_SHA,
+                status: 'completed',
+                conclusion: 'success',
+                completed_at: new Date().toISOString(),
+                output: {
+                  title: 'Reusable test pass',
+                  summary: 'Exact Android 14 instrumentation pass. Source/config fingerprint. PR branch: ' + process.env.TARGET_BRANCH + '; source commit: ' + process.env.TARGET_SHA
+                }
+              });
+              core.info('Recorded reusable exact instrumentation pass.');
+            } catch (error) {
+              core.warning('Instrumentation passed, but pass-ledger recording failed: ' + error.message);
+            }
 
       - name: Upload instrumentation reports and diagnostics
         if: always()
