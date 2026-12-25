@@ -43,6 +43,7 @@ import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.ui.ShizukuAccessGate
+import com.maino.evolve.compat.AndroidCompatibilityEngine
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
@@ -60,6 +61,11 @@ class MainActivity : ComponentActivity() {
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
     private var rishReady by mutableStateOf(false)
+    private var wifiState by mutableStateOf("UNKNOWN")
+    private var bluetoothState by mutableStateOf("UNKNOWN")
+    private var deviceControlOutput by mutableStateOf("No privileged device operation executed.")
+    private var screenBrightness by mutableStateOf("UNKNOWN")
+    private lateinit var compatibilityEngine: AndroidCompatibilityEngine
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (observationEnabled) {
             if (!granted) Toast.makeText(this, "Notifications are disabled. Observation can still be stopped from the app switch.", Toast.LENGTH_LONG).show()
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        compatibilityEngine = AndroidCompatibilityEngine(this)
         val settingsPreferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
         observationEnabled = settingsPreferences.getBoolean("observation_enabled", false)
         appActivityObservationEnabled = settingsPreferences.getBoolean("app_activity_observation_enabled", false)
@@ -434,6 +441,57 @@ class MainActivity : ComponentActivity() {
                     onRequestShizukuPermission = {
                         runCatching { ShizukuTerminal().requestPermission() }
                             .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                    },
+                    wifiState = wifiState,
+                    bluetoothState = bluetoothState,
+                    deviceControlOutput = deviceControlOutput,
+                    screenBrightness = screenBrightness,
+                    onRefreshDeviceState = {
+                        lifecycleScope.launch {
+                            deviceControlOutput = "Reading device capabilities through Shizuku UserService..."
+                            runCatching {
+                                val info = compatibilityEngine.runtimeInfo()
+                                val wifi = compatibilityEngine.getWifiState()
+                                val bluetooth = compatibilityEngine.getBluetoothState()
+                                val brightness = compatibilityEngine.readSetting("system", "screen_brightness")
+                                wifiState = wifi
+                                bluetoothState = bluetooth
+                                screenBrightness = brightness
+                                deviceControlOutput = "UID ${info.uid} • Android ${info.release} (API ${info.sdk}) • ${info.manufacturer} ${info.model} • SELinux ${info.selinuxContext}"
+                            }.onFailure {
+                                deviceControlOutput = "DEVICE CHECK FAILED: ${it.message}"
+                            }
+                        }
+                    },
+                    onSetWifiEnabled = { enabled ->
+                        lifecycleScope.launch {
+                            deviceControlOutput = "Attempting Wi-Fi ${if (enabled) "enable" else "disable"}..."
+                            runCatching { compatibilityEngine.setWifiEnabled(enabled) }
+                                .onSuccess { result ->
+                                    wifiState = result.afterState
+                                    deviceControlOutput = "${if (result.success) "VERIFIED" else "FAILED"} • Wi-Fi • ${result.method} • ${result.message}"
+                                }
+                                .onFailure { deviceControlOutput = "WI-FI ERROR: ${it.message}" }
+                        }
+                    },
+                    onSetBluetoothEnabled = { enabled ->
+                        lifecycleScope.launch {
+                            deviceControlOutput = "Attempting Bluetooth ${if (enabled) "enable" else "disable"}..."
+                            runCatching { compatibilityEngine.setBluetoothEnabled(enabled) }
+                                .onSuccess { result ->
+                                    bluetoothState = result.afterState
+                                    deviceControlOutput = "${if (result.success) "VERIFIED" else "FAILED"} • Bluetooth • ${result.method} • ${result.message}"
+                                }
+                                .onFailure { deviceControlOutput = "BLUETOOTH ERROR: ${it.message}" }
+                        }
+                    },
+                    onReadScreenBrightness = {
+                        lifecycleScope.launch {
+                            screenBrightness = runCatching {
+                                compatibilityEngine.readSetting("system", "screen_brightness")
+                            }.getOrElse { "ERROR: ${it.message}" }
+                            deviceControlOutput = "Read system.screen_brightness through the privileged settings interface."
+                        }
                     }
                     )
                 } else {
@@ -518,6 +576,7 @@ class MainActivity : ComponentActivity() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
         Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        if (::compatibilityEngine.isInitialized) compatibilityEngine.close()
         super.onDestroy()
     }
 
