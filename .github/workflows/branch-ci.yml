@@ -36,6 +36,7 @@ jobs:
           - { id: data }
           - { id: engine }
           - { id: observer-terminal }
+          - { id: compat }
           - { id: gradle-check }
     steps:
       - uses: actions/checkout@v4
