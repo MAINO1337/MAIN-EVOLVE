@@ -5,6 +5,7 @@ run-name: MAJOR VERIFICATION — All Branches, All Suites
 
 # One manual launch snapshots every repository branch and runs the complete
 # configured Android verification suite against each exact branch-tip commit.
+# This expensive all-branch audit is manual-only; normal PR/main feedback uses scoped workflows.
 # Development commits are checked by branch-ci.yml; this workflow remains the all-branches release gate.
 # Each launch snapshots current branch tips; commits made after discovery are covered by the next launch.
 env:
@@ -286,11 +287,11 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
-      - name: Checkout instrumentation runner from workflow commit
+      - name: Checkout instrumentation runner from exact target commit
         if: steps.pass-check.outputs.reused != 'true'
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ matrix.target.sha }}
           path: .maino-ci
           sparse-checkout: scripts/ci/android-instrumentation.sh
           sparse-checkout-cone-mode: false

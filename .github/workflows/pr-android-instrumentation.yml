@@ -1,4 +1,4 @@
-name: MAINO EVOLVE — PR Android Instrumentation
+name: MAINO EVOLVE — Android Instrumentation (PR + main)
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Checkout exact pull request commit
+      - name: Checkout exact commit under verification
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
