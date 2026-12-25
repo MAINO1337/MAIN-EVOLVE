@@ -16,8 +16,8 @@ env:
 concurrency:
   # Coalesce rapid commits on one branch: only the newest SHA needs a full verdict.
   # Different branches remain independent; cancelled history stays visible in Actions.
-  group: maino-evolve-branch-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: maino-evolve-branch-ci-${{ github.run_id }}
+  cancel-in-progress: false
 permissions:
   contents: read
   checks: write
