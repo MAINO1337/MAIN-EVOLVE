@@ -83,24 +83,42 @@ jobs:
             const unresolved=all.filter(r=>r.status==='completed'&&retryableConclusions.includes(r.conclusion)&&!exactCovered.has(r.id)&&Number(r.run_attempt||1)<3&&Date.now()-new Date(r.created_at).getTime()<30*24*60*60*1000);
             const manualReview=all.filter(r=>r.status==='completed'&&retryableConclusions.includes(r.conclusion)&&!exactCovered.has(r.id)&&
               (Number(r.run_attempt||1)>=3||Date.now()-new Date(r.created_at).getTime()>=30*24*60*60*1000));
-            const coveredByDescendant=new Map(), cache=new Map();
+            const coveredByDescendant=new Map(), cache=new Map(), ancestryUnverified=new Set();
+            let ancestryChecks=0, ancestryBudgetExhausted=false, rateLimitWarned=false;
+            const maxAncestryChecks=100;
             const isAncestor=async(oldSha,newSha)=>{
               const k=oldSha+'...'+newSha;if(cache.has(k))return cache.get(k);
+              if(ancestryChecks>=maxAncestryChecks){ancestryBudgetExhausted=true;return null;}
+              ancestryChecks++;
               try{const c=await github.rest.repos.compareCommits({owner,repo,base:oldSha,head:newSha});
                 const yes=['ahead','identical'].includes(c.data.status);cache.set(k,yes);return yes;
-              }catch(e){core.warning('Ancestry proof unavailable '+k+': '+e.message);return false;}
+              }catch(e){
+                if(e.status===403||/rate limit/i.test(e.message||'')){
+                  ancestryBudgetExhausted=true;
+                  if(!rateLimitWarned){core.warning('GitHub API rate limit reached during ancestry checks; remaining cases are retained for manual review.');rateLimitWarned=true;}
+                }else core.warning('Ancestry proof unavailable '+k+': '+e.message);
+                cache.set(k,null);return null;
+              }
             };
             for(const r of unresolved){
+              if(ancestryBudgetExhausted){ancestryUnverified.add(r.id);continue;}
               const later=all.filter(w=>w.workflow_id===r.workflow_id&&w.path===r.path&&w.head_branch===r.head_branch&&
                 w.status==='completed'&&w.conclusion==='success'&&new Date(w.created_at)>new Date(r.created_at))
                 .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
               for(const w of later){
-                if(await isAncestor(r.head_sha,w.head_sha)&&await equivalentJobs(r,w)){
+                const ancestry=await isAncestor(r.head_sha,w.head_sha);
+                if(ancestry===null){ancestryUnverified.add(r.id);break;}
+                if(ancestry&&await equivalentJobs(r,w)){
                   coveredByDescendant.set(r.id,w.id);break;
                 }
               }
             }
-            const outstanding=unresolved.filter(r=>!coveredByDescendant.has(r.id));
+            for(const r of unresolved.filter(x=>ancestryUnverified.has(x.id))){
+              manualReview.push({id:r.id,workflow_id:r.workflow_id,workflow:r.name,branch:r.head_branch,
+                sha:r.head_sha,conclusion:r.conclusion,run_attempt:r.run_attempt,url:r.html_url,
+                reason:'ancestry_unverified_rate_limit_or_api_error'});
+            }
+            const outstanding=unresolved.filter(r=>!coveredByDescendant.has(r.id)&&!ancestryUnverified.has(r.id));
             // Never collapse older outstanding runs into a newer run. Each unresolved run remains
             // a first-class queue item until its own required jobs pass or equivalent coverage is proven.
             const repairRuns=[...outstanding].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
@@ -124,7 +142,7 @@ jobs:
                 covered_by_descendant:coveredByDescendant.size,unresolved_runs:repairRuns.length,manual_review:manualReview.length},
               pending_runs:pendingRuns.map(r=>({run_id:r.id,workflow_id:r.workflow_id,workflow:r.name,branch:r.head_branch,
                 sha:r.head_sha,status:r.status,url:r.html_url})),
-              pending_jobs,
+              pending_jobs:pendingJobs,
               exact_duplicate_candidates:duplicateCandidates,
               manual_review:manualReview.map(r=>({run_id:r.id,workflow_id:r.workflow_id,workflow:r.name,branch:r.head_branch,
                 sha:r.head_sha,conclusion:r.conclusion,run_attempt:r.run_attempt,url:r.html_url,
