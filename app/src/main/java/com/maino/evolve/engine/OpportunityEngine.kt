@@ -7,7 +7,9 @@ data class AutomationOpportunity(
     val rationale: String,
     val confidence: Double,
     val observedOccurrences: Int = 0,
-    val sourceSequence: String = ""
+    val sourceSequence: String = "",
+    val confidenceLevel: PatternConfidenceLevel = PatternConfidenceLevel.LOW,
+    val evidenceSummary: String = ""
 )
 
 /** Converts repeated local event sequences into safe, non-executing draft ideas. */
@@ -33,7 +35,9 @@ class OpportunityEngine {
                 rationale = "Observed ${pattern.key} ${pattern.occurrences} times. Save as a draft for review.",
                 confidence = pattern.confidence,
                 observedOccurrences = pattern.occurrences,
-                sourceSequence = pattern.key
+                sourceSequence = pattern.key,
+                confidenceLevel = pattern.confidenceLevel,
+                evidenceSummary = pattern.evidenceSummary
             )
         }
 }
