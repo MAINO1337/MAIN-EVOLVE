@@ -42,6 +42,7 @@ import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
+import com.maino.evolve.ui.ShizukuAccessGate
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
@@ -68,6 +69,12 @@ class MainActivity : ComponentActivity() {
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
     }
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        shizukuState = ShizukuTerminal().state().name
+    }
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        shizukuState = ShizukuTerminal().state().name
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +93,9 @@ class MainActivity : ComponentActivity() {
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+        shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
@@ -257,7 +267,8 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xFF080D12),
                 surface = Color(0xFF101820)
             )) {
-                EvolveDashboard(
+                if (shizukuState == "READY") {
+                    EvolveDashboard(
                     events = events,
                     learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
@@ -424,7 +435,21 @@ class MainActivity : ComponentActivity() {
                         runCatching { ShizukuTerminal().requestPermission() }
                             .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
                     }
-                )
+                    )
+                } else {
+                    ShizukuAccessGate(
+                        state = shizukuState,
+                        onLaunchShizuku = {
+                            val launchIntent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                            if (launchIntent != null) startActivity(launchIntent)
+                            else Toast.makeText(this@MainActivity, "Install Shizuku, start its service, then return to MAINO EVOLVE.", Toast.LENGTH_LONG).show()
+                        },
+                        onRequestPermission = {
+                            runCatching { ShizukuTerminal().requestPermission() }
+                                .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                        }
+                    )
+                }
             }
         }
     }
@@ -491,6 +516,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
         super.onDestroy()
     }
 
