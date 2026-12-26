@@ -177,6 +177,20 @@ class ApprovedWorkflowDispatcherTest {
     @Test fun cancellationIsPersistedAsCancelledBeforeItPropagates() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val journal = RecordingJournal()
+        // The test must reach the action dispatcher before cancelling. A trigger-to-end
+        // flow never invokes the dispatcher and would leave entered.await() suspended.
+        val cancellableFlow = AutomationFlow(
+            name = "Cancellation dispatch test",
+            nodes = listOf(
+                AutomationNode(id = "entry", type = AutomationBlockType.TRIGGER, config = mapOf("event" to "MANUAL")),
+                AutomationNode(id = "log", type = AutomationBlockType.LOG_EVENT),
+                AutomationNode(id = "end", type = AutomationBlockType.END)
+            ),
+            connections = listOf(
+                AutomationConnection("entry", "NEXT", "log"),
+                AutomationConnection("log", "NEXT", "end")
+            )
+        )
         val d = ApprovedWorkflowDispatcher(
             runtimeProvider = {
                 AutomationFlowRuntime(AutomationRuntimeActionDispatcher { _, _ ->
@@ -186,7 +200,7 @@ class ApprovedWorkflowDispatcherTest {
             },
             journal = journal
         )
-        val run = async { d.dispatch(request(), flow(), "MANUAL") }
+        val run = async { d.dispatch(request(), cancellableFlow, "MANUAL") }
         entered.await()
         run.cancelAndJoin()
         assertEquals(
