@@ -61,7 +61,8 @@ jobs:
     name: JVM shard — ${{ matrix.suite.id }} — ${{ matrix.target.branch }}
     needs: discover-branches
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Match Branch CI: do not terminate valid long-running Engine shards at 40 minutes.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: 4

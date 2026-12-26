@@ -22,7 +22,6 @@ on:
       - reopened
 
 concurrency:
-  # Preserve every commit's instrumentation run; never use a shared latest-wins lane.
   group: maino-evolve-instrumentation-${{ github.run_id }}
   cancel-in-progress: false
 

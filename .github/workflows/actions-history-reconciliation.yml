@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Reconciliation is serialized by its own run identity, not allowed to cancel prior work.
+  # Every inventory invocation is independent; never replace or cancel older reconciliation work.
   group: maino-evolve-actions-history-reconciliation-${{ github.run_id }}
   cancel-in-progress: false
 

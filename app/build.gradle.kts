@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 plugins {
  id("com.android.application")
  id("org.jetbrains.kotlin.android")
@@ -16,7 +18,7 @@ android {
   versionName = "0.2.0"
   testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  }
- buildFeatures { compose = true; aidl = true }
+ buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
  room { schemaDirectory("$projectDir/schemas") }
@@ -46,4 +48,20 @@ dependencies {
  androidTestImplementation("androidx.compose.ui:ui-test-junit4")
  debugImplementation("androidx.compose.ui:ui-tooling")
  debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Emit JUnit lifecycle events at the normal lifecycle log level so CI logs show
+// which test started, passed, failed or was skipped. The watchdog consumes this
+// output to distinguish a quiet/stalled Gradle process from active test progress.
+tasks.withType<Test>().configureEach {
+ testLogging {
+  events(
+   org.gradle.api.tasks.testing.logging.TestLogEvent.STARTED,
+   org.gradle.api.tasks.testing.logging.TestLogEvent.PASSED,
+   org.gradle.api.tasks.testing.logging.TestLogEvent.SKIPPED,
+   org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED
+  )
+  exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+  showStandardStreams = false
+ }
 }
