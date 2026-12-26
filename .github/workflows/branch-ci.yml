@@ -436,13 +436,13 @@ jobs:
           if path.exists():
               profile = json.loads(path.read_text())
               with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
-                  summary.write('\\n## Data-driven JVM test timing profile\\n')
-                  summary.write(f"- Profile status: {profile['status']}\\n")
-                  summary.write(f"- Timed test cases: {profile['testcase_count']} across {profile['class_count']} classes\\n")
+                  summary.write('\n## Data-driven JVM test timing profile\n')
+                  summary.write(f"- Profile status: {profile['status']}\n")
+                  summary.write(f"- Timed test cases: {profile['testcase_count']} across {profile['class_count']} classes\n")
                   for package, item in sorted(profile['packages'].items(), key=lambda pair: -pair[1]['total_seconds']):
-                      summary.write(f"- `{package}`: {item['total_seconds']}s; suggested {item['recommended_shards']} shard(s)\\n")
+                      summary.write(f"- `{package}`: {item['total_seconds']}s; suggested {item['recommended_shards']} shard(s)\n")
                       for shard in item['shards']:
-                          summary.write(f"  - Shard {shard['shard']}: {shard['estimated_seconds']}s; {len(shard['classes'])} classes\\n")
+                          summary.write(f"  - Shard {shard['shard']}: {shard['estimated_seconds']}s; {len(shard['classes'])} classes\n")
           else:
               print('No JUnit timing profile was available for this run.')
           PY
