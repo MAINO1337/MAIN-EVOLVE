@@ -50,6 +50,9 @@ def main() -> int:
     parser.add_argument("--per-test-seconds", type=float, default=3000)
     parser.add_argument("--max-runtime-seconds", type=float, default=3600)
     parser.add_argument("--terminate-grace-seconds", type=float, default=10)
+    # Runner scheduling and pipe readiness are not instantaneous. Allow one
+    # bounded poll grace so output arriving on the idle deadline is consumed.
+    parser.add_argument("--timeout-grace-seconds", type=float, default=1.0)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
 
@@ -58,6 +61,8 @@ def main() -> int:
         parser.error("a command is required after --")
     if min(args.inactivity_seconds, args.per_test_seconds, args.max_runtime_seconds) <= 0:
         parser.error("timeout values must be positive")
+    if args.timeout_grace_seconds < 0:
+        parser.error("timeout grace must not be negative")
 
     child = subprocess.Popen(
         command,
@@ -86,8 +91,8 @@ def main() -> int:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
     print(
-        "WATCHDOG_STARTED: idle_limit={}s per_test_limit={}s shard_limit={}s command={!r}".format(
-            args.inactivity_seconds, args.per_test_seconds, args.max_runtime_seconds, command
+        "WATCHDOG_STARTED: idle_limit={}s idle_grace={}s per_test_limit={}s shard_limit={}s command={!r}".format(
+            args.inactivity_seconds, args.timeout_grace_seconds, args.per_test_seconds, args.max_runtime_seconds, command
         ),
         flush=True,
     )
@@ -147,9 +152,9 @@ def main() -> int:
                     flush=True,
                 )
                 next_warning += 60.0
-        elif silence >= args.inactivity_seconds:
+        elif silence >= args.inactivity_seconds + args.timeout_grace_seconds:
             print(
-                f"::error::WATCHDOG_INACTIVITY_TIMEOUT: Gradle produced no output and no JUnit test is active for {silence:.0f}s (limit {args.inactivity_seconds:.0f}s).",
+                f"::error::WATCHDOG_INACTIVITY_TIMEOUT: Gradle produced no output and no JUnit test is active for {silence:.1f}s (idle limit {args.inactivity_seconds:.1f}s plus {args.timeout_grace_seconds:.1f}s scheduling/pipe grace).",
                 flush=True,
             )
             stop_process_group(child, args.terminate_grace_seconds)
@@ -162,7 +167,7 @@ def main() -> int:
             )
             next_warning += 60.0
 
-        readable, _, _ = select.select([child.stdout], [], [], 0.5)
+        readable, _, _ = select.select([child.stdout], [], [], 0.1)
         if readable:
             chunk = os.read(child.stdout.fileno(), 8192)
             if chunk:

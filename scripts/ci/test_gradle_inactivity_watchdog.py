@@ -60,6 +60,24 @@ class GradleWatchdogTests(unittest.TestCase):
         self.assertIn("TEST_PROGRESS: started sample.Test > longTest", result.stdout)
         self.assertIn("TEST_PROGRESS: passed sample.Test > longTest", result.stdout)
 
+    def test_progress_arriving_near_idle_deadline_is_consumed_before_timeout(self) -> None:
+        # Simulate a loaded runner: the child starts slowly and its first JUnit
+        # STARTED event arrives just after the nominal idle threshold.
+        code = (
+            "import time; "
+            "time.sleep(0.7); "
+            "print('sample.Test > boundaryTest STARTED', flush=True); "
+            "time.sleep(0.2); "
+            "print('sample.Test > boundaryTest PASSED', flush=True)"
+        )
+        result = subprocess.run(
+            command(code, inactivity=0.5, per_test=2, runtime=5),
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("TEST_PROGRESS: started sample.Test > boundaryTest", result.stdout)
+        self.assertIn("TEST_PROGRESS: passed sample.Test > boundaryTest", result.stdout)
+
     def test_gradle_task_event_does_not_count_as_active_junit_test(self) -> None:
         code = "import time; print('> Task :app:compileDebugKotlin STARTED', flush=True); time.sleep(4)"
         result = subprocess.run(
