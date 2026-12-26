@@ -17,7 +17,7 @@ class PlanJvmTestShardsTests(unittest.TestCase):
 
     def add_test(self, name, size=20):
         path = self.test_root / f"{name}.kt"
-        path.write_text("package com.maino.evolve.engine\\n" + ("// x\\n" * size), encoding="utf-8")
+        path.write_text("package com.maino.evolve.engine\n" + ("// x\n" * size), encoding="utf-8")
 
     def test_every_class_is_assigned_once_and_within_limit(self):
         for index in range(11):
