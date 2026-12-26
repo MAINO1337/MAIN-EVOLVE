@@ -2,7 +2,7 @@
   "schema_version": 1,
   "source_run_id": 51994801353,
   "source_commit": "2e2d4f25c34164a1454018dec2210ab53f82d4e0",
-  "source": "JUnit XML from ten successful class-shard artifacts; duplicate testcases reduced by maximum observed class duration",
+  "source": "JUnit XML from ten successful class-shard artifacts; zero-duration classes retained with a 0.0005s measurement floor",
   "classes": {
     "com.maino.evolve.automation.AutomateFloHeaderReaderTest": 0.05,
     "com.maino.evolve.automation.AutomateFloNativeTranslatorTest": 0.051,
@@ -14,6 +14,8 @@
     "com.maino.evolve.automation.MacroDroidStyleAdapterTest": 0.002,
     "com.maino.evolve.automation.SafeConditionExpressionTest": 0.011,
     "com.maino.evolve.data.GenomeSeedMergerTest": 0.034,
+    "com.maino.evolve.data.WorkflowLifecyclePolicyTest": 0.001,
+    "com.maino.evolve.data.WorkflowRecordTest": 0.0005,
     "com.maino.evolve.engine.ActivityInferenceEngineTest": 0.033,
     "com.maino.evolve.engine.ApprovedWorkflowDispatcherTest": 0.057,
     "com.maino.evolve.engine.AutomateThisLearningEngineTest": 0.019,
@@ -36,6 +38,7 @@
     "com.maino.evolve.engine.WorkflowSafetyGateTest": 0.004,
     "com.maino.evolve.observer.ObservationLifecyclePolicyTest": 0.001,
     "com.maino.evolve.observer.UsageActivityEventMapperTest": 0.012,
+    "com.maino.evolve.terminal.RishCommandInputTest": 0.0005,
     "com.maino.evolve.terminal.RishFileValidatorTest": 0.012,
     "com.maino.evolve.terminal.ShellCommandPolicyTest": 0.003
   }
