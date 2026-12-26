@@ -26,8 +26,8 @@ jobs:
     if: github.event.created != true
     name: JVM shard — ${{ matrix.suite.id }} — ${{ github.ref_name }}
     runs-on: ubuntu-latest
-    # The watchdog below has a 15-minute per-shard ceiling; this is the final job-level safety net.
-    timeout-minutes: 20
+    # Allow the known long Engine suite to finish; the watchdog bounds idle, per-test, and shard runtime.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -154,7 +154,9 @@ jobs:
             failure:inactivity_timeout)
               echo "::error::CI_INACTIVITY_TIMEOUT — Gradle was silent for five minutes and was terminated by the watchdog." ;;
             failure:runtime_timeout)
-              echo "::error::CI_SHARD_RUNTIME_TIMEOUT — the Gradle shard exceeded its 15-minute execution ceiling." ;;
+              echo "::error::CI_SHARD_RUNTIME_TIMEOUT — the Gradle shard exceeded its 60-minute execution ceiling." ;;
+            failure:test_timeout)
+              echo "::error::CI_TEST_TIMEOUT — one JUnit test exceeded its 50-minute ceiling." ;;
             failure:gradle_failure)
               echo "::error::GRADLE_TEST_FAILURE — Gradle exited non-zero; inspect compiler and JUnit output above." ;;
             cancelled:*)

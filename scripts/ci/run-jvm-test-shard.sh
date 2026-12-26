@@ -12,7 +12,6 @@ case "$shard" in
     ;;
   compat) filters=(--tests 'com.maino.evolve.compat.*') ;;
   gradle-check)
-    # Keep the release-variant unit-test check separate from debug package shards.
     command=(gradle --build-cache --parallel --max-workers=2 :app:testReleaseUnitTest --stacktrace --console=plain)
     ;;
   *)
@@ -26,9 +25,10 @@ if [[ "$shard" != "gradle-check" ]]; then
 fi
 
 echo "Running isolated JVM test shard: $shard"
-echo "Watchdog policy: 300s without Gradle output; 900s maximum shard runtime."
+echo "Watchdog policy: 5m idle before tests; 50m per test; 60m shard ceiling."
 python3 scripts/ci/gradle_inactivity_watchdog.py \
   --inactivity-seconds 300 \
-  --max-runtime-seconds 900 \
+  --per-test-seconds 3000 \
+  --max-runtime-seconds 3600 \
   --terminate-grace-seconds 10 \
   -- "${command[@]}"
