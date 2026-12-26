@@ -96,39 +96,61 @@ class DeviceControlUserService : IDeviceControlService.Stub {
     }.getOrDefault("unknown")
 
     private fun readWifiState(): String {
-        val status = execute(listOf("/system/bin/cmd", "wifi", "status"))
+        val status = execute(listOf("/system/bin/cmd", "wifi", "status"), timeoutMillis = 1_500)
         DeviceControlPolicy.parseWifiState(status.output)?.let { return it }
-        val dump = execute(listOf("/system/bin/dumpsys", "wifi"))
+        val dump = execute(listOf("/system/bin/dumpsys", "wifi"), timeoutMillis = 1_500)
         return DeviceControlPolicy.parseWifiState(dump.output) ?: "UNKNOWN"
     }
 
     private fun readBluetoothState(): String {
-        val dump = execute(listOf("/system/bin/dumpsys", "bluetooth_manager"))
+        val dump = execute(listOf("/system/bin/dumpsys", "bluetooth_manager"), timeoutMillis = 1_500)
         return DeviceControlPolicy.parseBluetoothState(dump.output) ?: "UNKNOWN"
     }
 
     private fun awaitWifiState(target: String): String {
-        repeat(12) {
-            val state = readWifiState()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+        var state = "UNKNOWN"
+        while (System.nanoTime() < deadline) {
+            state = readWifiState()
             if (state == target) return state
-            try { Thread.sleep(500) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return state }
+            val remainingMillis = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (remainingMillis <= 0) break
+            try {
+                Thread.sleep(minOf(250L, remainingMillis))
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return state
+            }
         }
-        return readWifiState()
+        return state
     }
 
     private fun awaitBluetoothState(target: String): String {
-        repeat(12) {
-            val state = readBluetoothState()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+        var state = "UNKNOWN"
+        while (System.nanoTime() < deadline) {
+            state = readBluetoothState()
             if (state == target) return state
-            try { Thread.sleep(500) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return state }
+            val remainingMillis = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (remainingMillis <= 0) break
+            try {
+                Thread.sleep(minOf(250L, remainingMillis))
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return state
+            }
         }
-        return readBluetoothState()
+        return state
     }
 
     private data class ExecResult(val exitCode: Int, val output: String)
 
-    private fun execute(arguments: List<String>): ExecResult = try {
-        val process = ProcessBuilder(arguments).redirectErrorStream(true).start()
+    private fun execute(arguments: List<String>, timeoutMillis: Long = 5_000): ExecResult {
+        val process = try {
+            ProcessBuilder(arguments).redirectErrorStream(true).start()
+        } catch (error: Exception) {
+            return ExecResult(125, error.javaClass.simpleName + ": " + (error.message ?: "execution failed"))
+        }
         val captured = StringBuilder()
         val readerFailure = AtomicReference<Throwable?>(null)
         val reader = Thread {
@@ -146,22 +168,30 @@ class DeviceControlUserService : IDeviceControlService.Stub {
                 }
             } catch (error: Throwable) { readerFailure.set(error) }
         }.apply { isDaemon = true; name = "evolve-device-control-output" }
-        reader.start()
-        val finished = process.waitFor(5, TimeUnit.SECONDS)
-        if (!finished) {
+        try {
+            reader.start()
+            val finished = process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                process.waitFor(1, TimeUnit.SECONDS)
+            }
+            reader.join(1_000)
+            if (reader.isAlive) {
+                process.inputStream.close()
+                reader.join(500)
+            }
+            val output = synchronized(captured) { captured.toString() }
+            return if (!finished) ExecResult(124, output.ifBlank { "Command timed out." })
+            else ExecResult(process.exitValue(), output.ifBlank { readerFailure.get()?.message.orEmpty() })
+        } catch (interrupted: InterruptedException) {
             process.destroyForcibly()
-            process.waitFor(1, TimeUnit.SECONDS)
-        }
-        reader.join(1_000)
-        if (reader.isAlive) {
             process.inputStream.close()
-            reader.join(500)
+            Thread.currentThread().interrupt()
+            return ExecResult(125, "Command interrupted.")
+        } catch (error: Exception) {
+            process.destroyForcibly()
+            return ExecResult(125, error.javaClass.simpleName + ": " + (error.message ?: "execution failed"))
         }
-        val output = synchronized(captured) { captured.toString() }
-        if (!finished) ExecResult(124, output.ifBlank { "Command timed out." })
-        else ExecResult(process.exitValue(), output.ifBlank { readerFailure.get()?.message.orEmpty() })
-    } catch (error: Exception) {
-        ExecResult(125, error.javaClass.simpleName + ": " + (error.message ?: "execution failed"))
     }
 
     private fun operation(success: Boolean, method: String, before: String, after: String, message: String, exitCode: Int): String =
