@@ -4,6 +4,11 @@ bash scripts/ci/validate-jvm-test-shards.sh
 shard="${1:-}"
 class_json="${2:-[]}"
 case "$shard" in
+ automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
+ data) filters=(--tests 'com.maino.evolve.data.*') ;;
+ engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
+ observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
+ compat) filters=(--tests 'com.maino.evolve.compat.*') ;;
  class-*)
    mapfile -t classes < <(python3 -c 'import json,sys; values=json.loads(sys.argv[1]); assert values and len(values) <= 4; [print(v) for v in values]' "$class_json")
    [[ "${#classes[@]}" -gt 0 ]] || { echo "::error::Class shard has no test classes: $shard"; exit 2; }
