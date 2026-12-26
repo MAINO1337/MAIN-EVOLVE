@@ -61,6 +61,35 @@ class PlanJvmTestShardsTests(unittest.TestCase):
         loads = sorted(s["estimated_seconds"] for s in first if s["id"].startswith("class-"))
         self.assertEqual(loads, [11.0, 11.0, 11.0, 11.0])
 
+    def test_historical_balancing_packs_across_package_boundaries(self):
+        import json
+        packages = ("com.maino.evolve.automation", "com.maino.evolve.engine")
+        weighted_classes = (
+            (packages[0], "AutoSlow", 9.0), (packages[1], "EngineSlow", 8.0),
+            (packages[0], "AutoMedium", 7.0), (packages[1], "EngineMedium", 6.0),
+            (packages[0], "AutoFast", 5.0), (packages[1], "EngineFast", 4.0),
+            (packages[0], "AutoTiny", 3.0), (packages[1], "EngineTiny", 2.0),
+        )
+        history = {}
+        for package, name, duration in weighted_classes:
+            directory = self.root / "app/src/test/java" / Path(*package.split("."))
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / f"{name}.kt").write_text(
+                f"package {package}\n" + ("// x\n" * 10), encoding="utf-8"
+            )
+            history[f"{package}.{name}"] = duration
+        timing_file = self.root / "mixed-package-timings.json"
+        timing_file.write_text(json.dumps({"schema_version": 1, "classes": history}), encoding="utf-8")
+
+        suites = plan_shards(self.root, max_classes=2, timings=timing_file)
+        class_suites = [suite for suite in suites if suite["id"].startswith("class-")]
+        loads = sorted(suite["estimated_seconds"] for suite in class_suites)
+        self.assertEqual(loads, [11.0, 11.0, 11.0, 11.0])
+        self.assertTrue(all(
+            {name.rsplit(".", 1)[0] for name in suite["classes"]} == set(packages)
+            for suite in class_suites
+        ))
+
     def test_missing_and_malformed_history_fall_back_to_source_sizes(self):
         self.add_test("FallbackA", 1); self.add_test("FallbackB", 4)
         missing = plan_shards(self.root, max_classes=1, timings=self.root / "missing.json")
