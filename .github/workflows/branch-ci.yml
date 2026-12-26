@@ -43,7 +43,7 @@ jobs:
         id: test-matrix
         shell: bash
         run: |
-          suites="$(python3 scripts/ci/plan_jvm_test_shards.py --root . --max-classes 4)"
+          suites="$(python3 scripts/ci/plan_jvm_test_shards.py --root . --max-classes 4 --timings scripts/ci/jvm-test-duration-baseline.json)"
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
           echo "Planned JVM suites: $suites"
       - name: Upload preflight diagnostics
