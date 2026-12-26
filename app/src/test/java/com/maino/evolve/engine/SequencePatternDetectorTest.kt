@@ -101,4 +101,44 @@ class SequencePatternDetectorTest {
     fun rejectsNonPositiveTimeWindow() {
         SequencePatternDetector().detect(emptyList(), maximumGapMillis = 0L)
     }
+    @Test fun confidenceAccountsForHowSpecificTheRepeatedPairIs() {
+        val focused = listOf(
+            DeviceEvent("1", "A", "test", 1_000L, ""),
+            DeviceEvent("2", "B", "test", 2_000L, ""),
+            DeviceEvent("3", "A", "test", 3_000L, ""),
+            DeviceEvent("4", "B", "test", 4_000L, "")
+        )
+        val noisy = listOf(
+            DeviceEvent("1", "A", "test", 1_000L, ""),
+            DeviceEvent("2", "B", "test", 2_000L, ""),
+            DeviceEvent("3", "X", "test", 3_000L, ""),
+            DeviceEvent("4", "Y", "test", 4_000L, ""),
+            DeviceEvent("5", "A", "test", 5_000L, ""),
+            DeviceEvent("6", "B", "test", 6_000L, "")
+        )
+
+        val focusedPattern = SequencePatternDetector().detect(focused).single()
+        val noisyPattern = SequencePatternDetector().detect(noisy).single()
+
+        assertEquals(2, focusedPattern.occurrences)
+        assertEquals(3, focusedPattern.transitionBaseCount)
+        assertEquals("2 matching transitions out of 3 valid adjacent transitions.", focusedPattern.evidenceSummary)
+        assertEquals(PatternConfidenceLevel.MEDIUM, focusedPattern.confidenceLevel)
+        assertTrue(focusedPattern.confidence > noisyPattern.confidence)
+        assertEquals(5, noisyPattern.transitionBaseCount)
+        assertEquals(PatternConfidenceLevel.LOW, noisyPattern.confidenceLevel)
+    }
+
+    @Test fun highConfidenceRequiresRepeatedSpecificEvidence() {
+        val events = buildList {
+            repeat(8) { index ->
+                add(DeviceEvent("a$index", "A", "test", index * 3_600_000L + 1_000L, ""))
+                add(DeviceEvent("b$index", "B", "test", index * 3_600_000L + 2_000L, ""))
+            }
+        }
+        val pattern = SequencePatternDetector().detect(events).single()
+        assertEquals(8, pattern.occurrences)
+        assertEquals(PatternConfidenceLevel.HIGH, pattern.confidenceLevel)
+    }
+
 }

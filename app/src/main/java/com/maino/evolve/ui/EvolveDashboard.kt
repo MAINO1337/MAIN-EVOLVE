@@ -276,6 +276,8 @@ fun EvolveDashboard(
                         Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
                         Text("Trigger: ${opportunity.trigger} | Confidence: ${review.confidencePercent}% | Observed: ${review.evidenceOccurrences} times",
                             color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Text("Evidence tier: ${opportunity.confidenceLevel.name}", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                        Text(opportunity.evidenceSummary, color = Color(0xFF91A3AE), fontSize = 10.sp)
                         Text(
                             when (review.status) {
                                 OpportunityReviewStatus.READY_FOR_REVIEW -> "READY FOR YOUR REVIEW"
