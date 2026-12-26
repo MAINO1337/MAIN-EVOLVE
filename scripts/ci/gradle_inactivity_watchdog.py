@@ -23,19 +23,20 @@ def record_failure_kind(kind: str) -> None:
 
 
 def stop_process_group(child: subprocess.Popen[bytes], grace_seconds: float) -> None:
-    if child.poll() is not None:
-        return
+    # Signal the entire session, not only the Gradle client. The daemon or
+    # compiler workers may outlive the immediate child process.
     try:
         os.killpg(child.pid, signal.SIGTERM)
     except ProcessLookupError:
         return
+    deadline = time.monotonic() + grace_seconds
+    while time.monotonic() < deadline:
+        time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
     try:
-        child.wait(timeout=grace_seconds)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(child.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        os.killpg(child.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    if child.poll() is None:
         child.wait()
 
 
@@ -55,12 +56,6 @@ def main() -> int:
     if args.inactivity_seconds <= 0 or args.max_runtime_seconds <= 0:
         parser.error("timeout values must be positive")
 
-    print(
-        "WATCHDOG_STARTED: inactivity_limit={}s absolute_limit={}s command={!r}".format(
-            args.inactivity_seconds, args.max_runtime_seconds, command
-        ),
-        flush=True,
-    )
     child = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
@@ -85,6 +80,12 @@ def main() -> int:
 
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
+    print(
+        "WATCHDOG_STARTED: inactivity_limit={}s absolute_limit={}s command={!r}".format(
+            args.inactivity_seconds, args.max_runtime_seconds, command
+        ),
+        flush=True,
+    )
 
     assert child.stdout is not None
     while True:
