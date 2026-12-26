@@ -22,8 +22,8 @@ on:
       - reopened
 
 concurrency:
-  group: maino-evolve-instrumentation-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: maino-evolve-instrumentation-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
