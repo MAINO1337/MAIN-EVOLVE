@@ -1,4 +1,4 @@
-# Shared pass ledger: bump the v9 shared contract when test commands or runtime configuration change.
+# Shared pass ledger: bump the v10 shared contract when test commands or runtime configuration change.
 name: MAINO EVOLVE — Branch Commit Verification
 run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
 on:
@@ -22,8 +22,33 @@ permissions:
   contents: read
   checks: write
 jobs:
-  jvm-gradle:
+  ci-preflight:
+    name: Fast source and CI preflight
     if: github.event.created != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Compile CI Python tools
+        run: python3 -m py_compile scripts/ci/*.py
+      - name: Test CI fault detection and recovery policy
+        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
+      - name: Validate source configuration and JVM shard coverage
+        run: python3 scripts/ci/ci_preflight.py --json-output app/build/ci-diagnostics/preflight.json
+      - name: Upload preflight diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-preflight-${{ github.run_id }}
+          path: app/build/ci-diagnostics/preflight.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  jvm-gradle:
+    needs: [ci-preflight]
+    if: github.event.created != true && needs.ci-preflight.result == 'success'
     name: JVM shard — ${{ matrix.suite.id }} — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     # Allow the known long Engine suite to finish; the watchdog bounds idle, per-test, and shard runtime.
@@ -66,7 +91,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v9 — JVM shard ${{ matrix.suite.id }} — ${{ steps.source-fingerprint.outputs.value }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v10 — JVM shard ${{ matrix.suite.id }} — ${{ steps.source-fingerprint.outputs.value }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
@@ -132,23 +157,35 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
-      - name: Validate JVM shard runner and watchdog syntax
+      - name: Validate JVM shard runner and recovery tools
         if: steps.pass-check.outputs.reused != 'true'
         run: |
           bash -n scripts/ci/run-jvm-test-shard.sh
-          python3 -m py_compile scripts/ci/gradle_inactivity_watchdog.py
-      - name: Test CI inactivity watchdog
-        if: steps.pass-check.outputs.reused != 'true'
-        run: python3 -m unittest discover -s scripts/ci -p 'test_gradle_inactivity_watchdog.py' -v
+          python3 -m py_compile scripts/ci/*.py
       - name: Run isolated JVM test shard
         id: jvm-tests
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
+      - name: Replay failed JUnit tests for diagnosis (original verdict remains failed)
+        if: failure() && steps.jvm-tests.outputs.failure_category == 'unit_test_failure'
+        continue-on-error: true
+        env:
+          SHARD: ${{ matrix.suite.id }}
+        run: |
+          if [[ "${SHARD}" == "gradle-check" ]]; then
+            task=":app:testReleaseUnitTest"
+            reports="app/build/test-results/testReleaseUnitTest"
+          else
+            task="testDebugUnitTest"
+            reports="app/build/test-results/testDebugUnitTest"
+          fi
+          python3 scripts/ci/replay_failed_junit.py --report-dir "${reports}" --task "${task}" --output app/build/ci-diagnostics/junit-replay.json
       - name: Classify JVM shard result
         if: always()
         env:
           TEST_OUTCOME: ${{ steps.jvm-tests.outcome }}
           FAILURE_KIND: ${{ steps.jvm-tests.outputs.failure_kind }}
+          FAILURE_CATEGORY: ${{ steps.jvm-tests.outputs.failure_category }}
         run: |
           case "${TEST_OUTCOME}:${FAILURE_KIND}" in
             failure:inactivity_timeout)
@@ -158,7 +195,7 @@ jobs:
             failure:test_timeout)
               echo "::error::CI_TEST_TIMEOUT — one JUnit test exceeded its 50-minute ceiling." ;;
             failure:gradle_failure)
-              echo "::error::GRADLE_TEST_FAILURE — Gradle exited non-zero; inspect compiler and JUnit output above." ;;
+              echo "::error::GRADLE_FAILURE_CATEGORY=${FAILURE_CATEGORY:-unknown}; inspect the CI fault report and compiler/JUnit output." ;;
             cancelled:*)
               echo "::warning::EXTERNAL_CANCELLATION — GitHub or a user cancelled the job; this is not classified as a Gradle test failure." ;;
             failure:external_cancellation)
@@ -179,7 +216,7 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v9 — JVM shard ${{ matrix.suite.id }} — ${{ steps.source-fingerprint.outputs.value }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v10 — JVM shard ${{ matrix.suite.id }} — ${{ steps.source-fingerprint.outputs.value }}"
         with:
           script: |
             try {
@@ -208,6 +245,7 @@ jobs:
           path: |
             app/build/reports/tests/**
             app/build/test-results/**
+            app/build/ci-diagnostics/**
           if-no-files-found: ignore
           retention-days: 14
   # Emulator-backed instrumentation is centralized in android-ci.yml, whose
@@ -215,7 +253,7 @@ jobs:
   jvm-gradle-verdict:
     name: JVM tests + Gradle checks — ${{ github.ref_name }}
     if: always()
-    needs: [jvm-gradle]
+    needs: [ci-preflight, jvm-gradle]
     runs-on: ubuntu-latest
     steps:
       - name: Require every isolated JVM shard and Gradle check to pass
@@ -227,7 +265,8 @@ jobs:
           echo "All JVM shards and non-test Gradle checks passed."
 
   android-lint:
-    if: github.event.created != true
+    needs: [ci-preflight]
+    if: github.event.created != true && needs.ci-preflight.result == 'success'
     name: Android lint — ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -370,6 +409,51 @@ jobs:
     needs: [jvm-gradle, android-lint]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Download JVM shard JUnit reports
+        id: download-jvm-reports
+        if: always() && needs.jvm-gradle.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: branch-jvm-reports-*-${{ github.run_id }}
+          merge-multiple: true
+          path: artifacts
+      - name: Build duration-aware JVM shard recommendations
+        if: steps.download-jvm-reports.outcome == 'success'
+        continue-on-error: true
+        run: python3 scripts/ci/analyze_test_durations.py --report-root artifacts/test-results --output app/build/ci-diagnostics/test-duration-profile.json --target-seconds 600 --max-shards 4
+      - name: Publish timing profile in run summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import os
+          path = Path('app/build/ci-diagnostics/test-duration-profile.json')
+          if path.exists():
+              profile = json.loads(path.read_text())
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+                  summary.write('\n## Data-driven JVM test timing profile\n')
+                  summary.write(f"- Profile status: {profile['status']}\n")
+                  summary.write(f"- Timed test cases: {profile['testcase_count']} across {profile['class_count']} classes\n")
+                  for package, item in sorted(profile['packages'].items(), key=lambda pair: -pair[1]['total_seconds']):
+                      summary.write(f"- `{package}`: {item['total_seconds']}s; suggested {item['recommended_shards']} shard(s)\n")
+                      for shard in item['shards']:
+                          summary.write(f"  - Shard {shard['shard']}: {shard['estimated_seconds']}s; {len(shard['classes'])} classes\n")
+          else:
+              print('No JUnit timing profile was available for this run.')
+          PY
+      - name: Upload test duration profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-test-duration-profile-${{ github.run_id }}
+          path: app/build/ci-diagnostics/test-duration-profile.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Publish branch and commit verdict
         env:
           BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
