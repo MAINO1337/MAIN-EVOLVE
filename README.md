@@ -20,14 +20,15 @@ A local-first Android automation research and creation environment.
 - MacroDroid-inspired trigger/action/constraint builder model and MAINO macro-interchange JSON adapter.
 - LlamaLab Automate .flo v114 partial decoder with bounded object-graph parsing, back-reference handling, a small verified serializer registry, conservative conversion of supported blocks into native drafts, and preservation of original source bytes.
 - Shizuku provider integration, permission-state reporting, a read-only allow-listed diagnostic terminal, and an optional Rish script/DEX install path with bounded command execution and per-command confirmation.
+- Optional native AIDL Shizuku UserService for explicit Wi-Fi/Bluetooth toggle attempts and allow-listed settings reads/writes. Each radio change is independently verified; unsupported commands are reported as failures, with Android Settings UI hand-off as a user-mediated fallback. Core dashboard and local workflows remain available without Shizuku.
 
 ## Important compatibility boundaries
 
 - This is not a full reimplementation of LlamaLab Automate. The current parser verifies format v114 and supports a limited set of object/block serializers. The native translator maps only selected block types; unmapped or unsupported content remains opaque. Original source bytes can be exported unchanged, but arbitrary edited native graphs cannot be written as general-purpose .flo files. Compatibility with all Automate versions and real-world flows is not established.
 - MacroDroid-style triggers/actions/constraints are available in EVOLVE's native editor. The proprietary/encrypted MacroDroid full-backup format is not yet imported or exported.
-- The Shizuku terminal requires Shizuku to be installed, running, and explicitly authorised. ADB-level Shizuku access is not root. EVOLVE cannot grant itself system privileges.
+- Built-in privileged device controls require Shizuku to be installed, running, and explicitly authorised. They are optional capabilities; the core dashboard and local workflows remain accessible without Shizuku. ADB-level Shizuku access is not root. EVOLVE cannot grant itself system privileges.
 - Rish script and DEX files can be installed into app-private storage. The current checks validate basic file structure, not cryptographic authenticity; use files obtained from a trusted official Shizuku distribution. Rish commands require individual confirmation and are not restricted to the diagnostic allow-list.
-- The app can install a Rish script and DEX into app-private storage and run user-entered commands after per-command confirmation. This path is separate from the read-only diagnostic allow-list and can cause side effects within the current Shizuku privilege level. The process bridge has a 15-second timeout and a 12,000-character output cap; UserService migration and device-specific compatibility verification remain outstanding.
+- The app can install a Rish script and DEX into app-private storage and run user-entered commands after per-command confirmation. This path is separate from the native AIDL device-control service and read-only diagnostic allow-list, and can cause side effects within the current Shizuku privilege level. The process bridge has a 15-second timeout and a 12,000-character output cap. Built-in device-control compatibility still requires physical-device validation.
 - Real-world workflow execution is not enabled. The simulator operates only on in-memory virtual state and rejects external side effects.
 
 ## Safety and privacy
