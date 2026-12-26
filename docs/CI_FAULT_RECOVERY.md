@@ -6,7 +6,8 @@ A fast dependency-free preflight checks AIDL generation, generated Binder import
 
 | Failure | Action | Reason |
 | --- | --- | --- |
-| Dependency transport/resolution | One `--refresh-dependencies` retry | Only transient repository/network failures are retried. |
+| Transient dependency transport (DNS, timeout, HTTP 429/5xx) | One `--refresh-dependencies` retry | Only clear transport failures are retried. |
+| Missing dependency/version/variant | No retry | Repair coordinates, repositories or variant configuration. |
 | Gradle daemon crash without OOM | Stop daemon; retry once with `--no-daemon --max-workers=1` | Clears stale daemon state and reduces pressure. |
 | Kotlin/Java/AIDL compile failure | No retry | Unchanged source cannot repair deterministic compiler defects. |
 | JUnit assertion/error | Replay up to ten failed selectors once for diagnosis; original verdict remains failed | Distinguishes reproducible errors from possible flakes without false green. |
