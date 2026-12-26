@@ -1,24 +1,35 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
-Last verified: 2026-12-25 (UTC)
+Last verified: 2026-12-26 (SAST) — main `89e872385d0595d7d123fc2aa93d3232a18566f3`
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
 
 ## Verified score
 
-**50/100 verified points (50%).** This is the last product score supported by merged implementation and passing post-merge verification. CI-only changes do not add product points.
+**52/100 verified points (52%).** This is the last product score supported by merged implementation and passing post-merge verification. CI-only changes do not add product points.
 
 | Category | Verified points | Evidence / limitation |
 |---|---:|---|
 | Core / DB | 12/20 | Room-backed execution journal, additive migration path, persisted terminal states and interrupted-run recovery are integrated and verified. |
-| Engine / Flow | 13/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. Automation Studio integration is pending PR #61. |
-| AI / Observe | 8/20 | Opt-in foreground-app observation, recurrence evidence and proposal review are integrated; full observation-to-approved-execution journey remains incomplete. |
+| Engine / Flow | 13/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. Automation Studio journalled dispatch remains pending PR #68 exact-head verification. |
+| AI / Observe | 10/20 | Opt-in observation now scores repeated transitions using support and specificity, exposes LOW/MEDIUM/HIGH evidence tiers and provenance summaries in proposal UI; deterministic tiers are not calibrated intent probabilities. Full observation-to-approved-execution journey remains incomplete. |
 | Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo parsing, conservative translation and unknown-source preservation; complete format decoding/export and full MacroDroid/Shizuku compatibility remain incomplete. |
 | UI / UX | 6/10 | Automation Studio graph editing, validation, sandbox execution and dashboard run history are integrated; device UX/performance validation remains outstanding. |
 | CI / Tests / APK | 5/10 | JVM/Gradle, lint, branch verdict and Android 14 instrumentation are verified for integrated features. Full release gate and production APK are not verified. |
 
 Partial-category scoring remains capped at half its category weight. No release APK or physical HONOR device validation is claimed.
+
+## 2026-12-26 — PR #70 merged: sequence evidence specificity and proposal provenance
+
+- PR #70: https://github.com/MAINO1337/MAIN-EVOLVE/pull/70
+- Exact tested PR head: `0c6c6b8cd2e6a80e6c4dbdcaa7e5a86549a8f336`; squash merge / current main SHA: `89e872385d0595d7d123fc2aa93d3232a18566f3`.
+- Adds repeat-support × transition-specificity evidence scoring, explicit LOW/MEDIUM/HIGH tiers, valid-transition denominators and human-readable evidence summaries.
+- Carries the evidence tier and summary into draft opportunities and dashboard UI. The score is explicitly an evidence heuristic, not a calibrated probability or proof of intent; proposals remain non-executing.
+- JVM tests cover focused versus noisy histories, high-evidence recurrence and proposal evidence provenance.
+- Exact PR Branch CI [51860570888](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860570888) and Android 14 instrumentation [51860570890](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860570890) passed.
+- Post-merge main Branch CI [51872153511](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51872153511) passed all five JVM shards, Android lint and aggregate verdict. Main Android 14 full-main instrumentation [51872153466](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51872153466) passed.
+- Awarded +2 verified product points to AI / Observe (8/20 → 10/20). No DB migration, APK or physical HONOR GFY-LX2 validation is claimed.
 
 ## 2026-12-24 — PR #56 local safe-flow runtime integration
 
@@ -69,7 +80,7 @@ Partial-category scoring remains capped at half its category weight. No release 
 
 ## Remaining release blockers and next priorities
 
-1. Rebase PR #61 onto current main, verify its exact head and Android instrumentation, then integrate PR #62 in dependency order. Rebase and verify PR #64 separately.
+1. Verify and integrate PR #68 (journalled Automation Studio dispatch) against current main; resolve PR #69's stale exact-head CI and Shizuku gate independently. PR #73 is a CI-ledger repair stacked on PR #69 and needs its own exact-head CI plus a successful fresh backlog-drain run before merge.
 2. Extend the local runtime with durable execution state, cancellation/recovery semantics and scheduler admission, preserving explicit approval gates.
 3. Wire approved Android capability providers one at a time with permission/capability checks, audit trail and fail-closed fallback.
 4. Complete Automate .flo decoding and export/round-trip diagnostics; retain opaque blocks losslessly.
