@@ -1,0 +1,19 @@
+# MAINO EVOLVE CI fault detection and recovery
+
+A fast dependency-free preflight checks AIDL generation, generated Binder imports and JVM test shard assignment before Gradle work.
+
+## Recovery policy
+
+| Failure | Action | Reason |
+| --- | --- | --- |
+| Dependency transport/resolution | One `--refresh-dependencies` retry | Only transient repository/network failures are retried. |
+| Gradle daemon crash without OOM | Stop daemon; retry once with `--no-daemon --max-workers=1` | Clears stale daemon state and reduces pressure. |
+| Kotlin/Java/AIDL compile failure | No retry | Unchanged source cannot repair deterministic compiler defects. |
+| JUnit assertion/error | Replay up to ten failed selectors once for diagnosis; original verdict remains failed | Distinguishes reproducible errors from possible flakes without false green. |
+| OOM, watchdog timeout, external cancellation | No automatic retry | Requires resource, hang or workflow-owner investigation. |
+
+The watchdog retains five-minute idle detection only when no JUnit test is active, a 50-minute per-test limit and a 60-minute shard limit. The total recovery budget is 65 minutes, below the 75-minute job ceiling.
+
+Each shard uploads streamed attempt logs, JSON classifications, retry decisions and JUnit XML from `app/build/ci-diagnostics/`. Failed-test replay is diagnostic only and never writes a successful pass-ledger entry.
+
+Integrity rules: only exact successful fingerprints are reusable; cancellation is never a test failure or pass; deterministic failures are never hidden by a retry; active workflow runs remain independent with `cancel-in-progress: false`.

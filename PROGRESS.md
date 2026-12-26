@@ -270,3 +270,16 @@ Previous verified integration milestones and historical workflow failures remain
 - Increased the shard runtime ceiling to 60 minutes and the JVM job's final timeout to 75 minutes. This exceeds the observed 40-minute cutoff while retaining bounded failure detection.
 - Added regression coverage proving a test can run longer than the idle threshold without being killed, while a genuinely stuck active test is still terminated by its own timeout.
 - PR #69's already-running Engine job is left untouched; these changes apply to future runs once integrated. 
+
+
+## 2026-12-26 — Smart CI fault detection, recovery and test diagnostics
+
+- Added a fast preflight job before Gradle and lint. It checks AIDL generation configuration, generated Binder imports, and JVM test package-to-shard assignment. It is designed to catch configuration defects such as missing `buildFeatures.aidl = true` before multiple Gradle shards launch.
+- Added structured Gradle failure classification for dependency transport, daemon crashes, OOM, AIDL/Kotlin/Java compilation, JUnit failures, SDK/toolchain failures, watchdog timeouts and external cancellation.
+- Added bounded recovery: one `--refresh-dependencies` retry for transient repository transport failures, or one clean single-worker retry after a non-OOM daemon crash. Total recovery budget is 65 minutes, below the 75-minute job ceiling.
+- Deterministic compiler/test failures, OOM, watchdog timeouts and external cancellations are never blindly retried. Up to ten failed JUnit selectors may be replayed once for diagnosis only; a replay pass does not turn the original failed job green or write the pass ledger.
+- Each shard retains attempt logs, per-attempt JSON classifications, retry decisions, final recovery report and JUnit XML under `app/build/ci-diagnostics/`.
+- Added regression tests for preflight, failure classification, retry eligibility and selective JUnit replay; the existing watchdog tests also run in the preflight suite.
+- Bumped the JVM pass-ledger contract from v9 to v10 so previous runner/runtime passes cannot be reused as verification of the new strategy.
+- CI/process reliability only; verified product score remains **52/100**. Exact-head Branch CI and Android 14 instrumentation are pending.
+- No active PR #69 job was modified, cancelled or rerun.
