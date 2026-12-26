@@ -53,8 +53,8 @@ case "$api_level" in
     exit 1
     ;;
 esac
-if [ "$api_level" -lt 21 ]; then
-  echo "::error::Unexpected Android emulator API level: $api_level"
+if [ "$api_level" -ne 34 ]; then
+  echo "::error::Expected Android 14 (API 34), but emulator reported API level: $api_level"
   exit 1
 fi
 adb shell pm list packages >/dev/null
