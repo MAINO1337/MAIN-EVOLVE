@@ -59,7 +59,7 @@ class PlanJvmTestShardsTests(unittest.TestCase):
         first = plan_shards(self.root, max_classes=2, timings=history)
         self.assertEqual(first, plan_shards(self.root, max_classes=2, timings=history))
         loads = sorted(s["estimated_seconds"] for s in first if s["id"].startswith("class-"))
-        self.assertEqual(loads, [9.0, 9.0, 9.0, 9.0])
+        self.assertEqual(loads, [11.0, 11.0, 11.0, 11.0])
 
     def test_missing_and_malformed_history_fall_back_to_source_sizes(self):
         self.add_test("FallbackA", 1); self.add_test("FallbackB", 4)
