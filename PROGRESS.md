@@ -279,6 +279,7 @@ Previous verified integration milestones and historical workflow failures remain
 - Added bounded recovery: one `--refresh-dependencies` retry for transient repository transport failures, or one clean single-worker retry after a non-OOM daemon crash. Total recovery budget is 65 minutes, below the 75-minute job ceiling.
 - Deterministic compiler/test failures, OOM, watchdog timeouts and external cancellations are never blindly retried. Up to ten failed JUnit selectors may be replayed once for diagnosis only; a replay pass does not turn the original failed job green or write the pass ledger.
 - Each shard retains attempt logs, per-attempt JSON classifications, retry decisions, final recovery report and JUnit XML under `app/build/ci-diagnostics/`.
+- Added a JUnit duration profiler that deduplicates debug/release test reports and uses longest-processing-time balancing to recommend package shard counts and class assignments. Recommendations are measured, not automatically applied; this avoids speculative concurrency increases.
 - Added regression tests for preflight, failure classification, retry eligibility and selective JUnit replay; the existing watchdog tests also run in the preflight suite.
 - Bumped the JVM pass-ledger contract from v9 to v10 so previous runner/runtime passes cannot be reused as verification of the new strategy.
 - CI/process reliability only; verified product score remains **52/100**. Exact-head Branch CI and Android 14 instrumentation are pending.

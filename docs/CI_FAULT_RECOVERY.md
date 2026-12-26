@@ -18,3 +18,8 @@ The watchdog retains five-minute idle detection only when no JUnit test is activ
 Each shard uploads streamed attempt logs, JSON classifications, retry decisions and JUnit XML from `app/build/ci-diagnostics/`. Failed-test replay is diagnostic only and never writes a successful pass-ledger entry.
 
 Integrity rules: only exact successful fingerprints are reusable; cancellation is never a test failure or pass; deterministic failures are never hidden by a retry; active workflow runs remain independent with `cancel-in-progress: false`.
+
+
+## Duration-aware scheduling
+
+The branch summary downloads each JVM shard's JUnit XML, deduplicates the same test when debug and release reports overlap, and computes per-class durations. A longest-processing-time (LPT) bin-packer recommends class partitions for packages whose measured runtime exceeds the ten-minute target, capped at four shards. This profile is diagnostic guidance; it does not silently rewrite the shard matrix or raise runner concurrency without evidence.
