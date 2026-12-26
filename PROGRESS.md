@@ -266,7 +266,7 @@ Previous verified integration milestones and historical workflow failures remain
 ### Follow-up correction — prevent watchdog false positives on long tests
 
 - Historical PR #69 Engine and release Gradle jobs were stopped at the 40-minute job ceiling. The original PR #74 proposal's 15-minute shard cap and unconditional 5-minute output silence rule would have terminated legitimate long-running tests earlier; those settings are superseded before merge.
-- Watchdog now distinguishes idle Gradle from an active JUnit test using STARTED/PASSED/FAILED/SKIPPED lifecycle events. Five-minute inactivity applies only when no test is active; an active test receives a separate 50-minute ceiling.
+- Watchdog now distinguishes idle Gradle from an active JUnit test using fully qualified JUnit class/method STARTED/PASSED/FAILED/SKIPPED lifecycle events, explicitly excluding Gradle task status lines. Five-minute inactivity applies only when no test is active; an active test receives a separate 50-minute ceiling.
 - Increased the shard runtime ceiling to 60 minutes and the JVM job's final timeout to 75 minutes. This exceeds the observed 40-minute cutoff while retaining bounded failure detection.
 - Added regression coverage proving a test can run longer than the idle threshold without being killed, while a genuinely stuck active test is still terminated by its own timeout.
 - PR #69's already-running Engine job is left untouched; these changes apply to future runs once integrated. 
