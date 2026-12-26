@@ -131,6 +131,9 @@ def main() -> int:
                 sys.stdout.buffer.write(chunk)
                 sys.stdout.buffer.flush()
             else:
+                if received_signal:
+                    record_failure_kind("external_cancellation")
+                    return 128 + received_signal[0]
                 return_code = child.wait()
                 if return_code == 0:
                     return 0

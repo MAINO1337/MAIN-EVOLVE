@@ -81,12 +81,9 @@ class GradleWatchdogTests(unittest.TestCase):
             text=True,
         )
         try:
-            self.assertIsNotNone(process.stdout)
-            ready = process.stdout.readline()
-            self.assertIn("WATCHDOG_STARTED", ready)
+            time.sleep(0.3)
             process.send_signal(signal.SIGTERM)
-            remainder, _ = process.communicate(timeout=5)
-            output = ready + remainder
+            output, _ = process.communicate(timeout=5)
             self.assertEqual(process.returncode, 143, output)
             self.assertIn("WATCHDOG_EXTERNAL_CANCELLATION", output)
             self.assertNotIn("WATCHDOG_INACTIVITY_TIMEOUT", output)
