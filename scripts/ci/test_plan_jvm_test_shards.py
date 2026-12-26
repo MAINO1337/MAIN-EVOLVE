@@ -46,6 +46,38 @@ class PlanJvmTestShardsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least 1"):
             plan_shards(self.root, max_classes=0)
 
+    def test_historical_durations_drive_balanced_deterministic_shards(self):
+        import json
+        for index in range(8): self.add_test(f"Timed{index}", 10)
+        history = self.root / "timings.json"
+        history.write_text(json.dumps({"schema_version": 1, "classes": {
+            "com.maino.evolve.engine.Timed0": 9.0, "com.maino.evolve.engine.Timed1": 8.0,
+            "com.maino.evolve.engine.Timed2": 7.0, "com.maino.evolve.engine.Timed3": 6.0,
+            "com.maino.evolve.engine.Timed4": 5.0, "com.maino.evolve.engine.Timed5": 4.0,
+            "com.maino.evolve.engine.Timed6": 3.0, "com.maino.evolve.engine.Timed7": 2.0
+        }}), encoding="utf-8")
+        first = plan_shards(self.root, max_classes=2, timings=history)
+        self.assertEqual(first, plan_shards(self.root, max_classes=2, timings=history))
+        loads = sorted(s["estimated_seconds"] for s in first if s["id"].startswith("class-"))
+        self.assertEqual(loads, [9.0, 9.0, 9.0, 9.0])
+
+    def test_missing_and_malformed_history_fall_back_to_source_sizes(self):
+        self.add_test("FallbackA", 1); self.add_test("FallbackB", 4)
+        missing = plan_shards(self.root, max_classes=1, timings=self.root / "missing.json")
+        malformed = self.root / "bad.json"; malformed.write_text("{not-json", encoding="utf-8")
+        self.assertEqual(missing, plan_shards(self.root, max_classes=1, timings=malformed))
+        self.assertTrue(all(s["estimated_seconds"] is None for s in missing if s["id"].startswith("class-")))
+
+    def test_unseen_classes_get_source_size_scaled_duration_estimates(self):
+        import json
+        self.add_test("Known", 10); self.add_test("NewSmall", 5); self.add_test("NewLarge", 20)
+        history = self.root / "timings.json"
+        history.write_text(json.dumps({"schema_version": 1, "classes": {"com.maino.evolve.engine.Known": 2.0}}), encoding="utf-8")
+        suites = plan_shards(self.root, max_classes=1, timings=history)
+        loads = {n: s["estimated_seconds"] for s in suites if s["id"].startswith("class-") for n in s["classes"]}
+        self.assertEqual(loads["com.maino.evolve.engine.Known"], 2.0)
+        self.assertLess(loads["com.maino.evolve.engine.NewSmall"], loads["com.maino.evolve.engine.NewLarge"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
