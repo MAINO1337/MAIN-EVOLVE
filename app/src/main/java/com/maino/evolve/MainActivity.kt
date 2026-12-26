@@ -30,6 +30,10 @@ import com.maino.evolve.automation.AutomationImportResult
 import com.maino.evolve.automation.AutomationImportService
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.MacroDroidStyleAdapter
+import com.maino.evolve.engine.ApprovedWorkflowDispatcher
+import com.maino.evolve.engine.WorkflowAdmissionRequest
+import com.maino.evolve.engine.WorkflowExecutionJournal
+import com.maino.evolve.engine.WorkflowRunTerminalState
 import com.maino.evolve.engine.AutomationFlowRuntime
 import com.maino.evolve.engine.AutomationRuntimeActionDispatcher
 import com.maino.evolve.engine.RuntimeActionResult
@@ -42,10 +46,13 @@ import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
+import com.maino.evolve.ui.ShizukuRequiredGate
+import com.maino.evolve.compat.AndroidCompatibilityEngine
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -59,6 +66,11 @@ class MainActivity : ComponentActivity() {
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
     private var rishReady by mutableStateOf(false)
+    private var wifiState by mutableStateOf("UNKNOWN")
+    private var bluetoothState by mutableStateOf("UNKNOWN")
+    private var deviceControlOutput by mutableStateOf("No privileged device operation executed.")
+    private var screenBrightness by mutableStateOf("UNKNOWN")
+    private lateinit var compatibilityEngine: AndroidCompatibilityEngine
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (observationEnabled) {
             if (!granted) Toast.makeText(this, "Notifications are disabled. Observation can still be stopped from the app switch.", Toast.LENGTH_LONG).show()
@@ -67,10 +79,22 @@ class MainActivity : ComponentActivity() {
     }
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
+        compatibilityEngine.activateRuntimePatchSession()
+        if (shizukuState == "READY") refreshDeviceState()
+    }
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        shizukuState = ShizukuTerminal().state().name
+        compatibilityEngine.activateRuntimePatchSession()
+        if (shizukuState == "READY") refreshDeviceState()
+    }
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        shizukuState = ShizukuTerminal().state().name
+        compatibilityEngine.deactivateRuntimePatchSession()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        compatibilityEngine = AndroidCompatibilityEngine(this)
         val settingsPreferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
         observationEnabled = settingsPreferences.getBoolean("observation_enabled", false)
         appActivityObservationEnabled = settingsPreferences.getBoolean("app_activity_observation_enabled", false)
@@ -79,13 +103,67 @@ class MainActivity : ComponentActivity() {
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val runJournal = WorkflowRunJournal(database.workflowRunDao())
+        val runRecovery = CompletableDeferred<Result<Unit>>()
         lifecycleScope.launch(Dispatchers.IO) {
-            runJournal.recoverInterrupted()
-            runJournal.prune()
+            val recovery = runCatching {
+                runJournal.recoverInterrupted()
+                runJournal.prune()
+                Unit
+            }
+            runRecovery.complete(recovery)
         }
+        val approvedDispatcher = ApprovedWorkflowDispatcher(
+            runtimeProvider = { flow ->
+                AutomationFlowRuntime(
+                    actionDispatcher = AutomationRuntimeActionDispatcher { node, _ ->
+                        if (node.type == AutomationBlockType.LOG_EVENT) {
+                            val message = (node.config["message"] ?: node.title).take(500)
+                            eventRepository.record(
+                                type = "WORKFLOW_RUNTIME_LOG",
+                                source = "AUTOMATION_STUDIO",
+                                summary = message,
+                                attributes = flow.id
+                            )
+                            RuntimeActionResult(true, "Local event saved to history.")
+                        } else {
+                            RuntimeActionResult(
+                                false,
+                                "No approved local provider handles ${node.type.name}; device and external actions are blocked."
+                            )
+                        }
+                    }
+                )
+            },
+            journal = object : WorkflowExecutionJournal {
+                override suspend fun begin(workflowId: String, workflowName: String, trigger: String): String =
+                    runJournal.begin(workflowId, workflowName, trigger)
+
+                override suspend fun finish(
+                    runId: String,
+                    state: WorkflowRunTerminalState,
+                    trace: List<String>,
+                    blockedReason: String?
+                ) {
+                    runJournal.finish(
+                        id = runId,
+                        state = when (state) {
+                            WorkflowRunTerminalState.COMPLETED -> WorkflowRunRecord.COMPLETED
+                            WorkflowRunTerminalState.BLOCKED -> WorkflowRunRecord.BLOCKED
+                            WorkflowRunTerminalState.CANCELLED -> WorkflowRunRecord.CANCELLED
+                        },
+                        trace = trace,
+                        blockedReason = blockedReason
+                    )
+                }
+            }
+        )
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+        shizukuState = ShizukuTerminal().state().name
+        compatibilityEngine.activateRuntimePatchSession()
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
@@ -257,7 +335,8 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xFF080D12),
                 surface = Color(0xFF101820)
             )) {
-                EvolveDashboard(
+                if (shizukuState == "READY") {
+                    EvolveDashboard(
                     events = events,
                     learningEvents = learningEvents,
                     totalEventCount = totalEventCount,
@@ -298,60 +377,42 @@ class MainActivity : ComponentActivity() {
                     },
                     onRunLocalFlow = { flow, variables, onComplete ->
                         lifecycleScope.launch {
-                            val runId = runJournal.begin(flow.id, flow.name, "MANUAL")
-                            try {
-                                val runtime = AutomationFlowRuntime(
-                                    actionDispatcher = AutomationRuntimeActionDispatcher { node, runtimeVariables ->
-                                        if (node.type == AutomationBlockType.LOG_EVENT) {
-                                            val message = (node.config["message"] ?: node.title).take(500)
-                                            eventRepository.record(
-                                                type = "WORKFLOW_RUNTIME_LOG",
-                                                source = "AUTOMATION_STUDIO",
-                                                summary = message,
-                                                attributes = flow.id
-                                            )
-                                            RuntimeActionResult(true, "Local event saved to history.")
-                                        } else {
-                                            RuntimeActionResult(
-                                                false,
-                                                "No approved local provider handles ${node.type.name}; device and external actions are blocked."
-                                            )
-                                        }
-                                    }
-                                )
-                                val result = runtime.execute(flow, "MANUAL", variables)
-                                runJournal.finish(
-                                    id = runId,
-                                    state = if (result.completed) WorkflowRunRecord.COMPLETED else WorkflowRunRecord.BLOCKED,
-                                    trace = result.trace,
-                                    blockedReason = result.blockedReason
-                                )
-                                onComplete(result)
-                            } catch (cancelled: CancellationException) {
-                                withContext(NonCancellable + Dispatchers.IO) {
-                                    runJournal.finish(
-                                        id = runId,
-                                        state = WorkflowRunRecord.CANCELLED,
-                                        trace = listOf("Run cancelled by lifecycle or user request.")
-                                    )
-                                }
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                runJournal.finish(
-                                    id = runId,
-                                    state = WorkflowRunRecord.BLOCKED,
-                                    trace = listOf("Execution failed: ${failure.message ?: failure.javaClass.simpleName}"),
-                                    blockedReason = failure.message ?: "Unexpected runtime failure."
-                                )
+                            val recovery = runRecovery.await()
+                            if (recovery.isFailure) {
+                                val reason = "Run history recovery failed: ${recovery.exceptionOrNull()?.message ?: "unknown error"}"
                                 onComplete(
                                     com.maino.evolve.engine.SafeFlowExecutionResult(
                                         completed = false,
-                                        trace = listOf("BLOCKED: ${failure.message ?: failure.javaClass.simpleName}"),
+                                        trace = listOf("BLOCKED: $reason"),
                                         variables = variables,
-                                        blockedReason = failure.message ?: "Unexpected runtime failure."
+                                        blockedReason = reason
                                     )
                                 )
+                                return@launch
                             }
+                            val storedWorkflow = workflowRepository.getById(flow.id)
+                            val request = WorkflowAdmissionRequest(
+                                workflowId = flow.id,
+                                lifecycleStatus = storedWorkflow?.status ?: "DRAFT",
+                                manualInvocation = true,
+                                triggerEnabled = false,
+                                triggerMatched = false,
+                                nowMillis = System.currentTimeMillis(),
+                                userApprovalCurrent = true
+                            )
+                            val dispatch = approvedDispatcher.dispatch(
+                                request = request,
+                                flow = flow,
+                                trigger = "MANUAL",
+                                initialVariables = variables
+                            )
+                            val result = dispatch.execution ?: com.maino.evolve.engine.SafeFlowExecutionResult(
+                                completed = false,
+                                trace = listOf("BLOCKED: ${dispatch.throttleReason ?: dispatch.admission.reason}"),
+                                variables = variables,
+                                blockedReason = dispatch.throttleReason ?: dispatch.admission.reason
+                            )
+                            onComplete(result)
                         }
                     },
                     onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
@@ -423,8 +484,57 @@ class MainActivity : ComponentActivity() {
                     onRequestShizukuPermission = {
                         runCatching { ShizukuTerminal().requestPermission() }
                             .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                    },
+                    wifiState = wifiState,
+                    bluetoothState = bluetoothState,
+                    deviceControlOutput = deviceControlOutput,
+                    screenBrightness = screenBrightness,
+                    onRefreshDeviceState = { refreshDeviceState() },
+                    onSetWifiEnabled = { enabled ->
+                        lifecycleScope.launch {
+                            deviceControlOutput = "Attempting Wi-Fi ${if (enabled) "enable" else "disable"}..."
+                            runCatching { compatibilityEngine.setWifiEnabled(enabled) }
+                                .onSuccess { result ->
+                                    wifiState = result.afterState
+                                    deviceControlOutput = "${if (result.success) "VERIFIED" else "FAILED"} • Wi-Fi • ${result.method} • ${result.message}"
+                                }
+                                .onFailure { deviceControlOutput = "WI-FI ERROR: ${it.message}" }
+                        }
+                    },
+                    onSetBluetoothEnabled = { enabled ->
+                        lifecycleScope.launch {
+                            deviceControlOutput = "Attempting Bluetooth ${if (enabled) "enable" else "disable"}..."
+                            runCatching { compatibilityEngine.setBluetoothEnabled(enabled) }
+                                .onSuccess { result ->
+                                    bluetoothState = result.afterState
+                                    deviceControlOutput = "${if (result.success) "VERIFIED" else "FAILED"} • Bluetooth • ${result.method} • ${result.message}"
+                                }
+                                .onFailure { deviceControlOutput = "BLUETOOTH ERROR: ${it.message}" }
+                        }
+                    },
+                    onReadScreenBrightness = {
+                        lifecycleScope.launch {
+                            screenBrightness = runCatching {
+                                compatibilityEngine.readSetting("system", "screen_brightness")
+                            }.getOrElse { "ERROR: ${it.message}" }
+                            deviceControlOutput = "Read system.screen_brightness through the privileged settings interface."
+                        }
                     }
-                )
+                    )
+                } else {
+                    ShizukuRequiredGate(
+                        state = shizukuState,
+                        onRequestPermission = {
+                            runCatching { ShizukuTerminal().requestPermission() }
+                                .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                        },
+                        onRetry = {
+                            shizukuState = ShizukuTerminal().state().name
+                            compatibilityEngine.activateRuntimePatchSession()
+                            if (shizukuState == "READY") refreshDeviceState()
+                        }
+                    )
+                }
             }
         }
     }
@@ -438,6 +548,21 @@ class MainActivity : ComponentActivity() {
         appActivityObservationEnabled = preferences.getBoolean("app_activity_observation_enabled", false)
         usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         if (observationEnabled) requestNotificationPermissionAndStart()
+        if (shizukuState == "READY") refreshDeviceState()
+    }
+
+    private fun refreshDeviceState() {
+        if (!::compatibilityEngine.isInitialized || shizukuState != "READY") return
+        lifecycleScope.launch {
+            deviceControlOutput = "Reading device capabilities through Shizuku UserService..."
+            runCatching {
+                val info = compatibilityEngine.runtimeInfo()
+                wifiState = compatibilityEngine.getWifiState()
+                bluetoothState = compatibilityEngine.getBluetoothState()
+                screenBrightness = compatibilityEngine.readSetting("system", "screen_brightness")
+                deviceControlOutput = "UID ${info.uid} • Android ${info.release} (API ${info.sdk}) • ${info.manufacturer} ${info.model} • SELinux ${info.selinuxContext}"
+            }.onFailure { deviceControlOutput = "DEVICE CHECK FAILED: ${it.message}" }
+        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
@@ -491,6 +616,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        if (::compatibilityEngine.isInitialized) {
+            compatibilityEngine.deactivateRuntimePatchSession()
+            compatibilityEngine.close()
+        }
         super.onDestroy()
     }
 

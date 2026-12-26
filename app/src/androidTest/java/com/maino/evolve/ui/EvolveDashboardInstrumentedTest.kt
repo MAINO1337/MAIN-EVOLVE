@@ -78,7 +78,15 @@ class EvolveDashboardInstrumentedTest {
                     onInstallRishDex = {},
                     onRunRishCommand = {},
                     onRunTerminalCommand = {},
-                    onRequestShizukuPermission = {}
+                    onRequestShizukuPermission = {},
+                    wifiState = "UNKNOWN",
+                    bluetoothState = "UNKNOWN",
+                    deviceControlOutput = "No device operation executed.",
+                    screenBrightness = "UNKNOWN",
+                    onRefreshDeviceState = {},
+                    onSetWifiEnabled = {},
+                    onSetBluetoothEnabled = {},
+                    onReadScreenBrightness = {}
                 )
             }
         }
