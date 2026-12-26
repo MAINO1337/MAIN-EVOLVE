@@ -95,19 +95,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) lifecycleScope.launch {
-                    val imported = runCatching {
+                    val (filename, bytes) = try {
                         withContext(Dispatchers.IO) {
                             val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                                 ?: "imported-automation"
                             name to readBoundedImport(uri)
                         }
-                    }
-                    if (imported.isFailure) {
-                        Toast.makeText(this@MainActivity, "Import failed: ${imported.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    } catch (cancelled: CancellationException) {
+                        // Lifecycle cancellation must stop the import rather than
+                        // being converted into a user-visible import failure.
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        Toast.makeText(this@MainActivity, "Import failed: ${failure.message}", Toast.LENGTH_LONG).show()
                         return@launch
                     }
-                    val (filename, bytes) = imported.getOrThrow()
                     when (val result = AutomationImportService.import(filename, bytes)) {
                         is AutomationImportResult.NativeFlow -> {
                             workflowRepository.saveFlow(result.flow)
