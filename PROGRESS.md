@@ -1,18 +1,34 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
-Last verified: 2026-12-26 (SAST) — main `baea12efb65885d42615771233ee6175ba93fba1`
+Last verified: 2026-12-26 23:17 SAST — main `d977b858542b3e849980ef95f2908da623f909af`
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
 
+## Current main verification and live backlog
+
+- Main integration commit: `d977b858542b3e849980ef95f2908da623f909af` — squash merge of PR #76, Automation Studio approved journalled dispatch.
+- Main Branch CI [52009037081](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52009037081): **completed / success** on the exact main commit. All nine jobs passed, including five JVM shard jobs, Android lint, preflight, aggregate JVM/Gradle gate and branch verdict. The JVM and lint execution steps reused exact-fingerprint successful results where indicated by the workflow; those steps were skipped by design, not failed.
+- Main Android 14 instrumentation [52009037096](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52009037096): **completed / success** on the exact main commit. Full-main job [160806884425](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52009037096) completed every step successfully. Uploaded artifact [17936071300](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52009037096/artifacts/17936071300) contains the JUnit XML and emulator diagnostics; JUnit reports **14 tests, 0 failures, 0 errors, 0 skipped**. The emulator report includes database migration/journal lifecycle tests and the dashboard smoke test.
+- The instrumentation log contains no test/build failure. Non-blocking runner deprecation warnings were emitted during cleanup. Artifact SHA-256: `f2a33e173abc5e849c742d011b871fbfd65b54433dffd64d534a70fa846287fb`; retention expiry 2027-01-09.
+- Live Actions inventory refresh: no queued or in-progress workflow runs were present in the latest 100-run inventory. The latest exact-head runs for the priority open PRs below are terminal.
+- PR #82 — open, exact head `c84fb0a7c69ebf94e99e5790df5d1e57d4b87aaf`; Branch CI [51991071229](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51991071229) and Android 14 [51991071220](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51991071220) both passed. Candidate for recheck and merge after confirming current base/mergeability.
+- PR #83 — open, exact head `b91c48f6255fa644562c9615f335977f481a5128`; Branch CI [51994009306](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51994009306) and Android 14 [51994009337](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51994009337) both passed. Physical Shizuku validation on HONOR GFY-LX2 remains outstanding; do not claim device compatibility.
+- PR #84 — open, exact head `e1c52e2437df2b9e98683f7e39f0cd889c1343fb`; Branch CI [52006129828](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52006129828) and Android 14 [52006129838](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52006129838) both passed. User-requested JUnit shard assignment/timing-profile analysis remains an outstanding engineering task; do not merge this PR without explicit instruction.
+- PRs #77, #78, #80 and #81 remain open; their latest exact-head Branch CI and Android instrumentation runs all passed: #77 [51969460939](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969460939) / [51969460996](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969460996), #78 [51969722399](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969722399) / [51969722330](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969722330), #80 [51969965836](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969965836) / [51969965770](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969965770), #81 [51970181818](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51970181818) / [51970181804](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51970181804). Recheck exact heads and mergeability against current main before integration.
+- PR #69 remains open on head `7c43753e87e1bcfec79e7d8d28e0747ee5536971`, but no workflow runs are associated with that exact head. Its old run history does not verify this head. Treat it as stale/blocked; PR #83 is the maintained Shizuku integration path. PR #73 remains stacked on #69 and is consequently blocked pending deliberate retargeting.
+- PR #68 and #61 are older duplicate Automation Studio dispatch lines now superseded by the merged PR #76 integration; PR #64 is a duplicate of the already integrated observation-consent guard. Review for closure/archival rather than merging duplicate history.
+- The remaining open PR inventory includes older stacked development batches and drafts (#62, #32–#30, #29–#18, #17–#15, #13, #11, #10, #9, #8, #7, #6, #5, #4, #3 and #1) whose base branches are not all main. They require ancestry/stack reconciliation before they can be considered integration-ready.
+- No APK release or physical HONOR GFY-LX2 validation is established by hosted emulator CI.
+
 ## Verified score
 
-**52/100 verified points (52%).** This is the last product score supported by merged implementation and passing post-merge verification. CI-only changes do not add product points.
+**54/100 verified points (54%).** The +2 Engine / Flow adjustment reflects PR #76's newly integrated approved, journalled Automation Studio dispatch after both post-merge main workflows passed. CI-only changes do not add product points.
 
 | Category | Verified points | Evidence / limitation |
 |---|---:|---|
 | Core / DB | 12/20 | Room-backed execution journal, additive migration path, persisted terminal states and interrupted-run recovery are integrated and verified. |
-| Engine / Flow | 13/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. Automation Studio journalled dispatch is implemented on PR #76 and passed exact-head Branch CI plus Android 14 instrumentation; pending merge. |
+| Engine / Flow | 15/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. PR #76 approved journalled Automation Studio dispatch is integrated on main and passed post-merge Branch CI plus Android 14 instrumentation. |
 | AI / Observe | 10/20 | Opt-in observation now scores repeated transitions using support and specificity, exposes LOW/MEDIUM/HIGH evidence tiers and provenance summaries in proposal UI; deterministic tiers are not calibrated intent probabilities. Full observation-to-approved-execution journey remains incomplete. |
 | Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo parsing, conservative translation and unknown-source preservation; complete format decoding/export and full MacroDroid/Shizuku compatibility remain incomplete. |
 | UI / UX | 6/10 | Automation Studio graph editing, validation, sandbox execution and dashboard run history are integrated; device UX/performance validation remains outstanding. |
@@ -20,32 +36,23 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 
 Partial-category scoring remains capped at half its category weight. No release APK or physical HONOR device validation is claimed.
 
-## 2026-12-26 — PR #76 Automation Studio journalled dispatch verified
+## 2026-12-26 — PR #76 merged: Automation Studio journalled dispatch
 
 - PR #76: https://github.com/MAINO1337/MAIN-EVOLVE/pull/76
-- Isolated integration branch: `integration/pr68-dispatch-journal-main-20261226-1512`.
-- Exact verified head: `91ab86a11bbfa90f86cf497d533dd7028d4af8dc`, based on main `baea12efb65885d42615771233ee6175ba93fba1`.
-- Ported the six-file Automation Studio dispatch/journal change from PR #68 without merging its stale branch history. Manual DRAFT invocation remains explicit; automatic dispatch remains approval-gated; archived flows and failed journal admission remain fail-closed.
-- Added a recovery barrier so new runs cannot race interrupted-run recovery. Cancellation is persisted before cancellation propagates.
-- The first exact-head Branch CI attempt exposed a regression-test fixture that never invoked its runtime action dispatcher. The test was corrected to execute `TRIGGER → LOG_EVENT → END`; no production behavior or assertion was weakened.
-- Exact-head Branch CI run [51968957325](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51968957325) passed all five JVM shards, Android lint, preflight and aggregate verdict.
-- Exact-head Android 14 instrumentation run [51968957410](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51968957410) passed the full instrumentation scope and emulator verdict.
-- The original failed Branch CI run [51952945541](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51952945541) remains in history and is not counted as a pass.
-- No Room schema change or migration was needed. No release APK or physical HONOR GFY-LX2 validation is claimed.
-- No product points awarded until the verified change is merged and post-merge checks pass.
+- Exact PR head: `06ed467305cbe8d100bc0a2d3e49601b08a6a103`; squash merge commit and resulting main SHA: `d977b858542b3e849980ef95f2908da623f909af`.
+- Integrated the approved manual-dispatch path with durable execution journal, interrupted-run recovery barrier and terminal-state recording. Manual DRAFT invocation remains explicit; automatic dispatch remains approval-gated; archived flows and failed journal admission fail closed. Cancellation is persisted before cancellation propagates.
+- No Room schema migration was required.
+- Post-merge main Branch CI [52009037081](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52009037081): **passed**, all nine jobs successful.
+- Post-merge main Android 14 instrumentation [52009037096](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52009037096): **passed**. Full-main job 160806884425 completed successfully; uploaded artifact 17936071300 records 14/14 tests passed with zero failures, errors or skips.
+- Awarded +2 verified Engine / Flow points after integration and post-merge verification (13/25 → 15/25); total verified product score 54/100.
+- No release APK or physical HONOR GFY-LX2 validation is claimed.
 
-## 2026-12-26 — PR #69 CI attempt 4 monitoring update
+## 2026-12-26 — PR #69 current-head status (supersedes historical attempt-4 snapshot)
 
-- PR #69: https://github.com/MAINO1337/MAIN-EVOLVE/pull/69
-- Exact PR head SHA: `a6a077deac139e5587fea63f65da8e3793f10dd4` (unchanged at refresh).
-- Branch CI run [51860200388](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388), attempt 4: **in progress** at last poll; no final workflow conclusion available. Do not interpret as passed or failed.
-- Gradle-check job [160496546039](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388): **in progress**, executing isolated JVM tests. All setup/fingerprint/runner-syntax steps passed. Its live log endpoint was not yet available while the step was executing.
-- Engine job [160496594253](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388): **cancelled** during `Run isolated JVM test shard`; retained logs show GitHub's generic `The operation was canceled.` message, not a test assertion or compilation failure.
-- Other completed PR checks in attempt 4: observer-terminal, automation, compat, data and Android lint all succeeded.
-- Attempt 4 artifacts retained and not expired: Gradle-check artifact [17894885375](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17894885375), engine artifact [17882721565](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17882721565); earlier-attempt artifacts [17879944350](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17879944350) and [17879685944](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17879685944) also retained.
-- Retry policy: **do not rerun engine while run 51860200388 remains active**. Once the run reaches a terminal conclusion, refresh the jobs and rerun only engine job 160496594253 if it remains cancelled. Do not rerun successful jobs or the active Gradle-check.
-- No product points awarded. No product source changes, branch modifications, cancellations, or merges made.
-- Current main before this register update: `c7497b138fd3fbd8f2c10780c21cc45a5cae8c04`. Last verified product merge remains PR #70 at `89e872385d0595d7d123fc2aa93d3232a18566f3`.
+- PR #69 remains open on current head `7c43753e87e1bcfec79e7d8d28e0747ee5536971`.
+- No Branch CI or Android instrumentation workflow run is associated with this exact current head. Earlier run 51860200388 / attempt 4 and its job IDs refer to an older PR revision and are historical only; they are not a current verification result.
+- Do not merge or treat the historical cancelled/in-progress jobs as verification. PR #83 is the maintained Shizuku device-control integration path; #69 requires deliberate archival or reconciliation, not another speculative retry.
+- PR #73 is stacked on PR #69 and remains blocked until its base strategy is deliberately resolved.
 
 ## 2026-12-26 — PR #69 historical Gradle/JVM cancellation and failure root-cause audit
 
