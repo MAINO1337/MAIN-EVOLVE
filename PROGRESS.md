@@ -280,7 +280,7 @@ Previous verified integration milestones and historical workflow failures remain
 - Deterministic compiler/test failures, OOM, watchdog timeouts and external cancellations are never blindly retried. Up to ten failed JUnit selectors may be replayed once for diagnosis only; a replay pass does not turn the original failed job green or write the pass ledger.
 - Each shard retains attempt logs, per-attempt JSON classifications, retry decisions, final recovery report and JUnit XML under `app/build/ci-diagnostics/`.
 - Added a JUnit duration profiler that deduplicates debug/release test reports and uses longest-processing-time balancing to recommend package shard counts and class assignments. Recommendations are measured, not automatically applied; this avoids speculative concurrency increases.
-- Added regression tests for preflight, failure classification, retry eligibility and selective JUnit replay; the existing watchdog tests also run in the preflight suite.
+- Added 30 passing Python regression tests covering preflight, failure classification, retry eligibility, recovery orchestration, selective JUnit replay, duration parsing and LPT shard balancing; the existing watchdog tests also run in the preflight suite.
 - Bumped the JVM pass-ledger contract from v9 to v10 so previous runner/runtime passes cannot be reused as verification of the new strategy.
-- CI/process reliability only; verified product score remains **52/100**. Exact-head Branch CI and Android 14 instrumentation are pending.
+- CI/process reliability only; verified product score remains **52/100**. Exact-head Branch CI run 51929155154 and Android 14 instrumentation run 51929155153 both passed for commit fc976b5241cc0e3a7a4bace6fcdb157d62784c0f; PR #75 was squash-merged as 78a1b4f0db528f7ece01b7a5004a90dd5e249f61.
 - No active PR #69 job was modified, cancelled or rerun.
