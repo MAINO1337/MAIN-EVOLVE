@@ -30,6 +30,10 @@ import com.maino.evolve.automation.AutomationImportResult
 import com.maino.evolve.automation.AutomationImportService
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.MacroDroidStyleAdapter
+import com.maino.evolve.engine.ApprovedWorkflowDispatcher
+import com.maino.evolve.engine.WorkflowAdmissionRequest
+import com.maino.evolve.engine.WorkflowExecutionJournal
+import com.maino.evolve.engine.WorkflowRunTerminalState
 import com.maino.evolve.engine.AutomationFlowRuntime
 import com.maino.evolve.engine.AutomationRuntimeActionDispatcher
 import com.maino.evolve.engine.RuntimeActionResult
@@ -45,9 +49,9 @@ import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -79,10 +83,65 @@ class MainActivity : ComponentActivity() {
         val eventRepository = EventRepository(database.eventDao())
         val workflowRepository = WorkflowRepository(database.workflowDao())
         val runJournal = WorkflowRunJournal(database.workflowRunDao())
+        val runRecovery = CompletableDeferred<Result<Unit>>()
         lifecycleScope.launch(Dispatchers.IO) {
-            runJournal.recoverInterrupted()
-            runJournal.prune()
+            val recovery = try {
+                runJournal.recoverInterrupted()
+                runJournal.prune()
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                runRecovery.cancel(cancelled)
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+            runRecovery.complete(recovery)
         }
+        val approvedDispatcher = ApprovedWorkflowDispatcher(
+            runtimeProvider = { flow ->
+                AutomationFlowRuntime(
+                    actionDispatcher = AutomationRuntimeActionDispatcher { node, _ ->
+                        if (node.type == AutomationBlockType.LOG_EVENT) {
+                            val message = (node.config["message"] ?: node.title).take(500)
+                            eventRepository.record(
+                                type = "WORKFLOW_RUNTIME_LOG",
+                                source = "AUTOMATION_STUDIO",
+                                summary = message,
+                                attributes = flow.id
+                            )
+                            RuntimeActionResult(true, "Local event saved to history.")
+                        } else {
+                            RuntimeActionResult(
+                                false,
+                                "No approved local provider handles ${node.type.name}; device and external actions are blocked."
+                            )
+                        }
+                    }
+                )
+            },
+            journal = object : WorkflowExecutionJournal {
+                override suspend fun begin(workflowId: String, workflowName: String, trigger: String): String =
+                    runJournal.begin(workflowId, workflowName, trigger)
+
+                override suspend fun finish(
+                    runId: String,
+                    state: WorkflowRunTerminalState,
+                    trace: List<String>,
+                    blockedReason: String?
+                ) {
+                    runJournal.finish(
+                        id = runId,
+                        state = when (state) {
+                            WorkflowRunTerminalState.COMPLETED -> WorkflowRunRecord.COMPLETED
+                            WorkflowRunTerminalState.BLOCKED -> WorkflowRunRecord.BLOCKED
+                            WorkflowRunTerminalState.CANCELLED -> WorkflowRunRecord.CANCELLED
+                        },
+                        trace = trace,
+                        blockedReason = blockedReason
+                    )
+                }
+            }
+        )
         val genomeRepository = GenomeRepository(database.genomeDao())
         lifecycleScope.launch { eventRepository.pruneExpired() }
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
@@ -298,60 +357,42 @@ class MainActivity : ComponentActivity() {
                     },
                     onRunLocalFlow = { flow, variables, onComplete ->
                         lifecycleScope.launch {
-                            val runId = runJournal.begin(flow.id, flow.name, "MANUAL")
-                            try {
-                                val runtime = AutomationFlowRuntime(
-                                    actionDispatcher = AutomationRuntimeActionDispatcher { node, runtimeVariables ->
-                                        if (node.type == AutomationBlockType.LOG_EVENT) {
-                                            val message = (node.config["message"] ?: node.title).take(500)
-                                            eventRepository.record(
-                                                type = "WORKFLOW_RUNTIME_LOG",
-                                                source = "AUTOMATION_STUDIO",
-                                                summary = message,
-                                                attributes = flow.id
-                                            )
-                                            RuntimeActionResult(true, "Local event saved to history.")
-                                        } else {
-                                            RuntimeActionResult(
-                                                false,
-                                                "No approved local provider handles ${node.type.name}; device and external actions are blocked."
-                                            )
-                                        }
-                                    }
-                                )
-                                val result = runtime.execute(flow, "MANUAL", variables)
-                                runJournal.finish(
-                                    id = runId,
-                                    state = if (result.completed) WorkflowRunRecord.COMPLETED else WorkflowRunRecord.BLOCKED,
-                                    trace = result.trace,
-                                    blockedReason = result.blockedReason
-                                )
-                                onComplete(result)
-                            } catch (cancelled: CancellationException) {
-                                withContext(NonCancellable + Dispatchers.IO) {
-                                    runJournal.finish(
-                                        id = runId,
-                                        state = WorkflowRunRecord.CANCELLED,
-                                        trace = listOf("Run cancelled by lifecycle or user request.")
-                                    )
-                                }
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                runJournal.finish(
-                                    id = runId,
-                                    state = WorkflowRunRecord.BLOCKED,
-                                    trace = listOf("Execution failed: ${failure.message ?: failure.javaClass.simpleName}"),
-                                    blockedReason = failure.message ?: "Unexpected runtime failure."
-                                )
+                            val recovery = runRecovery.await()
+                            if (recovery.isFailure) {
+                                val reason = "Run history recovery failed: ${recovery.exceptionOrNull()?.message ?: "unknown error"}"
                                 onComplete(
                                     com.maino.evolve.engine.SafeFlowExecutionResult(
                                         completed = false,
-                                        trace = listOf("BLOCKED: ${failure.message ?: failure.javaClass.simpleName}"),
+                                        trace = listOf("BLOCKED: $reason"),
                                         variables = variables,
-                                        blockedReason = failure.message ?: "Unexpected runtime failure."
+                                        blockedReason = reason
                                     )
                                 )
+                                return@launch
                             }
+                            val storedWorkflow = workflowRepository.getById(flow.id)
+                            val request = WorkflowAdmissionRequest(
+                                workflowId = flow.id,
+                                lifecycleStatus = storedWorkflow?.status ?: "DRAFT",
+                                manualInvocation = true,
+                                triggerEnabled = false,
+                                triggerMatched = false,
+                                nowMillis = System.currentTimeMillis(),
+                                userApprovalCurrent = true
+                            )
+                            val dispatch = approvedDispatcher.dispatch(
+                                request = request,
+                                flow = flow,
+                                trigger = "MANUAL",
+                                initialVariables = variables
+                            )
+                            val result = dispatch.execution ?: com.maino.evolve.engine.SafeFlowExecutionResult(
+                                completed = false,
+                                trace = listOf("BLOCKED: ${dispatch.throttleReason ?: dispatch.admission.reason}"),
+                                variables = variables,
+                                blockedReason = dispatch.throttleReason ?: dispatch.admission.reason
+                            )
+                            onComplete(result)
                         }
                     },
                     onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
