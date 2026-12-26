@@ -20,6 +20,6 @@ if [[ "$shard" != "gradle-check" ]]; then
  command=(gradle --build-cache --parallel --max-workers=2 testDebugUnitTest "${filters[@]}" --stacktrace --console=plain)
 fi
 echo "Running JVM shard: $shard"
-if [[ "$shard" != "gradle-check" ]]; then printf 'Isolated test classes: %s\\n' "${classes[@]}"; fi
+if [[ "$shard" != "gradle-check" ]]; then printf 'Isolated test classes: %s\n' "${classes[@]}"; fi
 echo "Recovery: one retry only for dependency transport or non-OOM daemon crashes; no blind compiler/test retries."
 python3 scripts/ci/run_gradle_with_recovery.py --shard "$shard" --inactivity-seconds 300 --per-test-seconds 3000 --max-runtime-seconds 3600 --total-budget-seconds 3900 -- "${command[@]}"
