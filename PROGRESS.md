@@ -20,6 +20,19 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 
 Partial-category scoring remains capped at half its category weight. No release APK or physical HONOR device validation is claimed.
 
+## 2026-12-26 — PR #69 CI attempt 4 monitoring update
+
+- PR #69: https://github.com/MAINO1337/MAIN-EVOLVE/pull/69
+- Exact PR head SHA: `a6a077deac139e5587fea63f65da8e3793f10dd4` (unchanged at refresh).
+- Branch CI run [51860200388](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388), attempt 4: **in progress** at last poll; no final workflow conclusion available. Do not interpret as passed or failed.
+- Gradle-check job [160496546039](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388): **in progress**, executing isolated JVM tests. All setup/fingerprint/runner-syntax steps passed. Its live log endpoint was not yet available while the step was executing.
+- Engine job [160496594253](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388): **cancelled** during `Run isolated JVM test shard`; retained logs show GitHub's generic `The operation was canceled.` message, not a test assertion or compilation failure.
+- Other completed PR checks in attempt 4: observer-terminal, automation, compat, data and Android lint all succeeded.
+- Attempt 4 artifacts retained and not expired: Gradle-check artifact [17894885375](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17894885375), engine artifact [17882721565](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17882721565); earlier-attempt artifacts [17879944350](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17879944350) and [17879685944](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/artifacts/17879685944) also retained.
+- Retry policy: **do not rerun engine while run 51860200388 remains active**. Once the run reaches a terminal conclusion, refresh the jobs and rerun only engine job 160496594253 if it remains cancelled. Do not rerun successful jobs or the active Gradle-check.
+- No product points awarded. No product source changes, branch modifications, cancellations, or merges made.
+- Current main before this register update: `c7497b138fd3fbd8f2c10780c21cc45a5cae8c04`. Last verified product merge remains PR #70 at `89e872385d0595d7d123fc2aa93d3232a18566f3`.
+
 ## 2026-12-26 — PR #70 merged: sequence evidence specificity and proposal provenance
 
 - PR #70: https://github.com/MAINO1337/MAIN-EVOLVE/pull/70
