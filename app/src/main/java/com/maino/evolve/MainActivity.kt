@@ -460,7 +460,7 @@ class MainActivity : ComponentActivity() {
                     bluetoothState = bluetoothState,
                     deviceControlOutput = deviceControlOutput,
                     screenBrightness = screenBrightness,
-                    onRefreshDeviceState = { refreshDeviceState() },
+                    onRefreshDeviceState = { refreshShizukuState() },
                     onSetWifiEnabled = { enabled ->
                         lifecycleScope.launch {
                             deviceControlOutput = "Attempting Wi-Fi ${if (enabled) "enable" else "disable"}..."
@@ -499,14 +499,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        shizukuState = ShizukuTerminal().state().name
-        if (shizukuState == "READY") refreshDeviceState() else compatibilityEngine.deactivateRuntimePatchSession()
+        refreshShizukuState()
         rishReady = RishBridge.isReady(this)
         val preferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
         observationEnabled = preferences.getBoolean("observation_enabled", false)
         appActivityObservationEnabled = preferences.getBoolean("app_activity_observation_enabled", false)
         usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         if (observationEnabled) requestNotificationPermissionAndStart()
+    }
+
+    private fun refreshShizukuState() {
+        if (!::compatibilityEngine.isInitialized) return
+        shizukuState = ShizukuTerminal().state().name
+        if (shizukuState == "READY") {
+            compatibilityEngine.activateRuntimePatchSession()
+            refreshDeviceState()
+        } else {
+            compatibilityEngine.deactivateRuntimePatchSession()
+            wifiState = "UNKNOWN"
+            bluetoothState = "UNKNOWN"
+            deviceControlOutput = "Shizuku is unavailable or not authorised. Core dashboard remains available."
+        }
     }
 
     private fun refreshDeviceState() {
