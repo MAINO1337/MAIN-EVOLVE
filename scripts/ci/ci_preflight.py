@@ -2,7 +2,7 @@
 """Fast source/configuration checks before expensive Gradle jobs."""
 import argparse,json,re,sys
 from pathlib import Path
-SHARDS={"automation":("com.maino.evolve.automation",),"data":("com.maino.evolve.data",),"engine":("com.maino.evolve.engine",),"observer-terminal":("com.maino.evolve.observer","com.maino.evolve.terminal"),"compat":("com.maino.evolve.compat",)}
+SHARDS={"automation":("com.maino.evolve.automation",),"data":("com.maino.evolve.data",),"engine":("com.maino.evolve.engine",),"observer-terminal":("com.maino.evolve.observer","com.maino.evolve.terminal"),"compat":("com.maino.evolve.compat",),"compat":("com.maino.evolve.compat",)}
 def validate_repository(root:Path)->dict:
  errors=[];counts={k:0 for k in SHARDS};app=root/"app";gradle=(app/"build.gradle.kts").read_text(encoding="utf-8") if (app/"build.gradle.kts").exists() else ""
  gradle=re.sub(r"/\*.*?\*/|//[^\n]*","",gradle,flags=re.S);aidl_root=app/"src/main/aidl";aidl=list(aidl_root.rglob("*.aidl")) if aidl_root.exists() else [];feature=re.search(r"\bbuildFeatures\s*\{([^}]*)\}",gradle,re.S);enabled=bool(feature and re.search(r"\baidl\s*=\s*true\b",feature.group(1)))
