@@ -4,10 +4,29 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 data class RishResult(val command: String, val exitCode: Int, val output: String)
+
+internal object RishCommandInputPolicy {
+    fun isValid(command: String): Boolean = command.isNotBlank() && command.length <= 2_000
+}
+
+/** Interruptible child-process wait that kills the child when its caller is cancelled. */
+internal suspend fun awaitRishProcess(process: Process, timeoutMillis: Long): Boolean {
+    require(timeoutMillis > 0L) { "timeoutMillis must be positive." }
+    return try {
+        runInterruptible { process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS) }
+    } catch (cancelled: CancellationException) {
+        process.destroyForcibly()
+        throw cancelled
+    }
+}
 
 object RishBridge {
     private const val SCRIPT_NAME = "rish"
@@ -21,37 +40,51 @@ object RishBridge {
     }
 
     suspend fun installScript(context: Context, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val bytes = readBounded(context, uri)
-            require(RishFileValidator.isValidScript(bytes)) {
-                "Selected file is not a recognised Rish shell script."
+        try {
+            runInterruptible {
+                val bytes = readBounded(context, uri)
+                require(RishFileValidator.isValidScript(bytes)) {
+                    "Selected file is not a recognised Rish shell script."
+                }
+                replacePrivateFile(context, SCRIPT_NAME, bytes)
+                val script = File(context.filesDir, SCRIPT_NAME)
+                check(script.setReadable(true, true))
+                check(script.setExecutable(true, true))
             }
-            replacePrivateFile(context, SCRIPT_NAME, bytes)
-            val script = File(context.filesDir, SCRIPT_NAME)
-            check(script.setReadable(true, true))
-            check(script.setExecutable(true, true))
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 
     suspend fun installDex(context: Context, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val bytes = readBounded(context, uri)
-            require(RishFileValidator.isValidDex(bytes)) {
-                "Selected file does not have the Android DEX file signature."
+        try {
+            runInterruptible {
+                val bytes = readBounded(context, uri)
+                require(RishFileValidator.isValidDex(bytes)) {
+                    "Selected file does not have the Android DEX file signature."
+                }
+                replacePrivateFile(context, DEX_NAME, bytes)
+                val dex = File(context.filesDir, DEX_NAME)
+                check(dex.setReadable(true, true))
+                check(dex.setWritable(false, false)) {
+                    "Could not make rish_shizuku.dex read-only. Android 14+ app_process requires a non-writable DEX."
+                }
+                check(!dex.canWrite()) { "DEX file is still writable." }
             }
-            replacePrivateFile(context, DEX_NAME, bytes)
-            val dex = File(context.filesDir, DEX_NAME)
-            check(dex.setReadable(true, true))
-            check(dex.setWritable(false, false)) {
-                "Could not make rish_shizuku.dex read-only. Android 14+ app_process requires a non-writable DEX."
-            }
-            check(!dex.canWrite()) { "DEX file is still writable." }
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 
     suspend fun run(context: Context, command: String): Result<RishResult> = withContext(Dispatchers.IO) {
-        if (command.isBlank() || command.length > 2_000) {
-            return@withContext Result.failure(IllegalArgumentException("Command must contain 1–2,000 characters."))
+        if (!RishCommandInputPolicy.isValid(command)) {
+            return@withContext Result.failure(IllegalArgumentException("Command must contain 1–2,000 non-whitespace characters."))
         }
         if (!isReady(context)) {
             return@withContext Result.failure(IllegalStateException("Install both rish and rish_shizuku.dex first."))
@@ -59,9 +92,12 @@ object RishBridge {
         if (ShizukuTerminal().state() != ShizukuState.READY) {
             return@withContext Result.failure(IllegalStateException("Shizuku must be running and permission must be granted."))
         }
-        runCatching {
+
+        var process: Process? = null
+        var reader: Thread? = null
+        try {
             val script = File(context.filesDir, SCRIPT_NAME)
-            val process = ProcessBuilder(script.absolutePath, "-c", command)
+            process = ProcessBuilder(script.absolutePath, "-c", command)
                 .directory(context.filesDir)
                 .redirectErrorStream(true)
                 .apply {
@@ -69,10 +105,12 @@ object RishBridge {
                     environment()["RISH_PRESERVE_ENV"] = "0"
                 }
                 .start()
+
+            val child = process ?: error("Rish process failed to start.")
             val captured = StringBuilder()
             val truncated = java.util.concurrent.atomic.AtomicBoolean(false)
-            val reader = Thread {
-                process.inputStream.bufferedReader().use { stream ->
+            val outputReader = Thread {
+                child.inputStream.bufferedReader().use { stream ->
                     val buffer = CharArray(1024)
                     while (true) {
                         val count = stream.read(buffer)
@@ -85,21 +123,37 @@ object RishBridge {
                     }
                 }
             }.apply { isDaemon = true; name = "evolve-rish-output" }
-            reader.start()
-            val finished = process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+            reader = outputReader
+            outputReader.start()
+
+            val finished = awaitRishProcess(child, 15_000L)
             if (!finished) {
-                process.destroyForcibly()
-                process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
                 throw java.util.concurrent.TimeoutException("Rish command exceeded the 15-second execution limit.")
             }
-            reader.join(1_000)
-            if (reader.isAlive) {
-                process.inputStream.close()
-                reader.join(1_000)
+            runInterruptible { outputReader.join(1_000) }
+            if (outputReader.isAlive) {
+                child.inputStream.close()
+                outputReader.interrupt()
             }
             val output = synchronized(captured) { captured.toString() } +
                 if (truncated.get()) "\n[Output truncated at 12,000 characters.]" else ""
-            RishResult(command, process.exitValue(), output)
+            Result.success(RishResult(command, child.exitValue(), output))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        } finally {
+            process?.let { child ->
+                if (child.isAlive) child.destroyForcibly()
+                try {
+                    child.inputStream.close()
+                } catch (_: IOException) {
+                    // The process may already have closed its output stream.
+                }
+            }
+            reader?.let { outputReader ->
+                if (outputReader.isAlive) outputReader.interrupt()
+            }
         }
     }
 

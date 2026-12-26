@@ -1,11 +1,18 @@
 package com.maino.evolve.terminal
 
-import org.junit.Assert.*
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RishCommandInputTest {
-    @Test fun rejectsBlankOrOversizedCommand() {
-        assertTrue(" ".isBlank())
-        assertTrue("x".repeat(2001).length > 2000)
+    @Test fun acceptsNonBlankCommandsWithinTheExecutionLimit() {
+        assertTrue(RishCommandInputPolicy.isValid("id"))
+        assertTrue(RishCommandInputPolicy.isValid("x".repeat(2_000)))
+    }
+
+    @Test fun rejectsBlankAndOversizedCommands() {
+        assertFalse(RishCommandInputPolicy.isValid(""))
+        assertFalse(RishCommandInputPolicy.isValid("   "))
+        assertFalse(RishCommandInputPolicy.isValid("x".repeat(2_001)))
     }
 }
