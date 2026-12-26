@@ -17,14 +17,14 @@ import subprocess
 import sys
 import time
 
-TEST_EVENT = re.compile(r"(?P<label>.+?)\\s+(?P<event>STARTED|PASSED|FAILED|SKIPPED)\\s*$")
+TEST_EVENT = re.compile(r"(?P<label>.+?)\s+(?P<event>STARTED|PASSED|FAILED|SKIPPED)\s*$")
 
 
 def record_failure_kind(kind: str) -> None:
     output_path = os.environ.get("GITHUB_OUTPUT")
     if output_path:
         with open(output_path, "a", encoding="utf-8") as output:
-            output.write(f"failure_kind={kind}\\n")
+            output.write(f"failure_kind={kind}\n")
 
 
 def stop_process_group(child: subprocess.Popen[bytes], grace_seconds: float) -> None:
@@ -95,10 +95,10 @@ def main() -> int:
     def consume_lines(data: bytes, now: float) -> None:
         nonlocal pending
         pending += data
-        parts = pending.split(b"\\n")
+        parts = pending.split(b"\n")
         pending = parts.pop()
         for raw in parts:
-            line = raw.decode("utf-8", errors="replace").rstrip("\\r")
+            line = raw.decode("utf-8", errors="replace").rstrip("\r")
             match = TEST_EVENT.search(line)
             if not match:
                 continue
@@ -176,7 +176,7 @@ def main() -> int:
                     record_failure_kind("external_cancellation")
                     return 128 + received_signal[0]
                 if pending:
-                    consume_lines(b"\\n", time.monotonic())
+                    consume_lines(b"\n", time.monotonic())
                 return_code = child.wait()
                 if return_code == 0:
                     return 0
