@@ -60,6 +60,16 @@ class GradleWatchdogTests(unittest.TestCase):
         self.assertIn("TEST_PROGRESS: started sample.Test > longTest", result.stdout)
         self.assertIn("TEST_PROGRESS: passed sample.Test > longTest", result.stdout)
 
+    def test_gradle_task_event_does_not_count_as_active_junit_test(self) -> None:
+        code = "import time; print('> Task :app:compileDebugKotlin STARTED', flush=True); time.sleep(4)"
+        result = subprocess.run(
+            command(code, inactivity=0.6, per_test=2, runtime=8),
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(result.returncode, 124)
+        self.assertIn("WATCHDOG_INACTIVITY_TIMEOUT", result.stdout)
+        self.assertNotIn("WATCHDOG_TEST_TIMEOUT", result.stdout)
+
     def test_active_test_has_its_own_timeout(self) -> None:
         code = "import time; print('sample.Test > stuck STARTED', flush=True); time.sleep(4)"
         result = subprocess.run(
