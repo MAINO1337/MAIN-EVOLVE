@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 
-TEST_EVENT = re.compile(r"(?P<label>.+?)\s+(?P<event>STARTED|PASSED|FAILED|SKIPPED)\s*$")
+TEST_EVENT = re.compile(r"(?P<class>(?:[A-Za-z_$][\w$]*\.)+[A-Za-z_$][\w$]*)\s+>\s+(?P<name>.+?)\s+(?P<event>STARTED|PASSED|FAILED|SKIPPED)\s*$")
 
 
 def record_failure_kind(kind: str) -> None:
@@ -102,7 +102,8 @@ def main() -> int:
             match = TEST_EVENT.search(line)
             if not match:
                 continue
-            label, event = match.group("label").strip(), match.group("event")
+            label = f"{match.group('class')} > {match.group('name')}".strip()
+            event = match.group("event")
             if event == "STARTED":
                 active_tests[label] = now
                 print(f"TEST_PROGRESS: started {label}", flush=True)
