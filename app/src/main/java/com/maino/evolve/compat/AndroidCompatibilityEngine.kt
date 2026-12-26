@@ -57,11 +57,11 @@ class AndroidCompatibilityEngine(context: Context) {
     }
 
     suspend fun setWifiEnabled(enabled: Boolean): DeviceOperationResult = withContext(Dispatchers.IO) {
-        val direct = runCatching { parse(client.service().setWifiEnabled(enabled)) }
+        val direct = runCatchingCancellable { parse(client.service().setWifiEnabled(enabled)) }
             .getOrElse { DeviceOperationResult(false, "shizuku_user_service", "UNKNOWN", "UNKNOWN",
                 it.message ?: "Shizuku operation failed.", -1) }
         if (!AndroidRestrictionPatchPolicy.shouldOfferUserActionFallback(direct.success)) return@withContext direct
-        val handedOff = runCatching {
+        val handedOff = runCatchingCancellable {
             withContext(Dispatchers.Main.immediate) { restrictionPatches.requestWifiUserAction() }
         }.getOrDefault(false)
         direct.copy(
@@ -77,11 +77,11 @@ class AndroidCompatibilityEngine(context: Context) {
     }
 
     suspend fun setBluetoothEnabled(enabled: Boolean): DeviceOperationResult = withContext(Dispatchers.IO) {
-        val direct = runCatching { parse(client.service().setBluetoothEnabled(enabled)) }
+        val direct = runCatchingCancellable { parse(client.service().setBluetoothEnabled(enabled)) }
             .getOrElse { DeviceOperationResult(false, "shizuku_user_service", "UNKNOWN", "UNKNOWN",
                 it.message ?: "Shizuku operation failed.", -1) }
         if (direct.success) return@withContext direct
-        val handedOff = runCatching {
+        val handedOff = runCatchingCancellable {
             withContext(Dispatchers.Main.immediate) { restrictionPatches.requestBluetoothUserAction() }
         }.getOrDefault(false)
         direct.copy(
