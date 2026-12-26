@@ -132,6 +132,16 @@ class AutomationFlowRuntimeTest {
         assertTrue(result.trace.any { it.contains("LOOP VISIT 3 / 2") })
     }
 
+
+    @Test fun genericTriggerAcceptsOnlyTheExplicitSchedulerInvocation() = runBlocking {
+        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
+        val end = AutomationNode(type = AutomationBlockType.END)
+        val result = runtime { _, _ -> throw AssertionError("No external action expected") }
+            .execute(flow(trigger, end), "SCHEDULED")
+        assertTrue(result.completed)
+        assertTrue(result.trace.any { it.contains("TRIGGER MATCH") })
+    }
+
     @Test fun rejectsTriggerMismatchBeforeDispatch() = runBlocking {
         val trigger = AutomationNode(type = AutomationBlockType.WIFI_CONNECTED)
         val end = AutomationNode(type = AutomationBlockType.END)

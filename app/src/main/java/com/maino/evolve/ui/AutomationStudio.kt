@@ -53,6 +53,7 @@ fun AutomationStudio(
     onExportMacro: (AutomationFlow) -> Unit,
     onExportFlo: (AutomationFlow) -> Unit,
     onRunLocalFlow: (AutomationFlow, Map<String, String>, (SafeFlowExecutionResult) -> Unit) -> Unit,
+    onSchedule: (String, Long, Long, Int) -> Unit,
     onClose: () -> Unit
 ) {
     var selectedId by remember(workflows) { mutableStateOf(workflows.firstOrNull()?.id) }
@@ -76,6 +77,9 @@ fun AutomationStudio(
     var activeConnection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var status by remember { mutableStateOf("FLOW EDITOR READY") }
     var simulationTrigger by remember { mutableStateOf("MANUAL") }
+    var scheduleStartMinutes by remember(selectedRecord?.id) { mutableStateOf("15") }
+    var scheduleIntervalMinutes by remember(selectedRecord?.id) { mutableStateOf("0") }
+    var scheduleMaximumRuns by remember(selectedRecord?.id) { mutableStateOf("1") }
     var sandboxBattery by remember { mutableStateOf("75") }
     var sandboxSsid by remember { mutableStateOf("") }
     var sandboxNetworkAvailable by remember { mutableStateOf(true) }
@@ -514,6 +518,59 @@ fun AutomationStudio(
             enabled = validation.valid,
             modifier = Modifier.fillMaxWidth()
         ) { Text("RUN LOCAL SAFE FLOW") }
+        if (selectedRecord?.status == "APPROVED" && selectedRecord.approvedAt != null) {
+            val startMinutes = scheduleStartMinutes.toLongOrNull()
+            val intervalMinutes = scheduleIntervalMinutes.toLongOrNull()
+            val maximumRuns = scheduleMaximumRuns.toIntOrNull()
+            val scheduleInputsValid = startMinutes != null && startMinutes in 1L..525_600L &&
+                intervalMinutes != null && intervalMinutes in 0L..525_600L &&
+                (intervalMinutes == 0L || intervalMinutes >= 15L) &&
+                maximumRuns != null && maximumRuns in 1..10_000 &&
+                (intervalMinutes != 0L || maximumRuns == 1)
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("DURABLE SCHEDULE", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                    Text("Only an approved workflow with current approval can be scheduled. WorkManager persists the request across app restarts; Android may defer execution for Doze or battery policy. Missed intervals are skipped, not replayed in a burst.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    OutlinedTextField(
+                        value = scheduleStartMinutes,
+                        onValueChange = { scheduleStartMinutes = it.filter(Char::isDigit).take(6) },
+                        label = { Text("First run in minutes (1–525600)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = scheduleIntervalMinutes,
+                        onValueChange = { scheduleIntervalMinutes = it.filter(Char::isDigit).take(6) },
+                        label = { Text("Repeat interval in minutes (0 = once; minimum 15)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = scheduleMaximumRuns,
+                        onValueChange = { scheduleMaximumRuns = it.filter(Char::isDigit).take(5) },
+                        label = { Text("Maximum runs (1–10000)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Button(
+                        onClick = {
+                            val start = startMinutes ?: return@Button
+                            val interval = intervalMinutes ?: return@Button
+                            val runs = maximumRuns ?: return@Button
+                            val now = System.currentTimeMillis()
+                            val firstRun = now + start * 60_000L
+                            onSchedule(selectedRecord.id, firstRun, interval * 60_000L, runs)
+                            status = "SCHEDULE REQUEST SUBMITTED"
+                        },
+                        enabled = scheduleInputsValid,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("SCHEDULE APPROVED WORKFLOW") }
+                    if (!scheduleInputsValid) {
+                        Text("Check the schedule values. Recurring intervals must be at least 15 minutes; one-time schedules require one run.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+                    }
+                }
+            }
+        }
         localExecutionResult?.let { result ->
             Text(if (result.completed) "LOCAL EXECUTION COMPLETED" else "LOCAL EXECUTION BLOCKED",
                 color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)

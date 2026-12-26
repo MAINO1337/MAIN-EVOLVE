@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class, WorkflowRunRecord::class],
-    version = 6,
+    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class, WorkflowRunRecord::class, WorkflowScheduleRecord::class],
+    version = 7,
     exportSchema = true
 )
 abstract class EvolveDatabase : RoomDatabase() {
@@ -17,6 +17,7 @@ abstract class EvolveDatabase : RoomDatabase() {
     abstract fun workflowDao(): WorkflowDao
     abstract fun genomeDao(): GenomeDao
     abstract fun workflowRunDao(): WorkflowRunDao
+    abstract fun workflowScheduleDao(): WorkflowScheduleDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -78,13 +79,29 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS workflow_schedule_records (" +
+                        "id TEXT NOT NULL, workflowId TEXT NOT NULL, nextRunAtMillis INTEGER NOT NULL, " +
+                        "intervalMillis INTEGER NOT NULL, maximumRuns INTEGER NOT NULL, completedRuns INTEGER NOT NULL, " +
+                        "state TEXT NOT NULL, createdAtMillis INTEGER NOT NULL, updatedAtMillis INTEGER NOT NULL, " +
+                        "lastRunId TEXT, lastFailure TEXT NOT NULL, PRIMARY KEY(id))"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_workflow_schedule_records_workflowId ON workflow_schedule_records(workflowId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_workflow_schedule_records_state ON workflow_schedule_records(state)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_workflow_schedule_records_nextRunAtMillis ON workflow_schedule_records(nextRunAtMillis)")
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
         }
     }
 }

@@ -21,8 +21,11 @@ interface WorkflowRunDao {
         blockedReason: String
     ): Int
 
-    @Query("UPDATE workflow_run_records SET state = 'INTERRUPTED', updatedAt = :now, finishedAt = :now, blockedReason = 'App process ended before the run reached a terminal state.' WHERE state = 'RUNNING'")
+    @Query("UPDATE workflow_run_records SET state = 'INTERRUPTED', updatedAt = :now, finishedAt = :now, blockedReason = 'App process ended before the run reached a terminal state.' WHERE state = 'RUNNING' AND trigger != 'SCHEDULED'")
     suspend fun markInterrupted(now: Long): Int
+
+    @Query("UPDATE workflow_run_records SET state = 'INTERRUPTED', updatedAt = :now, finishedAt = :now, blockedReason = 'Scheduled worker process ended before completion.' WHERE state = 'RUNNING' AND trigger = 'SCHEDULED' AND updatedAt <= :staleBefore")
+    suspend fun markStaleScheduledInterrupted(now: Long, staleBefore: Long): Int
 
     @Query("SELECT * FROM workflow_run_records ORDER BY startedAt DESC LIMIT 50")
     fun observeRecent(): Flow<List<WorkflowRunRecord>>
