@@ -7,7 +7,6 @@ case "$shard" in
  data) filters=(--tests 'com.maino.evolve.data.*') ;;
  engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
  observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
- compat) filters=(--tests 'com.maino.evolve.compat.*') ;;
  gradle-check) command=(gradle --build-cache --parallel --max-workers=2 :app:testReleaseUnitTest --stacktrace --console=plain) ;;
  *) echo "::error::Unknown JVM test shard: $shard"; exit 2 ;;
 esac
