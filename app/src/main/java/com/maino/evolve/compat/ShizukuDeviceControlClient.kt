@@ -61,7 +61,7 @@ class ShizukuDeviceControlClient(context: Context) {
                 connection = serviceConnection
                 try {
                     Shizuku.bindUserService(args, serviceConnection)
-                } catch (error: Throwable) {
+                } catch (error: Exception) {
                     connection = null
                     if (continuation.isActive) continuation.resumeWithException(error)
                 }
