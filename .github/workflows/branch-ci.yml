@@ -24,6 +24,8 @@ permissions:
 jobs:
   ci-preflight:
     name: Fast source and CI preflight
+    outputs:
+      suites: ${{ steps.test-matrix.outputs.suites }}
     if: github.event.created != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -37,6 +39,13 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Validate source configuration and JVM shard coverage
         run: python3 scripts/ci/ci_preflight.py --json-output app/build/ci-diagnostics/preflight.json
+      - name: Plan bounded JVM test-class shards
+        id: test-matrix
+        shell: bash
+        run: |
+          suites="$(python3 scripts/ci/plan_jvm_test_shards.py --root . --max-classes 4)"
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+          echo "Planned JVM suites: $suites"
       - name: Upload preflight diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,14 +64,10 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      max-parallel: 3
+      # Each runner handles at most four test classes; independent runners execute concurrently.
+      max-parallel: 6
       matrix:
-        suite:
-          - { id: automation }
-          - { id: data }
-          - { id: engine }
-          - { id: observer-terminal }
-          - { id: gradle-check }
+        suite: ${{ fromJSON(needs.ci-preflight.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -165,7 +170,7 @@ jobs:
       - name: Run isolated JVM test shard
         id: jvm-tests
         if: steps.pass-check.outputs.reused != 'true'
-        run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
+        run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}" '${{ toJSON(matrix.suite.classes) }}'
       - name: Replay failed JUnit tests for diagnosis (original verdict remains failed)
         if: failure() && steps.jvm-tests.outputs.failure_category == 'unit_test_failure'
         continue-on-error: true
