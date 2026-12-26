@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 
-PACKAGE_RE = re.compile(r"^\\s*package\\s+([A-Za-z0-9_.]+)", re.MULTILINE)
+PACKAGE_RE = re.compile(r"^\s*package\s+([A-Za-z0-9_.]+)", re.MULTILINE)
 SOURCE_SUFFIXES = {".kt", ".java"}
 
 
@@ -65,7 +65,7 @@ def main():
     rendered = json.dumps(suites, separators=(",", ":"), sort_keys=True)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(suites, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        args.output.write_text(json.dumps(suites, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(rendered)
     return 0
 
