@@ -203,3 +203,11 @@ Previous verified integration milestones and historical workflow failures remain
 - This is CI/process efficiency work, not a product feature; verified product score remains 50/100.
 - PR #61 and PR #62 remain unmerged. PR #61's previous JVM job was cancelled, so its prior overall branch verdict is not green. PR #62 remains stacked/draft and requires rebasing/retargeting and exact-head verification.
 - No APK produced; no physical HONOR GFY-LX2 validation performed.
+
+## 2026-12-26 — PR #69 CI cancellation fix backport
+
+- PR #69 attempt 5 Engine job [160531726935](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51860200388/job/160531726935) was cancelled at 09:11:47 UTC. The Gradle test task began at 08:33:10 UTC; the job's configured 40-minute ceiling is the matching cancellation trigger pattern. Logs show GitHub's generic cancellation, not a Gradle exception or failed assertion.
+- Backported the merged PR #74 CI fix into this branch: per-run non-cancelling concurrency, JUnit lifecycle logging, JUnit-aware idle/per-test watchdog, 60-minute shard ceiling, 75-minute job ceiling, and explicit timeout/cancellation classification.
+- The same 75-minute JVM job ceiling is applied to the all-branches Android CI matrix; Android instrumentation and Actions-history reconciliation also use independent per-run concurrency groups.
+- CI regression suite now contains eight tests. Exact PR #69 verification after this backport is pending; no successful Engine test result is claimed yet.
+- Backport commit before this register entry: 90e8c4655d1262b70c54b938dd9da7e8d7d4f201. Main integration commit: 95651f40fff8235360e41f8b2a0d603f686f4fb6.
