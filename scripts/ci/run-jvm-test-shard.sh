@@ -10,17 +10,25 @@ case "$shard" in
   observer-terminal)
     filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*')
     ;;
+  compat) filters=(--tests 'com.maino.evolve.compat.*') ;;
   gradle-check)
-    # Debug unit tests are partitioned into four shards; lint has its own job.
-    # Preserve release-variant unit tests without invoking the broad check lifecycle.
-    gradle --build-cache --parallel --max-workers=2 \
-      :app:testReleaseUnitTest --stacktrace --console=plain
-    exit $?
+    command=(gradle --build-cache --parallel --max-workers=2 :app:testReleaseUnitTest --stacktrace --console=plain)
     ;;
   *)
     echo "::error::Unknown JVM test shard: $shard"
     exit 2
     ;;
 esac
+
+if [[ "$shard" != "gradle-check" ]]; then
+  command=(gradle --build-cache --parallel --max-workers=2 testDebugUnitTest "${filters[@]}" --stacktrace --console=plain)
+fi
+
 echo "Running isolated JVM test shard: $shard"
-gradle --build-cache --parallel --max-workers=2 testDebugUnitTest "${filters[@]}" --stacktrace
+echo "Watchdog policy: 5m idle before tests; 50m per test; 60m shard ceiling."
+python3 scripts/ci/gradle_inactivity_watchdog.py \
+  --inactivity-seconds 300 \
+  --per-test-seconds 3000 \
+  --max-runtime-seconds 3600 \
+  --terminate-grace-seconds 10 \
+  -- "${command[@]}"

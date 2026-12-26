@@ -252,3 +252,21 @@ Previous verified integration milestones and historical workflow failures remain
 - Product score remains 50/100 pending post-merge CI verification and score-category reconciliation; no points are awarded merely for merging.
 - PR #64 is a stale duplicate of this change based on old main and must not be merged separately.
 - No release APK or physical HONOR GFY-LX2 validation is claimed.
+
+ 
+## 2026-12-26 — CI early-failure detection and shard watchdog
+
+- Added per-test JUnit lifecycle logging (STARTED, PASSED, SKIPPED, FAILED) with full failure details, streamed through Gradle's plain console output.
+- Added a Python process watchdog around each JVM/Gradle shard. It terminates a silent child after **5 minutes without child output**, warns at one-minute intervals without resetting the inactivity clock, and escalates from SIGTERM to SIGKILL after the configured grace period.
+- Added a separate **15-minute absolute shard runtime ceiling** and reduced the JVM shard job's final GitHub Actions safety timeout from 40 to **20 minutes**. Existing successful main-branch Engine and release unit-test tasks completed in approximately 32s and 51s respectively in run [51872153511](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51872153511), leaving substantial headroom.
+- Added watchdog regression tests for successful output streaming, preserved Gradle exit codes, inactivity timeout, absolute runtime timeout despite continuing output, and external runner cancellation. CI executes these tests before running each non-reused shard.
+- Added explicit diagnostic classifications for inactivity timeout, absolute shard timeout, Gradle/test failure, and external cancellation. The workflow's per-run concurrency isolation remains unchanged; active jobs are not cancelled or rerun by this change.
+- This is CI observability/reliability work, not a product feature. Product score remains **52/100**; no APK or physical HONOR GFY-LX2 validation is claimed. Exact-head workflow verification is pending until the new branch CI completes.
+
+### Follow-up correction — prevent watchdog false positives on long tests
+
+- Historical PR #69 Engine and release Gradle jobs were stopped at the 40-minute job ceiling. The original PR #74 proposal's 15-minute shard cap and unconditional 5-minute output silence rule would have terminated legitimate long-running tests earlier; those settings are superseded before merge.
+- Watchdog now distinguishes idle Gradle from an active JUnit test using fully qualified JUnit class/method STARTED/PASSED/FAILED/SKIPPED lifecycle events, explicitly excluding Gradle task status lines. Five-minute inactivity applies only when no test is active; an active test receives a separate 50-minute ceiling.
+- Increased the shard runtime ceiling to 60 minutes and the JVM job's final timeout to 75 minutes. This exceeds the observed 40-minute cutoff while retaining bounded failure detection.
+- Added regression coverage proving a test can run longer than the idle threshold without being killed, while a genuinely stuck active test is still terminated by its own timeout.
+- PR #69's already-running Engine job is left untouched; these changes apply to future runs once integrated. 

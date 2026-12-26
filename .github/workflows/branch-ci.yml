@@ -26,7 +26,8 @@ jobs:
     if: github.event.created != true
     name: JVM shard — ${{ matrix.suite.id }} — ${{ github.ref_name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Allow the known long Engine suite to finish; the watchdog bounds idle, per-test, and shard runtime.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -131,12 +132,46 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
-      - name: Validate JVM shard runner syntax
+      - name: Validate JVM shard runner and watchdog syntax
         if: steps.pass-check.outputs.reused != 'true'
-        run: bash -n scripts/ci/run-jvm-test-shard.sh
+        run: |
+          bash -n scripts/ci/run-jvm-test-shard.sh
+          python3 -m py_compile scripts/ci/gradle_inactivity_watchdog.py
+      - name: Test CI inactivity watchdog
+        if: steps.pass-check.outputs.reused != 'true'
+        run: python3 -m unittest discover -s scripts/ci -p 'test_gradle_inactivity_watchdog.py' -v
       - name: Run isolated JVM test shard
+        id: jvm-tests
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
+      - name: Classify JVM shard result
+        if: always()
+        env:
+          TEST_OUTCOME: ${{ steps.jvm-tests.outcome }}
+          FAILURE_KIND: ${{ steps.jvm-tests.outputs.failure_kind }}
+        run: |
+          case "${TEST_OUTCOME}:${FAILURE_KIND}" in
+            failure:inactivity_timeout)
+              echo "::error::CI_INACTIVITY_TIMEOUT — Gradle was silent for five minutes and was terminated by the watchdog." ;;
+            failure:runtime_timeout)
+              echo "::error::CI_SHARD_RUNTIME_TIMEOUT — the Gradle shard exceeded its 60-minute execution ceiling." ;;
+            failure:test_timeout)
+              echo "::error::CI_TEST_TIMEOUT — one JUnit test exceeded its 50-minute ceiling." ;;
+            failure:gradle_failure)
+              echo "::error::GRADLE_TEST_FAILURE — Gradle exited non-zero; inspect compiler and JUnit output above." ;;
+            cancelled:*)
+              echo "::warning::EXTERNAL_CANCELLATION — GitHub or a user cancelled the job; this is not classified as a Gradle test failure." ;;
+            failure:external_cancellation)
+              echo "::warning::EXTERNAL_CANCELLATION — the runner interrupted the watchdog; this is not an inactivity timeout." ;;
+            failure:*)
+              echo "::error::JVM_SHARD_FAILURE — failure kind unavailable; inspect the preceding watchdog/Gradle output." ;;
+            success:*)
+              echo "JVM shard completed successfully." ;;
+            skipped:*)
+              echo "JVM shard was skipped because an exact successful pass was reused." ;;
+            *)
+              echo "JVM shard result: ${TEST_OUTCOME:-unknown} (${FAILURE_KIND:-no failure marker})." ;;
+          esac
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
         uses: actions/github-script@v7
