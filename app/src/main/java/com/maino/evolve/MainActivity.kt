@@ -105,10 +105,15 @@ class MainActivity : ComponentActivity() {
         val runJournal = WorkflowRunJournal(database.workflowRunDao())
         val runRecovery = CompletableDeferred<Result<Unit>>()
         lifecycleScope.launch(Dispatchers.IO) {
-            val recovery = runCatching {
+            val recovery = try {
                 runJournal.recoverInterrupted()
                 runJournal.prune()
-                Unit
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                runRecovery.cancel(cancelled)
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
             }
             runRecovery.complete(recovery)
         }
