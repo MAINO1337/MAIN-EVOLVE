@@ -1,6 +1,6 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
-Last verified: 2026-12-26 (SAST) — main `89e872385d0595d7d123fc2aa93d3232a18566f3`
+Last verified: 2026-12-26 (SAST) — main `baea12efb65885d42615771233ee6175ba93fba1`
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
@@ -12,13 +12,27 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 | Category | Verified points | Evidence / limitation |
 |---|---:|---|
 | Core / DB | 12/20 | Room-backed execution journal, additive migration path, persisted terminal states and interrupted-run recovery are integrated and verified. |
-| Engine / Flow | 13/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. Automation Studio journalled dispatch remains pending PR #68 exact-head verification. |
+| Engine / Flow | 13/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. Automation Studio journalled dispatch is implemented on PR #76 and passed exact-head Branch CI plus Android 14 instrumentation; pending merge. |
 | AI / Observe | 10/20 | Opt-in observation now scores repeated transitions using support and specificity, exposes LOW/MEDIUM/HIGH evidence tiers and provenance summaries in proposal UI; deterministic tiers are not calibrated intent probabilities. Full observation-to-approved-execution journey remains incomplete. |
 | Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo parsing, conservative translation and unknown-source preservation; complete format decoding/export and full MacroDroid/Shizuku compatibility remain incomplete. |
 | UI / UX | 6/10 | Automation Studio graph editing, validation, sandbox execution and dashboard run history are integrated; device UX/performance validation remains outstanding. |
 | CI / Tests / APK | 5/10 | JVM/Gradle, lint, branch verdict and Android 14 instrumentation are verified for integrated features. Full release gate and production APK are not verified. |
 
 Partial-category scoring remains capped at half its category weight. No release APK or physical HONOR device validation is claimed.
+
+## 2026-12-26 — PR #76 Automation Studio journalled dispatch verified
+
+- PR #76: https://github.com/MAINO1337/MAIN-EVOLVE/pull/76
+- Isolated integration branch: `integration/pr68-dispatch-journal-main-20261226-1512`.
+- Exact verified head: `91ab86a11bbfa90f86cf497d533dd7028d4af8dc`, based on main `baea12efb65885d42615771233ee6175ba93fba1`.
+- Ported the six-file Automation Studio dispatch/journal change from PR #68 without merging its stale branch history. Manual DRAFT invocation remains explicit; automatic dispatch remains approval-gated; archived flows and failed journal admission remain fail-closed.
+- Added a recovery barrier so new runs cannot race interrupted-run recovery. Cancellation is persisted before cancellation propagates.
+- The first exact-head Branch CI attempt exposed a regression-test fixture that never invoked its runtime action dispatcher. The test was corrected to execute `TRIGGER → LOG_EVENT → END`; no production behavior or assertion was weakened.
+- Exact-head Branch CI run [51968957325](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51968957325) passed all five JVM shards, Android lint, preflight and aggregate verdict.
+- Exact-head Android 14 instrumentation run [51968957410](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51968957410) passed the full instrumentation scope and emulator verdict.
+- The original failed Branch CI run [51952945541](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51952945541) remains in history and is not counted as a pass.
+- No Room schema change or migration was needed. No release APK or physical HONOR GFY-LX2 validation is claimed.
+- No product points awarded until the verified change is merged and post-merge checks pass.
 
 ## 2026-12-26 — PR #69 CI attempt 4 monitoring update
 
