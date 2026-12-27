@@ -149,6 +149,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          GITHUB_TOKEN: ${{ github.token }}
           INSTRUMENTATION_PACKAGE: ${{ needs.instrumentation-plan.outputs.package }}
           AVL_SOURCE_SHA: ${{ github.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
