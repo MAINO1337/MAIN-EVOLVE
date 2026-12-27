@@ -13,7 +13,7 @@ GLOBAL_INPUTS = ("app/build.gradle.kts", "build.gradle.kts", "settings.gradle.kt
 IMPORT_RE = re.compile(r"^\s*import\s+([\w.]+)(\*)?\s*$", re.M)
 PACKAGE_RE = re.compile(r"^\s*package\s+([\w.]+)", re.M)
 CLASS_RE = re.compile(r"\bclass\s+(\w+)")
-TEST_RE = re.compile(r"@Test\s+(?:@[\w.]+\s+)*fun\s+([A-Za-z_]\w*)\s*\(", re.M)
+TEST_RE = re.compile(r"@Test(?:\\([^)]*\\))?\\s+(?:@[\\w.]+\\s+)*(?:suspend\\s+)?fun\\s+(?:([A-Za-z_]\\w*)|\\x60([^\\x60]+)\\x60)\\s*\\(", re.M)
 
 def tracked_files():
     result = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)
@@ -77,7 +77,10 @@ def units():
         package, class_match = package_of(path), CLASS_RE.search(source)
         if not class_match: continue
         class_name = (package + "." if package else "") + class_match.group(1)
-        methods = [m.group(1) for m in TEST_RE.finditer(source)]
+        matches = list(TEST_RE.finditer(source))
+        methods = [m.group(1) or m.group(2) for m in matches]
+        if source.count("@Test") != len(methods):
+            raise ValueError(f"Fail-closed test discovery: unmatched @Test annotation in {path}")
         if not methods: continue
         deps = dependencies(path, files)
         inputs = {path, *deps}
