@@ -1,0 +1,517 @@
+#!/usr/bin/env python3
+"""Build a cross-workflow, cross-shard MAINO EVOLVE Application Verification Ledger.
+
+The ledger combines exact-head JVM shard evidence, the mandatory full Release
+suite, and Android instrumentation evidence. Missing or ambiguous evidence is
+UNTESTED/INVALIDATED; it is never silently promoted to TESTED.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from pathlib import Path
+
+import avl_runtime_evidence as E
+
+SHARDS = ("automation", "data", "engine", "observer-terminal")
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def digest_json(value):
+    return digest(canonical(value).encode("utf-8"))
+
+
+def clean_integrity(value):
+    return {k: v for k, v in value.items() if k != "integrity_sha256"}
+
+
+def valid_integrity(value):
+    return isinstance(value, dict) and value.get("integrity_sha256") == digest_json(clean_integrity(value))
+
+
+def load_inventory(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    inventory = data.get("inventory", data)
+    if not isinstance(inventory, dict) or not isinstance(inventory.get("units"), list):
+        raise ValueError("AVL inventory is missing its unit collection")
+    return inventory
+
+
+def junit_cases(root):
+    root = Path(root)
+    cases = []
+    hashes = []
+    if not root.exists():
+        return cases, hashes
+    for path in sorted(root.rglob("TEST-*.xml")):
+        raw = path.read_bytes()
+        hashes.append({"path": path.as_posix(), "sha256": digest(raw)})
+        document = ET.fromstring(raw)
+        suites = [document] if document.tag == "testsuite" else list(document.iter("testsuite"))
+        for suite in suites:
+            for case in suite.findall("testcase"):
+                classname = case.attrib.get("classname") or suite.attrib.get("name", "")
+                name = re.sub(r"\[\d+\]$", "", case.attrib.get("name", ""))
+                if classname and name:
+                    cases.append({
+                        "class": classname,
+                        "method": name,
+                        "failure": case.find("failure") is not None,
+                        "error": case.find("error") is not None,
+                        "skipped": case.find("skipped") is not None,
+                        "time": float(case.attrib.get("time", "0") or 0),
+                    })
+    return cases, hashes
+
+
+def case_summary(cases):
+    return {
+        "tests": len(cases),
+        "failures": sum(x["failure"] for x in cases),
+        "errors": sum(x["error"] for x in cases),
+        "skipped": sum(x["skipped"] for x in cases),
+        "classes": len({x["class"] for x in cases}),
+        "case_ids": sorted({(x["class"], x["method"]) for x in cases}),
+    }
+
+
+def expected_cases(units, android=False):
+    rows = set()
+    for unit in units:
+        if unit.get("kind") != "test-method":
+            continue
+        is_android = "/src/androidTest/" in unit.get("path", "")
+        if is_android != android:
+            continue
+        name = unit.get("name", "")
+        if "#" not in name:
+            continue
+        classname, method = name.rsplit("#", 1)
+        rows.add((classname, method))
+    return rows
+
+
+def _test_groups(units, android):
+    groups = defaultdict(list)
+    for unit in units:
+        if unit.get("kind") != "test-method":
+            continue
+        is_android = "/src/androidTest/" in unit.get("path", "")
+        if is_android != android:
+            continue
+        name = unit.get("name", "")
+        if "#" not in name:
+            continue
+        classname, method = name.rsplit("#", 1)
+        groups[classname].append({
+            "test_id": unit["id"],
+            "method": method,
+            "source_fingerprint": unit["fingerprint"],
+            "path": unit["path"],
+            "dependency_paths": unit.get("dependency_paths", [unit["path"]]),
+        })
+    return {k: sorted(v, key=lambda x: x["method"]) for k, v in groups.items()}
+
+
+def verify_jvm_record(record, manifest, classname, methods):
+    if not isinstance(record, dict) or record.get("integrity_sha256") != E.record_integrity(record):
+        return False, "record-integrity"
+    if record.get("outcome") != "success" or any(record.get(k, 0) for k in ("failures", "errors", "skipped")):
+        return False, "record-not-successful"
+    if record.get("class") != classname or record.get("shard") != manifest.get("shard"):
+        return False, "record-class-or-shard-mismatch"
+    if record.get("fingerprint") != E.class_fingerprint(classname, methods, manifest["runtime"], manifest["command"]):
+        return False, "class-fingerprint-mismatch"
+    if record.get("runtime_sha256") != E.sha256_json(manifest["runtime"]) or record.get("command_sha256") != E.sha256_json(manifest["command"]):
+        return False, "runtime-or-command-mismatch"
+    if set(record.get("test_ids", [])) != {x["test_id"] for x in methods}:
+        return False, "test-id-set-mismatch"
+    if record.get("expected_methods") != len(methods):
+        return False, "expected-method-count-mismatch"
+    results = {x.get("test_id"): x for x in record.get("method_results", [])}
+    if set(results) != {x["test_id"] for x in methods}:
+        return False, "method-result-set-mismatch"
+    rh, ch = E.sha256_json(manifest["runtime"]), E.sha256_json(manifest["command"])
+    for method in methods:
+        item = results[method["test_id"]]
+        expected = E.sha256_json({
+            "test_id": method["test_id"],
+            "source_fingerprint": method["source_fingerprint"],
+            "runtime_sha256": rh,
+            "command_sha256": ch,
+        })
+        if item.get("fingerprint") != expected or item.get("outcome") != "success":
+            return False, "method-fingerprint-or-outcome-mismatch"
+        if any(item.get(k, 0) for k in ("failures", "errors", "skipped")):
+            return False, "method-has-failures-errors-or-skips"
+    if record.get("execution_state") == "CACHED" and not isinstance(record.get("evidence_origin"), dict):
+        return False, "cached-evidence-origin-missing"
+    if record.get("execution_state", "EXECUTED") not in ("EXECUTED", "CACHED"):
+        return False, "invalid-execution-state"
+    return True, "verified"
+
+
+def verify_jvm_shards(jvm_root, inventory, source_sha, run_id, run_attempt):
+    root = Path(jvm_root)
+    groups = _test_groups(inventory["units"], android=False)
+    verified = {}
+    manifests = {}
+    problems = []
+    for shard in SHARDS:
+        path = root / "ci-diagnostics" / f"avl-evidence-{shard}.json"
+        if not path.is_file():
+            problems.append(f"{shard}: evidence manifest missing")
+            continue
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        if not valid_integrity(manifest):
+            problems.append(f"{shard}: manifest integrity mismatch")
+            continue
+        if (manifest.get("source_sha") != source_sha or
+            str(manifest.get("workflow_run_id")) != str(run_id) or
+            str(manifest.get("workflow_run_attempt")) != str(run_attempt) or
+            manifest.get("shard") != shard):
+            problems.append(f"{shard}: source/run/attempt/shard provenance mismatch")
+            continue
+        if not isinstance(manifest.get("runtime"), dict) or not isinstance(manifest.get("command"), dict):
+            problems.append(f"{shard}: runtime or command descriptor missing")
+            continue
+        records = {x.get("class"): x for x in manifest.get("records", [])}
+        expected_classes = {
+            name: methods for name, methods in groups.items()
+            if E.shard_for_classname(name) == shard
+        }
+        if set(records) != set(expected_classes):
+            problems.append(
+                f"{shard}: class coverage mismatch; expected {len(expected_classes)}, got {len(records)}"
+            )
+            continue
+        shard_ok = True
+        for classname, methods in expected_classes.items():
+            ok, reason = verify_jvm_record(records[classname], manifest, classname, methods)
+            if not ok:
+                problems.append(f"{shard}/{classname}: {reason}")
+                shard_ok = False
+                continue
+            verified[classname] = {
+                "record": records[classname],
+                "runtime": manifest["runtime"],
+                "command": manifest["command"],
+                "shard": shard,
+            }
+        if shard_ok:
+            manifests[shard] = {
+                "sha256": digest(path.read_bytes()),
+                "record_count": len(records),
+                "runtime_sha256": E.sha256_json(manifest["runtime"]),
+                "command_sha256": E.sha256_json(manifest["command"]),
+            }
+    return verified, manifests, problems
+
+
+def build_android_evidence(inventory, junit_root, source_sha, run_id, run_attempt, scope, env=None):
+    units = inventory["units"]
+    groups = _test_groups(units, android=True)
+    cases, report_hashes = junit_cases(junit_root)
+    observed = defaultdict(list)
+    for case in cases:
+        observed[case["class"]].append(case)
+    env = dict(env or {})
+    runtime = E.runtime_descriptor("android-instrumentation", env)
+    runtime.update({
+        "android_api": env.get("ANDROID_API_LEVEL", "34"),
+        "android_abi": env.get("ANDROID_ABI", "x86_64"),
+        "android_target": env.get("ANDROID_TARGET", "default"),
+        "emulator_arch": env.get("ANDROID_ABI", "x86_64"),
+    })
+    command = {
+        "schema": 1,
+        "runner": "Gradle connectedDebugAndroidTest / AndroidJUnitRunner",
+        "task": ":app:connectedDebugAndroidTest",
+        "scope": scope,
+        "package_filter": env.get("INSTRUMENTATION_PACKAGE", ""),
+        "api_level": runtime["android_api"],
+        "abi": runtime["android_abi"],
+        "target": runtime["android_target"],
+        "flags": ["disable-animations", "no-snapshot", "no-window"],
+    }
+    rh, ch = E.sha256_json(runtime), E.sha256_json(command)
+    records, states = [], {}
+    for classname, methods in sorted(groups.items()):
+        expected = {x["method"] for x in methods}
+        found = observed.get(classname, [])
+        actual = {x["method"] for x in found}
+        complete = bool(found) and actual == expected and all(
+            not x["failure"] and not x["error"] and not x["skipped"] for x in found
+        )
+        method_results = []
+        for method in methods:
+            method_cases = [x for x in found if x["method"] == method["method"]]
+            ok = bool(method_cases) and all(not x["failure"] and not x["error"] and not x["skipped"] for x in method_cases)
+            method_results.append({
+                "test_id": method["test_id"],
+                "method": method["method"],
+                "fingerprint": E.sha256_json({
+                    "test_id": method["test_id"],
+                    "source_fingerprint": method["source_fingerprint"],
+                    "runtime_sha256": rh,
+                    "command_sha256": ch,
+                }),
+                "outcome": "success" if ok else "incomplete",
+                "observed_cases": len(method_cases),
+                "failures": sum(x["failure"] for x in method_cases),
+                "errors": sum(x["error"] for x in method_cases),
+                "skipped": sum(x["skipped"] for x in method_cases),
+            })
+            states[method["test_id"]] = {
+                "unit_id": method["test_id"],
+                "path": method["path"],
+                "kind": "test-method",
+                "verification_state": "TESTED" if ok else ("INVALIDATED" if method_cases else "UNTESTED"),
+                "execution_state": "EXECUTED" if ok else ("FAILED" if method_cases else "NOT_EXECUTED"),
+                "coverage_scope": "android-instrumentation",
+            }
+        if found:
+            record = {
+                "schema": 1,
+                "class": classname,
+                "shard": "android-instrumentation",
+                "test_ids": [x["test_id"] for x in methods],
+                "method_results": method_results,
+                "fingerprint": E.sha256_json({
+                    "schema": 1, "class": classname, "methods": methods,
+                    "runtime_sha256": rh, "command_sha256": ch,
+                }),
+                "runtime_sha256": rh,
+                "command_sha256": ch,
+                "outcome": "success" if complete else "incomplete",
+                "execution_state": "EXECUTED",
+                "expected_methods": len(methods),
+                "observed_cases": len(found),
+                "failures": sum(x["failure"] for x in found),
+                "errors": sum(x["error"] for x in found),
+                "skipped": sum(x["skipped"] for x in found),
+                "source_sha": source_sha,
+                "workflow_run_id": int(run_id),
+                "workflow_run_attempt": int(run_attempt),
+                "junit_sha256": digest_json(report_hashes),
+            }
+            record["integrity_sha256"] = E.record_integrity(record)
+            records.append(record)
+    manifest = {
+        "schema": 1,
+        "source_sha": source_sha,
+        "workflow_run_id": int(run_id),
+        "workflow_run_attempt": int(run_attempt),
+        "shard": "android-instrumentation",
+        "scope": scope,
+        "runtime": runtime,
+        "command": command,
+        "records": records,
+        "unit_states": list(states.values()),
+        "junit_summary": case_summary(cases),
+        "junit_sha256": digest_json(report_hashes),
+        "report_hashes": report_hashes,
+        "execution_state": "EXECUTED" if cases else "NOT_EXECUTED",
+    }
+    manifest["integrity_sha256"] = digest_json(manifest)
+    return manifest
+
+
+def verify_junit_set(cases, expected, label):
+    summary = case_summary(cases)
+    actual = set(summary["case_ids"])
+    if summary["tests"] == 0:
+        raise ValueError(f"{label}: no JUnit test cases found")
+    if summary["failures"] or summary["errors"] or summary["skipped"]:
+        raise ValueError(f"{label}: failures={summary['failures']} errors={summary['errors']} skipped={summary['skipped']}")
+    if actual != expected:
+        missing = sorted(expected - actual)[:8]
+        extra = sorted(actual - expected)[:8]
+        raise ValueError(f"{label}: test case inventory mismatch; missing={missing}, extra={extra}")
+    return summary
+
+
+def consolidate(args):
+    inventory = load_inventory(args.inventory)
+    units = inventory["units"]
+    jvm_groups = _test_groups(units, android=False)
+    android_groups = _test_groups(units, android=True)
+    jvm_expected = expected_cases(units, android=False)
+    android_expected = expected_cases(units, android=True)
+    jvm_verified, shard_meta, problems = verify_jvm_shards(
+        args.jvm_root, inventory, args.source_sha, args.branch_run_id, args.branch_run_attempt
+    )
+    if problems:
+        raise ValueError("JVM AVL evidence rejected: " + "; ".join(problems))
+    debug_cases, debug_hashes = junit_cases(Path(args.jvm_root) / "test-results/testDebugUnitTest")
+    release_cases, release_hashes = junit_cases(Path(args.release_junit_root))
+    debug_summary = verify_junit_set(debug_cases, jvm_expected, "Debug JVM suite")
+    release_summary = verify_junit_set(release_cases, jvm_expected, "Release full-suite safety")
+    if set(debug_summary["case_ids"]) != set(release_summary["case_ids"]):
+        raise ValueError("Debug and Release JVM suites did not execute identical test cases")
+    android_manifest = build_android_evidence(
+        inventory, args.android_junit_root, args.source_sha,
+        args.instrumentation_run_id, args.instrumentation_run_attempt,
+        args.instrumentation_scope, {
+            "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
+            "ImageOS": "ubuntu-24.04", "JAVA_VERSION": "17",
+            "GRADLE_VERSION": "8.9", "ANDROID_API_LEVEL": "34",
+            "ANDROID_ABI": "x86_64", "ANDROID_TARGET": "default",
+            "INSTRUMENTATION_PACKAGE": args.instrumentation_package or "",
+        }
+    )
+    android_summary = android_manifest["junit_summary"]
+    android_required = args.instrumentation_scope not in ("none", "not-required")
+    if android_required:
+        verify_junit_set(
+            junit_cases(args.android_junit_root)[0], android_expected,
+            "Android instrumentation"
+        )
+        if any(x["outcome"] != "success" for x in android_manifest["records"]):
+            raise ValueError("Android instrumentation contains incomplete class evidence")
+        if set(x["unit_id"] for x in android_manifest["unit_states"]) != {
+            x["id"] for x in units if x.get("kind") == "test-method" and "/src/androidTest/" in x.get("path", "")
+        }:
+            raise ValueError("Android evidence does not cover every inventoried instrumentation method")
+    elif android_summary["tests"]:
+        verify_junit_set(junit_cases(args.android_junit_root)[0], android_expected, "Android instrumentation")
+    else:
+        for unit in units:
+            if unit.get("kind") == "test-method" and "/src/androidTest/" in unit.get("path", ""):
+                android_manifest["unit_states"].append({
+                    "unit_id": unit["id"], "path": unit["path"], "kind": "test-method",
+                    "verification_state": "UNTESTED", "execution_state": "NOT_EXECUTED",
+                    "coverage_scope": "android-instrumentation",
+                })
+    test_states = {}
+    for classname, info in jvm_verified.items():
+        record = info["record"]
+        execution = record.get("execution_state", "EXECUTED")
+        for item in record["method_results"]:
+            test_states[item["test_id"]] = (
+                "TESTED", execution
+            )
+    for item in android_manifest["unit_states"]:
+        test_states[item["unit_id"]] = (
+            item["verification_state"], item["execution_state"]
+        )
+    consumers = defaultdict(list)
+    for unit in units:
+        if unit.get("kind") == "test-method":
+            for path in unit.get("dependency_paths", [unit.get("path", "")]):
+                consumers[path].append(unit["id"])
+    unit_states = []
+    for unit in units:
+        uid, path = unit.get("id"), unit.get("path")
+        if unit.get("kind") == "test-method":
+            state, execution = test_states.get(uid, ("UNTESTED", "NOT_EXECUTED"))
+        else:
+            dependent = consumers.get(path, [])
+            outcomes = [test_states.get(test_id, ("UNTESTED", "NOT_EXECUTED")) for test_id in dependent]
+            if outcomes and all(x[0] == "TESTED" for x in outcomes):
+                state = "TESTED"
+                execution = "CACHED" if all(x[1] == "CACHED" for x in outcomes) else "EXECUTED"
+            elif any(x[0] == "INVALIDATED" for x in outcomes):
+                state, execution = "INVALIDATED", "FAILED"
+            else:
+                state, execution = "UNTESTED", "NOT_COVERED" if not outcomes else "NOT_EXECUTED"
+        unit_states.append({
+            "unit_id": uid, "path": path, "kind": unit.get("kind"),
+            "category": unit.get("category"), "fingerprint": unit.get("fingerprint"),
+            "verification_state": state, "execution_state": execution,
+        })
+    counts = defaultdict(int)
+    for item in unit_states:
+        counts[item["verification_state"]] += 1
+    output = {
+        "schema": 1,
+        "source_sha": args.source_sha,
+        "provenance": {
+            "branch_ci_run_id": int(args.branch_run_id),
+            "branch_ci_run_attempt": int(args.branch_run_attempt),
+            "instrumentation_run_id": int(args.instrumentation_run_id),
+            "instrumentation_run_attempt": int(args.instrumentation_run_attempt),
+            "instrumentation_scope": args.instrumentation_scope,
+        },
+        "inventory": {
+            "file_count": inventory.get("file_count"),
+            "unit_count": len(units),
+            "dependency_edge_count": len(inventory.get("edges", [])),
+            "dependency_graph_sha256": inventory.get("dependency_graph_sha256"),
+            "uncertain_files": inventory.get("uncertain_files", []),
+            "ambiguous_test_files": inventory.get("ambiguous_test_files", []),
+        },
+        "jvm": {
+            "debug": debug_summary,
+            "release_full_suite_safety": {**release_summary, "status": "PASSED"},
+            "shards": shard_meta,
+            "verified_class_count": len(jvm_verified),
+            "expected_class_count": len(jvm_groups),
+            "evidence_records": [info["record"] for _, info in sorted(jvm_verified.items())],
+            "debug_report_sha256": digest_json(debug_hashes),
+            "release_report_sha256": digest_json(release_hashes),
+        },
+        "android_instrumentation": {
+            "status": "PASSED" if android_required and android_summary["tests"] else ("NOT_REQUIRED" if not android_required else "FAILED_OR_MISSING"),
+            "summary": android_summary,
+            "manifest": android_manifest,
+        },
+        "unit_states": unit_states,
+        "state_counts": dict(sorted(counts.items())),
+        "full_suite_safety": {
+            "release_suite": "PASSED",
+            "debug_release_case_sets_identical": True,
+            "android_instrumentation": "PASSED" if android_required and android_summary["tests"] else ("NOT_REQUIRED" if not android_required else "FAILED"),
+        },
+    }
+    output["integrity_sha256"] = digest_json(output)
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.output).write_text(json.dumps(output, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return {
+        "files": output["inventory"]["file_count"],
+        "units": len(units),
+        "jvm_tests": debug_summary["tests"],
+        "release_tests": release_summary["tests"],
+        "android_tests": android_summary["tests"],
+        "verified_classes": len(jvm_verified),
+        "state_counts": dict(counts),
+        "output": str(args.output),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--inventory", required=True)
+    parser.add_argument("--jvm-root", required=True)
+    parser.add_argument("--release-junit-root", required=True)
+    parser.add_argument("--android-junit-root", required=True)
+    parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--branch-run-id", required=True)
+    parser.add_argument("--branch-run-attempt", required=True)
+    parser.add_argument("--instrumentation-run-id", required=True)
+    parser.add_argument("--instrumentation-run-attempt", required=True)
+    parser.add_argument("--instrumentation-scope", default="full")
+    parser.add_argument("--instrumentation-package", default="")
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(consolidate(args), indent=2, sort_keys=True))
+    except (OSError, ValueError, KeyError, TypeError, ET.ParseError, json.JSONDecodeError) as exc:
+        print(f"AVL consolidation rejected: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
