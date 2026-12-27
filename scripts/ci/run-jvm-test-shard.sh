@@ -6,7 +6,7 @@ case "$shard" in
  automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
  data) filters=(--tests 'com.maino.evolve.data.*') ;;
  engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
- observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
+ observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*' --tests 'com.maino.evolve.network.*') ;;
  compat) filters=(--tests 'com.maino.evolve.compat.*') ;;
  gradle-check) command=(gradle --build-cache --parallel --max-workers=2 :app:testReleaseUnitTest --stacktrace --console=plain) ;;
  *) echo "::error::Unknown JVM test shard: $shard"; exit 2 ;;
@@ -52,7 +52,7 @@ PY
         automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
         data) filters=(--tests 'com.maino.evolve.data.*') ;;
         engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
-        observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
+        observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*' --tests 'com.maino.evolve.network.*') ;;
       esac
       coverage=full
     elif (( total_count == 0 )); then
@@ -61,7 +61,7 @@ PY
         automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
         data) filters=(--tests 'com.maino.evolve.data.*') ;;
         engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
-        observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
+        observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*' --tests 'com.maino.evolve.network.*') ;;
       esac
       coverage=full
     elif (( selected_count == 0 )); then
