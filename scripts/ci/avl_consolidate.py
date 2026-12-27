@@ -191,6 +191,14 @@ def verify_jvm_shards(jvm_root, inventory, source_sha, run_id, run_attempt):
         if not isinstance(manifest.get("runtime"), dict) or not isinstance(manifest.get("command"), dict):
             problems.append(f"{shard}: runtime or command descriptor missing")
             continue
+        runner_inputs = manifest["command"].get("runner_inputs", {})
+        for relative, expected_hash in runner_inputs.items():
+            tracked = Path(relative)
+            actual_hash = digest(tracked.read_bytes()) if tracked.is_file() else "missing"
+            if actual_hash != expected_hash:
+                problems.append(f"{shard}: command input fingerprint mismatch for {relative}")
+        if any(problem.startswith(f"{shard}: command input fingerprint mismatch") for problem in problems):
+            continue
         record_list = manifest.get("records", [])
         records = {x.get("class"): x for x in record_list}
         if len(records) != len(record_list):
@@ -284,7 +292,10 @@ def build_android_evidence(inventory, junit_root, source_sha, run_id, run_attemp
         "abi": runtime["android_abi"],
         "target": runtime["android_target"],
         "gradle_flags": ["--build-cache", "--parallel", "--max-workers=2", "--stacktrace", "--console=plain"],
-        "emulator_flags": ["-no-snapshot", "-no-window", "-gpu", "swiftshader_indirect", "-noaudio", "-no-boot-anim"],
+        "emulator_flags": ["-no-snapshot", "-no-window", "-gpu", "swiftshader_indirect", "-noaudio", "-no-boot-anim", "-camera-back", "none", "-memory", "3072", "-no-metrics"],
+        "emulator_boot_timeout_seconds": 600,
+        "disable_animations": True,
+        "emulator_channel": "stable",
         "runner_inputs": runner_inputs,
     }
     rh, ch = E.sha256_json(runtime), E.sha256_json(command)
@@ -423,6 +434,11 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
     runtime, command = manifest.get("runtime"), manifest.get("command")
     if not isinstance(runtime, dict) or not isinstance(command, dict):
         raise ValueError("Android evidence runtime or command descriptor missing")
+    for relative, expected_hash in command.get("runner_inputs", {}).items():
+        tracked = Path(relative)
+        actual_hash = digest(tracked.read_bytes()) if tracked.is_file() else "missing"
+        if actual_hash != expected_hash:
+            raise ValueError(f"Android command input fingerprint mismatch: {relative}")
     if str(runtime.get("android_api")) != "34" or str(runtime.get("android_abi")) != "x86_64":
         raise ValueError("Android evidence runtime does not match the required API 34 x86_64 emulator")
     if runtime.get("emulator_sdk") not in ("34", "unavailable"):
