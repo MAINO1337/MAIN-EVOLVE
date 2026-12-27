@@ -1,4 +1,4 @@
-# Shared pass ledger: bump the v10 shared contract when test commands or runtime configuration change.
+# Shared pass ledger: bump the v11 shared contract when test commands or runtime configuration change.
 name: MAINO EVOLVE — Branch Commit Verification
 run-name: Branch CI — ${{ github.ref_name }} @ ${{ github.sha }}
 on:
@@ -89,6 +89,7 @@ jobs:
                   source.conclusion !== 'success' ||
                   source.workflow_id !== current.data.workflow_id ||
                   source.repository?.full_name !== owner + '/' + repo ||
+                  check.details_url !== source.html_url ||
                   !Number.isFinite(started) || !Number.isFinite(checked) ||
                   !Number.isFinite(completed) || !Number.isFinite(sourceUpdated) ||
                   checked < started || completed > sourceUpdated) continue;
@@ -240,9 +241,18 @@ jobs:
                   owner: context.repo.owner, repo: context.repo.repo, run_id: Number(runId)
                 });
                 const run = sourceRun.data;
+                const started = Date.parse(run.run_started_at || run.created_at);
+                const checkCreated = Date.parse(check.created_at);
+                const checkCompleted = Date.parse(check.completed_at);
+                const runUpdated = Date.parse(run.updated_at);
                 if (String(run.run_attempt) !== attempt || run.head_sha !== sourceSha ||
                     run.event !== 'push' || run.head_branch !== 'main' ||
-                    run.conclusion !== 'success' || run.workflow_id !== currentRun.data.workflow_id) continue;
+                    run.conclusion !== 'success' || run.workflow_id !== currentRun.data.workflow_id ||
+                    run.repository?.full_name !== context.repo.owner + '/' + context.repo.repo ||
+                    check.details_url !== run.html_url ||
+                    !Number.isFinite(started) || !Number.isFinite(checkCreated) ||
+                    !Number.isFinite(checkCompleted) || !Number.isFinite(runUpdated) ||
+                    checkCreated < started || checkCompleted > runUpdated) continue;
                 if (!(check.output?.summary || '').includes('Runtime/command fingerprint: ' + process.env.PASS_CHECK_NAME.split(' — ').pop())) continue;
                 passed = true;
                 break;
@@ -327,6 +337,7 @@ jobs:
               repo: context.repo.repo,
               name: 'MAINO EVOLVE AVL Evidence v1 — ' + process.env.AVL_SHARD,
               head_sha: process.env.AVL_LEDGER_SHA,
+              details_url: 'https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
               external_id: context.runId + ':' + process.env.AVL_RUN_ATTEMPT + ':' + process.env.AVL_SOURCE_SHA,
               status: 'completed',
               conclusion: 'success',
@@ -396,6 +407,7 @@ jobs:
                 repo: context.repo.repo,
                 name: process.env.PASS_CHECK_NAME,
                 head_sha: process.env.PASS_LEDGER_SHA,
+                details_url: 'https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
                 external_id: context.runId + ':' + process.env.RUN_ATTEMPT + ':' + process.env.TARGET_SHA,
                 status: 'completed',
                 conclusion: 'success',
