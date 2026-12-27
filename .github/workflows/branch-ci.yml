@@ -111,7 +111,16 @@ jobs:
               let manifest;
               try { manifest = JSON.parse(canonical); } catch (error) { continue; }
               const { integrity_sha256: manifestIntegrity, ...manifestBody } = manifest;
-              const internalIntegrity = crypto.createHash('sha256').update(JSON.stringify(manifestBody), 'utf8').digest('hex');
+              const canonicalize = value => {
+                if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
+                if (value && typeof value === 'object') {
+                  return '{' + Object.keys(value).sort().map(key =>
+                    JSON.stringify(key) + ':' + canonicalize(value[key])).join(',') + '}';
+                }
+                return JSON.stringify(value);
+              };
+              const internalIntegrity = crypto.createHash('sha256')
+                .update(canonicalize(manifestBody), 'utf8').digest('hex');
               if (manifestIntegrity !== internalIntegrity ||
                   manifest.source_sha !== sourceSha ||
                   String(manifest.workflow_run_id) !== runId ||
