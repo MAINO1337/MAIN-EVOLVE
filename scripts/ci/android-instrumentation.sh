@@ -67,6 +67,7 @@ adb shell ps -A | grep -Eiq "[s]hizuku(_server)?" || {
 adb shell pm list packages >/dev/null
 set +e
 gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --console=plain)
+gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.notClass=com.maino.evolve.network.ShizukuRevocationPostCheckTest")
 if [ -n "${INSTRUMENTATION_PACKAGE:-}" ]; then
   echo "Running targeted instrumentation package: ${INSTRUMENTATION_PACKAGE}"
   gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.package=${INSTRUMENTATION_PACKAGE}")
@@ -140,6 +141,41 @@ PY
     fi
   else
     echo "::error::Instrumentation failed without class-level JUnit failure reports; treating this as an infrastructure or setup failure."
+  fi
+fi
+
+# Revocation force-stops the target package. Keep the revocation controller outside
+# that process: grant in the first instrumentation pass, revoke from the host via
+# the official Manager UI, then start a fresh instrumentation process for fallback.
+if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
+  android_results="app/build/outputs/androidTest-results/connected/debug"
+  grant_results="${RUNNER_TEMP:-/tmp}/maino-android-results-before-shizuku-revocation"
+  post_results="${RUNNER_TEMP:-/tmp}/maino-android-results-after-shizuku-revocation"
+  mkdir -p "$grant_results"
+  cp -a "$android_results/." "$grant_results/"
+
+  echo "Running host-side official Shizuku Manager authorization revocation..."
+  if ! python3 scripts/ci/revoke_shizuku_authorization.py; then
+    result=1
+  else
+    set +e
+    gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest \
+      "-Pandroid.testInstrumentationRunnerArguments.class=com.maino.evolve.network.ShizukuRevocationPostCheckTest" \
+      --stacktrace --console=plain
+    post_result=$?
+    set -e
+    if [ "$post_result" -eq 0 ]; then
+      mkdir -p "$post_results"
+      cp -a "$android_results/." "$post_results/"
+      rm -rf "$android_results"
+      mkdir -p "$android_results"
+      cp -a "$grant_results/." "$android_results/"
+      find "$post_results" -type f -name 'TEST-*.xml' -exec cp -f {} "$android_results/" \;
+      echo "Shizuku grant, host-side revocation, and fresh-process fallback JUnit reports were combined."
+    else
+      echo "::error::Fresh-process Shizuku post-revocation instrumentation failed."
+      result=1
+    fi
   fi
 fi
 
