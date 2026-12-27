@@ -97,7 +97,15 @@ jobs:
                   checked < started || completed > sourceUpdated) continue;
               let envelope;
               try { envelope = JSON.parse(check.output.summary); } catch (error) { continue; }
-              const canonical = envelope.canonical_manifest;
+              let canonical;
+              try {
+                if (typeof envelope.canonical_manifest_gzip_base64 === 'string') {
+                  const zlib = require('zlib');
+                  canonical = zlib.gunzipSync(Buffer.from(envelope.canonical_manifest_gzip_base64, 'base64')).toString('utf8');
+                } else {
+                  canonical = envelope.canonical_manifest;
+                }
+              } catch (error) { continue; }
               if (typeof canonical !== 'string' ||
                   crypto.createHash('sha256').update(canonical, 'utf8').digest('hex') !== envelope.manifest_sha256) continue;
               let manifest;
@@ -346,6 +354,7 @@ jobs:
           script: |
             const fs = require('fs');
             const crypto = require('crypto');
+            const zlib = require('zlib');
             const fullManifest = JSON.parse(fs.readFileSync(process.env.AVL_EVIDENCE_FILE, 'utf8'));
             const manifest = {};
             for (const key of ['schema', 'shard', 'source_sha', 'workflow_run_id',
@@ -385,7 +394,11 @@ jobs:
                 completed_at: new Date().toISOString(),
                 output: {
                   title: 'AVL evidence manifest v1',
-                  summary: JSON.stringify({ canonical_manifest: canonical, manifest_sha256: digest })
+                  summary: JSON.stringify({
+                    encoding: 'gzip+base64',
+                    canonical_manifest_gzip_base64: zlib.gzipSync(Buffer.from(canonical, 'utf8'), { level: 9 }).toString('base64'),
+                    manifest_sha256: digest
+                  })
                 }
               });
               core.info('Published ' + manifest.records.length + ' authenticated class-level AVL evidence records.');
