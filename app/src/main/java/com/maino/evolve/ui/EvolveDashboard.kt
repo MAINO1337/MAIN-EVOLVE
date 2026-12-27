@@ -178,7 +178,7 @@ fun EvolveDashboard(
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("CAPTIVE-PORTAL ASSISTANCE", color = Color(0xFF39D5C8), fontSize = 11.sp)
                 Text(if (portalAssistEnabled) "Accessibility assistance enabled by Android settings." else "Accessibility assistance is not enabled.", color = Color(0xFF91A3AE), fontSize = 10.sp)
-                Text("The service watches supported sign-in screens. It never ticks terms boxes, enters credentials or submits forms automatically. Each navigation button appears as a notification action requiring your explicit approval. With Wi-Fi persistence enabled, each approved action triggers an immediate Wi-Fi-bound 204 probe; a validated session closes the approved portal page.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text("The service watches supported sign-in screens. Allow notifications for one-step approvals. It never reads editable form values, ticks terms boxes, enters credentials or submits forms automatically. Each navigation button requires your explicit approval. With Wi-Fi persistence enabled, each approved action triggers an immediate Wi-Fi-bound 204 probe; a validated session closes the approved portal page.", color = Color(0xFF91A3AE), fontSize = 10.sp)
                 OutlinedButton(onClick = onConfigurePortalAssist, modifier = Modifier.fillMaxWidth()) {
                     Text(if (portalAssistEnabled) "REVIEW ACCESSIBILITY SETTINGS" else "ENABLE PORTAL ASSISTANCE")
                 }

@@ -102,8 +102,10 @@ class PortalAccessibilityService : AccessibilityService() {
         visited: IntArray
     ): Pair<AccessibilityNodeInfo, String>? {
         if (depth > MAX_DEPTH || visited[0]++ >= MAX_NODES || !node.isVisibleToUser) return null
-        val label = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim()
         val className = node.className?.toString().orEmpty()
+        // Never inspect editable/password node text; portal credentials remain private.
+        if (node.isPassword || node.isEditable || className.contains("EditText", true)) return null
+        val label = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim()
         val normalized = label.lowercase(Locale.ROOT)
         val forbidden = className.contains("CheckBox", true) ||
             className.contains("Switch", true) ||
