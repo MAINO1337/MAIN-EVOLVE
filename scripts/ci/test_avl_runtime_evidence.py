@@ -13,8 +13,8 @@ class RuntimeEvidenceTests(unittest.TestCase):
   self.runtime=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
   self.command=A.command_descriptor("engine")
   self.units=[
-   {"kind":"test-method","id":"id1","name":"com.example.EngineTest#works","fingerprint":"source1","path":"EngineTest.kt"},
-   {"kind":"test-method","id":"id2","name":"com.example.EngineTest#rejects","fingerprint":"source2","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"id1","name":"com.maino.evolve.engine.EngineTest#works","fingerprint":"source1","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"id2","name":"com.maino.evolve.engine.EngineTest#rejects","fingerprint":"source2","path":"EngineTest.kt"},
   ]
   self.trusted={"app_slug":"github-actions","check_conclusion":"success","check_title":"AVL evidence manifest v1",
    "workflow_event":"push","workflow_branch":"main","workflow_conclusion":"success",
@@ -23,23 +23,23 @@ class RuntimeEvidenceTests(unittest.TestCase):
   a=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
   changed={**self.env,"JAVA_VERSION":"21.0.1"}
   b=A.runtime_descriptor("engine",changed,root=Path(__file__).parent)
-  methods=A.class_groups(self.units)["com.example.EngineTest"]
-  self.assertNotEqual(A.class_fingerprint("com.example.EngineTest",methods,a,self.command),
-                      A.class_fingerprint("com.example.EngineTest",methods,b,self.command))
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  self.assertNotEqual(A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,a,self.command),
+                      A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,b,self.command))
  def test_command_changes_invalidate_fingerprint(self):
-  methods=A.class_groups(self.units)["com.example.EngineTest"]
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   other={**self.command,"task":":app:testReleaseUnitTest"}
-  self.assertNotEqual(A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command),
-                      A.class_fingerprint("com.example.EngineTest",methods,self.runtime,other))
+  self.assertNotEqual(A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command),
+                      A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,other))
  def test_class_is_atomic_and_uses_exact_class_selector(self):
   methods=A.class_groups(self.units)
   self.assertEqual(len(methods),1)
-  self.assertEqual(A.gradle_test_filters({"selected_classes":[{"selector":"com.example.EngineTest"}]}),
-                   ["com.example.EngineTest"])
+  self.assertEqual(A.gradle_test_filters({"selected_classes":[{"selector":"com.maino.evolve.engine.EngineTest"}]}),
+                   ["com.maino.evolve.engine.EngineTest"])
  def test_missing_or_untrusted_provenance_never_reuses(self):
-  methods=A.class_groups(self.units)["com.example.EngineTest"]
-  fp=A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command)
-  record={"class":"com.example.EngineTest","fingerprint":fp,"outcome":"success",
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"outcome":"success",
    "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -55,25 +55,25 @@ class RuntimeEvidenceTests(unittest.TestCase):
    self.assertFalse(A.verify_trusted_record(record,self.trusted,self.runtime,self.command))
  def test_junit_evidence_requires_every_expected_method_and_no_skips(self):
   units=[
-   {"kind":"test-method","id":"t1","name":"com.example.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
-   {"kind":"test-method","id":"t2","name":"com.example.EngineTest#rejects","fingerprint":"f2","path":"EngineTest.kt"},
-   {"kind":"test-method","id":"android","name":"com.example.EngineTest#instrumented","fingerprint":"f3","path":"app/src/androidTest/java/EngineTest.kt"},
+   {"kind":"test-method","id":"t1","name":"com.maino.evolve.engine.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"t2","name":"com.maino.evolve.engine.EngineTest#rejects","fingerprint":"f2","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"android","name":"com.maino.evolve.engine.EngineTest#instrumented","fingerprint":"f3","path":"app/src/androidTest/java/EngineTest.kt"},
   ]
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/"TEST-EngineTest.xml"
-   p.write_text('<testsuite tests="2" failures="0" errors="0" skipped="0"><testcase classname="com.example.EngineTest" name="works"/><testcase classname="com.example.EngineTest" name="rejects"/></testsuite>')
+   p.write_text('<testsuite tests="2" failures="0" errors="0" skipped="0"><testcase classname="com.maino.evolve.engine.EngineTest" name="works"/><testcase classname="com.maino.evolve.engine.EngineTest" name="rejects"/></testsuite>')
    manifest=A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)
    self.assertEqual(len(manifest["records"]),1)
    self.assertEqual(manifest["records"][0]["outcome"],"success")
    self.assertNotIn("android",manifest["records"][0]["test_ids"])
  def test_junit_missing_method_or_skipped_test_is_not_evidence(self):
   units=[
-   {"kind":"test-method","id":"t1","name":"com.example.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
-   {"kind":"test-method","id":"t2","name":"com.example.EngineTest#rejects","fingerprint":"f2","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"t1","name":"com.maino.evolve.engine.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"t2","name":"com.maino.evolve.engine.EngineTest#rejects","fingerprint":"f2","path":"EngineTest.kt"},
   ]
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/"TEST-EngineTest.xml"
-   p.write_text('<testsuite tests="2" failures="0" errors="0" skipped="1"><testcase classname="com.example.EngineTest" name="works"/><testcase classname="com.example.EngineTest" name="rejects"><skipped/></testcase></testsuite>')
+   p.write_text('<testsuite tests="2" failures="0" errors="0" skipped="1"><testcase classname="com.maino.evolve.engine.EngineTest" name="works"/><testcase classname="com.maino.evolve.engine.EngineTest" name="rejects"><skipped/></testcase></testsuite>')
    record=A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)["records"][0]
    self.assertEqual(record["outcome"],"incomplete")
  def test_manifest_corruption_is_rejected_on_restore(self):
@@ -83,9 +83,9 @@ class RuntimeEvidenceTests(unittest.TestCase):
   manifest["records"].append({"record":{"outcome":"success"}})
   self.assertEqual(len(A.restore_baseline([{"manifest":manifest,"trusted_check":self.trusted}])["records"]),0)
  def test_verified_success_restores_as_cached(self):
-  methods=A.class_groups(self.units)["com.example.EngineTest"]
-  fp=A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command)
-  record={"class":"com.example.EngineTest","fingerprint":fp,"outcome":"success",
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"outcome":"success",
    "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -100,15 +100,15 @@ class RuntimeEvidenceTests(unittest.TestCase):
   changed=A.build_class_plan(self.units,"engine",self.runtime,self.command,changed_paths=["EngineTest.kt"])
   self.assertEqual(changed["selected_classes"][0]["verification_state"],"INVALIDATED")
  def test_uncertain_dependency_invalidates_only_dependent_class(self):
-  units=self.units+[{"kind":"test-method","id":"id3","name":"com.example.OtherTest#works",
+  units=self.units+[{"kind":"test-method","id":"id3","name":"com.maino.evolve.engine.OtherTest#works",
     "fingerprint":"other","path":"OtherTest.kt","dependency_paths":["OtherTest.kt","Unresolved.kt"]}]
   plan=A.build_class_plan(units,"engine",self.runtime,self.command,uncertain_paths=["Unresolved.kt"])
   states={x["class"]:x["verification_state"] for x in plan["selected_classes"]}
-  self.assertEqual(states["com.example.OtherTest"],"INVALIDATED")
-  self.assertEqual(states["com.example.EngineTest"],"UNTESTED")
+  self.assertEqual(states["com.maino.evolve.engine.OtherTest"],"INVALIDATED")
+  self.assertEqual(states["com.maino.evolve.engine.EngineTest"],"UNTESTED")
  def test_unrelated_runtime_or_command_never_matches_evidence(self):
-  methods=A.class_groups(self.units)["com.example.EngineTest"]
-  record={"class":"com.example.EngineTest","fingerprint":A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command),
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command),
    "outcome":"success","runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
