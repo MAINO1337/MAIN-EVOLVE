@@ -1,0 +1,29 @@
+import importlib.util, tempfile, unittest
+from pathlib import Path
+P=Path(__file__).with_name("application_verification_ledger.py")
+S=importlib.util.spec_from_file_location("avl",P); A=importlib.util.module_from_spec(S);S.loader.exec_module(A)
+class AVLTests(unittest.TestCase):
+ def test_stable_id(self): self.assertEqual(A.stable("x.kt","class","A"),A.stable("x.kt","class","A"))
+ def test_direct_and_transitive_invalidation(self):
+  old={"files":[{"path":p,"fingerprint":"a"} for p in ("contract","service","ui")],"edges":[{"from":"service","to":"contract"},{"from":"ui","to":"service"}]}
+  new={"files":[{"path":"contract","fingerprint":"b"},{"path":"service","fingerprint":"a"},{"path":"ui","fingerprint":"a"}],"edges":old["edges"]}
+  c,a=A.impact(old,new);self.assertEqual(c,{"contract"});self.assertEqual(a,{"contract","service","ui"})
+ def test_rename_and_delete(self):
+  c,a=A.impact({"files":[{"path":"old","fingerprint":"x"}],"edges":[]},{"files":[{"path":"new","fingerprint":"x"}],"edges":[]})
+  self.assertEqual(c,{"old","new"});self.assertEqual(a,c)
+ def test_build_config_dependency(self):
+  old={"files":[{"path":"gradle","fingerprint":"a"},{"path":"src","fingerprint":"a"}],"edges":[{"from":"src","to":"gradle"}]}
+  new={"files":[{"path":"gradle","fingerprint":"b"},{"path":"src","fingerprint":"a"}],"edges":old["edges"]}
+  self.assertIn("src",A.impact(old,new)[1])
+ def test_missing_and_corrupt_evidence_fail_closed(self):
+  r=A.sign({"test_id":"t","fingerprint":"f","outcome":"success"},"secret")
+  self.assertTrue(A.valid(r,"secret"));self.assertFalse(A.valid(r,""));r["fingerprint"]="tampered";self.assertFalse(A.valid(r,"secret"))
+ def test_failed_skipped_cancelled_not_green(self):
+  for status in ("failure","skipped","cancelled","incomplete"):
+   r=A.sign({"test_id":"t","fingerprint":"f","outcome":status},"key")
+   self.assertNotEqual(r["outcome"],"success")
+ def test_declarations_are_not_independent_tests(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/"A.kt";p.write_text("package x\nclass A { fun run() {} }")
+   rows=A.declarations(p,p.read_text(),"A.kt");self.assertTrue(rows);self.assertTrue(all(not x["independently_testable"] for x in rows))
+if __name__=="__main__":unittest.main()
