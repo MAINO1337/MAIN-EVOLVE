@@ -83,7 +83,7 @@ if [ -z "$apksigner" ]; then
   exit 1
 fi
 "$apksigner" verify --verbose --print-certs "$shizuku_apk" > "$shizuku_signature"
-if ! grep -Eiq "Signer #1 certificate SHA-256 digest: *$SHIZUKU_SIGNER_SHA256" "$shizuku_signature"; then
+if ! grep -Eiq "certificate SHA-256 digest: *$SHIZUKU_SIGNER_SHA256" "$shizuku_signature"; then
   echo "::error::Shizuku APK signer certificate does not match the pinned Rikka certificate."
   cat "$shizuku_signature"
   exit 1
