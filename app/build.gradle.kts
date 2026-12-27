@@ -44,6 +44,7 @@ dependencies {
  androidTestImplementation("androidx.test:runner:1.6.2")
  androidTestImplementation("androidx.test.ext:junit:1.2.1")
  androidTestImplementation("androidx.test:core:1.6.1")
+ androidTestImplementation("androidx.test:uiautomator:2.3.0")
  androidTestImplementation("androidx.room:room-testing:2.7.2")
  androidTestImplementation("androidx.compose.ui:ui-test-junit4")
  debugImplementation("androidx.compose.ui:ui-tooling")
@@ -51,7 +52,7 @@ dependencies {
 }
 
 // Emit JUnit lifecycle events at the normal lifecycle log level so CI logs show
-// which test started, passed, failed or was skipped. The watchdog consumes this
+// which test started, passed, skipped or failed. The watchdog consumes this
 // output to distinguish a quiet/stalled Gradle process from active test progress.
 tasks.withType<Test>().configureEach {
  testLogging {
