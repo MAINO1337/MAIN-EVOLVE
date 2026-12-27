@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from avl_consolidate import build_android_evidence, load_inventory
+from avl_consolidate import build_android_evidence, digest_json, load_inventory
 
 
 def main():
@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--inventory", required=True)
     parser.add_argument("--junit-root", required=True)
     parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--pr-head-sha", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-attempt", required=True)
     parser.add_argument("--scope", required=True)
@@ -37,6 +38,9 @@ def main():
             inventory, args.junit_root, args.source_sha, args.run_id,
             args.run_attempt, args.scope, env
         )
+        manifest["pr_head_sha"] = args.pr_head_sha
+        manifest.pop("integrity_sha256", None)
+        manifest["integrity_sha256"] = digest_json(manifest)
         summary = manifest["junit_summary"]
         if not summary["tests"]:
             raise ValueError("Android JUnit XML is missing; no TESTED evidence can be emitted")
@@ -62,6 +66,7 @@ def main():
         print(json.dumps({
             "status": "TESTED",
             "source_sha": args.source_sha,
+            "pr_head_sha": args.pr_head_sha,
             "run_id": int(args.run_id),
             "tests": summary["tests"],
             "classes": summary["classes"],
