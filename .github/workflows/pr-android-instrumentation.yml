@@ -151,6 +151,7 @@ jobs:
           ANDROID_I_WANT_MY_TCG: "yes"
           INSTRUMENTATION_PACKAGE: ${{ needs.instrumentation-plan.outputs.package }}
           AVL_SOURCE_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           AVL_RUN_ID: ${{ github.run_id }}
           AVL_RUN_ATTEMPT: ${{ github.run_attempt }}
           AVL_SCOPE: ${{ needs.instrumentation-plan.outputs.scope }}
