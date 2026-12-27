@@ -40,8 +40,8 @@ android {
 }
 tasks.withType<Test>().configureEach {
     // Robolectric's runtime artifacts default to repo1.maven.org, which is frequently
-    // rate-limited in hosted CI. Use Maven Central's canonical endpoint instead.
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    // rate-limited in hosted CI. Use the GCS-hosted Maven Central mirror to avoid shared-host 429 throttling.
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
 }
 
 dependencies {
