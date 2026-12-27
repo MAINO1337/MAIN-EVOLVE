@@ -46,8 +46,8 @@ class AVLTests(unittest.TestCase):
   current={"files":[{"path":"A.kt","fingerprint":"new"}],
    "units":[{"id":"file:A","path":"A.kt","kind":"file","fingerprint":"new","category":"application"},
     {"id":"t","path":"Test.kt","kind":"test-method","name":"x.Test#works","fingerprint":"f"}],
-   "edges":[],"uncertain_files":[]}
-  baseline={"files":[{"path":"A.kt","fingerprint":"old"}],"edges":[],"evidence":[]}
+   "edges":[{"from":"Test.kt","to":"A.kt"}],"uncertain_files":[]}
+  baseline={"files":[{"path":"A.kt","fingerprint":"old"}],"edges":[{"from":"Test.kt","to":"A.kt"}],"evidence":[]}
   result=A.plan(current,baseline,"")
   self.assertEqual(current["units"][0]["verification_state"],"INVALIDATED")
   self.assertEqual(result["selected_tests"][0]["verification_state"],"INVALIDATED")
