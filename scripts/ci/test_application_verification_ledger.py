@@ -3,6 +3,23 @@ from pathlib import Path
 P=Path(__file__).with_name("application_verification_ledger.py")
 S=importlib.util.spec_from_file_location("avl",P); A=importlib.util.module_from_spec(S);S.loader.exec_module(A)
 class AVLTests(unittest.TestCase):
+ def test_initial_inventory_is_untested_not_invalidated(self):
+  current={"files":[{"path":"A.kt","fingerprint":"a"}],
+   "units":[{"id":"file:A","path":"A.kt","kind":"file","fingerprint":"a","category":"application"},
+    {"id":"t","path":"Test.kt","kind":"test-method","name":"x.Test#works","fingerprint":"f"}],
+   "edges":[],"uncertain_files":[]}
+  result=A.plan(current,None,"")
+  self.assertEqual(current["units"][0]["verification_state"],"UNTESTED")
+  self.assertEqual(result["selected_tests"][0]["verification_state"],"UNTESTED")
+ def test_existing_baseline_change_is_invalidated(self):
+  current={"files":[{"path":"A.kt","fingerprint":"new"}],
+   "units":[{"id":"file:A","path":"A.kt","kind":"file","fingerprint":"new","category":"application"},
+    {"id":"t","path":"Test.kt","kind":"test-method","name":"x.Test#works","fingerprint":"f"}],
+   "edges":[],"uncertain_files":[]}
+  baseline={"files":[{"path":"A.kt","fingerprint":"old"}],"edges":[],"evidence":[]}
+  result=A.plan(current,baseline,"")
+  self.assertEqual(current["units"][0]["verification_state"],"INVALIDATED")
+  self.assertEqual(result["selected_tests"][0]["verification_state"],"INVALIDATED")
  def test_stable_id(self): self.assertEqual(A.stable("x.kt","class","A"),A.stable("x.kt","class","A"))
  def test_dependency_change_cannot_reuse_test_fingerprint(self):
   graph={"Test.kt":{"Service.kt"},"Service.kt":{"Contract.kt"},"Contract.kt":set()}
