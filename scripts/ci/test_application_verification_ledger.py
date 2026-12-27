@@ -3,6 +3,34 @@ from pathlib import Path
 P=Path(__file__).with_name("application_verification_ledger.py")
 S=importlib.util.spec_from_file_location("avl",P); A=importlib.util.module_from_spec(S);S.loader.exec_module(A)
 class AVLTests(unittest.TestCase):
+ def test_inventory_tracks_gradle_wrapper_resources_fixtures_and_aidl(self):
+  import subprocess
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)
+   files={
+    "app/src/main/java/com/maino/evolve/Engine.kt":"package com.maino.evolve\nclass Engine",
+    "app/src/test/java/com/maino/evolve/EngineTest.kt":"package com.maino.evolve\nimport org.junit.Test\nclass EngineTest { @Test fun runs() {} }",
+    "app/src/main/res/values/strings.xml":"<resources><string name=\"app\">EVOLVE</string></resources>",
+    "app/src/test/resources/fixture.json":"{}",
+    "app/src/main/aidl/com/maino/evolve/IDevice.aidl":"package com.maino.evolve; interface IDevice {}",
+    "gradle/wrapper/gradle-wrapper.properties":"distributionUrl=https\\\\://services.gradle.org/distributions/gradle-8.9-bin.zip",
+    "gradle/wrapper/gradle-wrapper.jar":"wrapper-binary",
+    "gradlew":"#!/bin/sh\\n",
+   }
+   for name,value in files.items():
+    path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(value)
+   subprocess.run(["git","init","-q"],cwd=root,check=True)
+   subprocess.run(["git","add","."],cwd=root,check=True)
+   inv=A.inventory(root)
+   test=next(x for x in inv["units"] if x["kind"]=="test-method")
+   deps=set(test["dependency_paths"])
+   self.assertIn("gradlew",deps)
+   self.assertIn("gradle/wrapper/gradle-wrapper.jar",deps)
+   self.assertIn("app/src/main/res/values/strings.xml",deps)
+   self.assertIn("app/src/test/resources/fixture.json",deps)
+   self.assertIn("app/src/main/aidl/com/maino/evolve/IDevice.aidl",deps)
+ def test_java_junit_method_is_inventoried(self):
+  self.assertEqual(A.JAVA_TEST.findall("@Test public void works() {}"),["works"])
  def test_initial_inventory_is_untested_not_invalidated(self):
   current={"files":[{"path":"A.kt","fingerprint":"a"}],
    "units":[{"id":"file:A","path":"A.kt","kind":"file","fingerprint":"a","category":"application"},
