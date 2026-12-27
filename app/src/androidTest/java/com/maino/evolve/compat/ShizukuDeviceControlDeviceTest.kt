@@ -19,6 +19,7 @@ import rikka.shizuku.Shizuku
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.regex.Pattern
 
 /**
  * Real-device Shizuku integration tests.
@@ -65,7 +66,7 @@ class ShizukuDeviceControlDeviceTest {
                     Shizuku.requestPermission(REQUEST_CODE)
                     val device = UiDevice.getInstance(instrumentation)
                     val allow = device.wait(
-                        Until.findObject(By.textMatches("(?i)^allow$")),
+                        Until.findObject(By.text(Pattern.compile("(?i)^allow$"))),
                         PERMISSION_TIMEOUT_MS
                     )
                     assertNotNull(
