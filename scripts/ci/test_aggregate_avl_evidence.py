@@ -13,6 +13,9 @@ for name in ("avl_runtime_evidence", "aggregate_avl_evidence"):
     spec.loader.exec_module(module)
     globals()[name.upper()] = module
 
+R = AVL_RUNTIME_EVIDENCE
+G = AGGREGATE_AVL_EVIDENCE
+
 
 class AggregateAvlTests(unittest.TestCase):
     def setUp(self):
