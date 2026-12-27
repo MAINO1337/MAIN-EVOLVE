@@ -195,7 +195,7 @@ jobs:
             echo "::warning::/dev/kvm is unavailable; emulator will use the software CPU emulation (TCG) fallback."
           fi
 
-      - name: Run selected Android instrumentation scope
+      - name: Install verified Shizuku, authorize through its UI, and run instrumentation
         if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         env:
