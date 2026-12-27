@@ -3,6 +3,7 @@ set -euo pipefail
 bash scripts/ci/validate-jvm-test-shards.sh
 shard="${1:-}"
 case "$shard" in
+ case "$shard" in
  automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
  data) filters=(--tests 'com.maino.evolve.data.*') ;;
  engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
@@ -12,7 +13,44 @@ case "$shard" in
  *) echo "::error::Unknown JVM test shard: $shard"; exit 2 ;;
 esac
 if [[ "$shard" != "gradle-check" ]]; then
- command=(gradle --build-cache --parallel --max-workers=2 testDebugUnitTest "${filters[@]}" --stacktrace --console=plain)
+  if [[ -n "${AVL_CLASS_PLAN_FILE:-}" && -f "${AVL_CLASS_PLAN_FILE}" ]]; then
+    mapfile -t selected_classes < <(python3 - "${AVL_CLASS_PLAN_FILE}" <<'PY'
+import json,sys
+plan=json.load(open(sys.argv[1],encoding="utf-8"))
+for item in plan.get("selected_classes",[]):
+    print(item["selector"])
+PY
+)
+    selected_count="${#selected_classes[@]}"
+    cached_count="$(python3 - "${AVL_CLASS_PLAN_FILE}" <<'PY'
+import json,sys
+print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("cached_classes",[])))
+PY
+)"
+    total_count=$((selected_count + cached_count))
+    if (( selected_count == 0 )); then
+      echo "AVL: all $cached_count class-atomic test units have trusted exact evidence; no JVM test process required."
+      if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+        echo "executed=false" >> "$GITHUB_OUTPUT"
+        echo "avl_coverage=cached" >> "$GITHUB_OUTPUT"
+        echo "selected_classes=0" >> "$GITHUB_OUTPUT"
+      fi
+      exit 0
+    fi
+    filters=()
+    for selector in "${selected_classes[@]}"; do filters+=(--tests "$selector"); done
+    if (( selected_count == total_count )); then coverage=full; else coverage=partial; fi
+    echo "AVL class-atomic selection: $selected_count selected; $cached_count verified cached."
+  else
+    coverage=full
+    echo "AVL plan unavailable; fail-closed full package shard."
+  fi
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    echo "executed=true" >> "$GITHUB_OUTPUT"
+    echo "avl_coverage=${coverage:-full}" >> "$GITHUB_OUTPUT"
+    echo "selected_classes=${selected_count:-0}" >> "$GITHUB_OUTPUT"
+  fi
+  command=(gradle --build-cache --parallel --max-workers=2 testDebugUnitTest "${filters[@]}" --stacktrace --console=plain)
 fi
 echo "Running JVM shard: $shard"
 echo "Recovery: one retry only for dependency transport or non-OOM daemon crashes; no blind compiler/test retries."
