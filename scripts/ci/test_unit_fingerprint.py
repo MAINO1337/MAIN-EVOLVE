@@ -13,7 +13,7 @@ GLOBAL_INPUTS = ("app/build.gradle.kts", "build.gradle.kts", "settings.gradle.kt
 IMPORT_RE = re.compile(r"^\s*import\s+([\w.]+)(\*)?\s*$", re.M)
 PACKAGE_RE = re.compile(r"^\s*package\s+([\w.]+)", re.M)
 CLASS_RE = re.compile(r"\bclass\s+(\w+)")
-TEST_RE = re.compile(r"@Test(?:\\([^)]*\\))?\\s+(?:@[\\w.]+\\s+)*(?:suspend\\s+)?fun\\s+(?:([A-Za-z_]\\w*)|\\x60([^\\x60]+)\\x60)\\s*\\(", re.M)
+TEST_RE = re.compile(r"@Test(?:\([^)]*\))?\s+(?:@[\w.]+\s+)*(?:suspend\s+)?fun\s+(?:([A-Za-z_]\w*)|\x60([^\x60]+)\x60)\s*\(", re.M)
 
 def tracked_files():
     result = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)
