@@ -63,11 +63,23 @@ def _command_version(command):
     except (OSError, subprocess.TimeoutExpired):
         return "unavailable"
 
+def parse_gradle_version(output):
+    match = re.search(r"(?m)^Gradle\\s+([^\\s]+)", output or "")
+    return match.group(1) if match else "unavailable"
+
+def _gradle_version():
+    try:
+        result = subprocess.run(["gradle", "--version"], capture_output=True,
+                                text=True, timeout=20, check=False)
+        return parse_gradle_version(result.stdout + "\\n" + result.stderr)
+    except (OSError, subprocess.TimeoutExpired):
+        return "unavailable"
+
 def runtime_descriptor(shard, env=None, root=None):
     env = dict(os.environ if env is None else env)
     root = Path(root) if root else Path.cwd()
     java = env.get("JAVA_VERSION") or _command_version(["java", "-version"])
-    gradle = env.get("GRADLE_VERSION") or _command_version(["gradle", "--version"])
+    gradle = env.get("GRADLE_VERSION") or _gradle_version()
     wrapper = root / "gradle/wrapper/gradle-wrapper.properties"
     wrapper_hash = sha256_bytes(wrapper.read_bytes()) if wrapper.is_file() else "missing"
     wrapper_jar = root / "gradle/wrapper/gradle-wrapper.jar"
