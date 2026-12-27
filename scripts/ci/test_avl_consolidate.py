@@ -30,12 +30,18 @@ class AVLConsolidationTests(unittest.TestCase):
         self.units = [
             unit("a1", "com.maino.evolve.automation.CodecTest#reads", "app/src/test/java/CodecTest.kt"),
             unit("d1", "com.maino.evolve.data.RecordTest#reads", "app/src/test/java/RecordTest.kt"),
-            unit("e1", "com.maino.evolve.engine.EngineTest#runs", "app/src/test/java/EngineTest.kt"),
+            unit("e1", "com.maino.evolve.engine.EngineTest#runs", "app/src/test/java/EngineTest.kt",
+                 deps=["app/src/test/java/EngineTest.kt", "app/src/main/java/Engine.kt"]),
             unit("o1", "com.maino.evolve.observer.ObserverTest#observes", "app/src/test/java/ObserverTest.kt"),
             unit("i1", "com.maino.evolve.data.DbInstrumentedTest#reads", "app/src/androidTest/java/DbInstrumentedTest.kt"),
+            {"id":"engine-file","kind":"file","path":"app/src/main/java/Engine.kt",
+             "fingerprint":"engine-file-fp","category":"app-source"},
+            {"id":"engine-declaration","kind":"fun","path":"app/src/main/java/Engine.kt",
+             "fingerprint":"engine-declaration-fp","independently_testable":False},
         ]
         self.inventory = {
-            "schema": 1, "file_count": 5, "unit_count": 5, "edges": [],
+            "schema": 1, "file_count": 6, "unit_count": 7,
+            "edges": [{"from":"app/src/test/java/EngineTest.kt","to":"app/src/main/java/Engine.kt","reason":"test-dependency"}],
             "dependency_graph_sha256": "graph", "uncertain_files": [],
             "ambiguous_test_files": [], "units": self.units,
         }
@@ -266,6 +272,11 @@ class AVLConsolidationTests(unittest.TestCase):
             states = {x["unit_id"]: x for x in ledger["unit_states"]}
             self.assertEqual(states["i1"]["verification_state"], "TESTED")
             self.assertEqual(states["e1"]["verification_state"], "TESTED")
+            self.assertEqual(states["engine-file"]["verification_state"], "TESTED")
+            self.assertEqual(states["engine-declaration"]["verification_state"], "UNTESTED")
+            self.assertEqual(states["engine-declaration"]["dependency_verification_state"], "TESTED")
+            self.assertFalse(states["engine-declaration"]["independently_testable"])
+            self.assertEqual(states["engine-declaration"]["verification_basis"], "DECLARATION_INVENTORY_ONLY")
             self.assertTrue(C.valid_integrity(ledger))
 
     def test_android_junit_bytes_are_bound_to_the_evidence_manifest(self):
