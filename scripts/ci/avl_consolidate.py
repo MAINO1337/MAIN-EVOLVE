@@ -50,12 +50,18 @@ def load_inventory(path):
     return inventory
 
 
+ROBOLECTRIC_MULTI_SDK_CLASSES = {
+    "com.maino.evolve.network.WifiSessionRobolectricTest",
+}
+ROBOLECTRIC_SDKS = ("31", "33", "34")
+
+
 def junit_cases(root):
     root = Path(root)
-    cases = []
+    raw_cases = []
     hashes = []
     if not root.exists():
-        return cases, hashes
+        return raw_cases, hashes
     for path in sorted(root.rglob("TEST-*.xml")):
         raw = path.read_bytes()
         hashes.append({"path": path.relative_to(root).as_posix(), "sha256": digest(raw)})
@@ -64,22 +70,64 @@ def junit_cases(root):
         for suite in suites:
             for case in suite.findall("testcase"):
                 classname = case.attrib.get("classname") or suite.attrib.get("name", "")
-                name = re.sub(r"\[\d+\]$", "", case.attrib.get("name", ""))
+                raw_name = case.attrib.get("name", "")
+                sdk_variant = None
+                if classname in ROBOLECTRIC_MULTI_SDK_CLASSES:
+                    match = re.fullmatch(r"(.+)\[(31|33|34)\]", raw_name)
+                    if match:
+                        name, sdk_variant = match.group(1), match.group(2)
+                    else:
+                        # Robolectric labels explicit API 31/33 runs, while the
+                        # configured highest API (34) is emitted without a suffix.
+                        name, sdk_variant = raw_name, "34"
+                else:
+                    name = re.sub(r"\[\d+\]$", "", raw_name)
                 if classname and name:
-                    cases.append({
+                    raw_cases.append({
                         "class": classname,
                         "method": name,
+                        "sdk_variant": sdk_variant,
                         "failure": case.find("failure") is not None,
                         "error": case.find("error") is not None,
                         "skipped": case.find("skipped") is not None,
                         "time": float(case.attrib.get("time", "0") or 0),
                     })
-    return cases, hashes
 
+    grouped = defaultdict(list)
+    for case in raw_cases:
+        grouped[(case["class"], case["method"])].append(case)
+
+    cases = []
+    for (classname, method), executions in sorted(grouped.items()):
+        if classname in ROBOLECTRIC_MULTI_SDK_CLASSES:
+            variants = [item["sdk_variant"] for item in executions]
+            if len(variants) != len(ROBOLECTRIC_SDKS) or set(variants) != set(ROBOLECTRIC_SDKS):
+                raise ValueError(
+                    f"Robolectric multi-SDK test {classname}#{method} must execute exactly once "
+                    f"on SDKs {','.join(ROBOLECTRIC_SDKS)}; observed={variants}"
+                )
+            cases.append({
+                "class": classname,
+                "method": method,
+                "failure": any(item["failure"] for item in executions),
+                "error": any(item["error"] for item in executions),
+                "skipped": any(item["skipped"] for item in executions),
+                "time": sum(item["time"] for item in executions),
+                "execution_count": len(executions),
+                "sdk_variants": sorted(variants, key=int),
+            })
+        else:
+            if len(executions) != 1:
+                raise ValueError(f"duplicate JUnit test case identifier: {classname}#{method}")
+            item = executions[0]
+            item["execution_count"] = 1
+            cases.append(item)
+    return cases, hashes
 
 def case_summary(cases):
     return {
         "tests": len(cases),
+        "executions": sum(x.get("execution_count", 1) for x in cases),
         "failures": sum(x["failure"] for x in cases),
         "errors": sum(x["error"] for x in cases),
         "skipped": sum(x["skipped"] for x in cases),

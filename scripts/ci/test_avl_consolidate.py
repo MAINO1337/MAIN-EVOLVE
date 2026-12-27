@@ -257,6 +257,59 @@ class AVLConsolidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             C.verify_junit_set(duplicate, {("x.Test", "one")}, "fixture")
 
+    def test_robolectric_multi_sdk_variants_are_one_logical_case_with_three_executions(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            classname = "com.maino.evolve.network.WifiSessionRobolectricTest"
+            cases = [
+                '<testcase classname="' + classname + '" name="sessionPersists[31]" time="0.1"/>',
+                '<testcase classname="' + classname + '" name="sessionPersists[33]" time="0.2"/>',
+                '<testcase classname="' + classname + '" name="sessionPersists" time="0.3"/>',
+            ]
+            (root / "TEST-robolectric.xml").write_text(
+                '<testsuite tests="3" failures="0" errors="0" skipped="0">' +
+                "".join(cases) + '</testsuite>', encoding="utf-8"
+            )
+            parsed, _ = C.junit_cases(root)
+            self.assertEqual(len(parsed), 1)
+            self.assertEqual(parsed[0]["method"], "sessionPersists")
+            self.assertEqual(parsed[0]["sdk_variants"], ["31", "33", "34"])
+            self.assertEqual(parsed[0]["execution_count"], 3)
+            summary = C.verify_junit_set(
+                parsed, {(classname, "sessionPersists")}, "Robolectric"
+            )
+            self.assertEqual(summary["tests"], 1)
+            self.assertEqual(summary["executions"], 3)
+
+    def test_robolectric_multi_sdk_duplicate_or_missing_variant_fails_closed(self):
+        classname = "com.maino.evolve.network.WifiSessionRobolectricTest"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            rows = [
+                '<testcase classname="' + classname + '" name="sessionPersists[31]"/>',
+                '<testcase classname="' + classname + '" name="sessionPersists[31]"/>',
+                '<testcase classname="' + classname + '" name="sessionPersists"/>',
+            ]
+            (root / "TEST-robolectric.xml").write_text(
+                '<testsuite tests="3" failures="0" errors="0" skipped="0">' +
+                "".join(rows) + '</testsuite>', encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "exactly once"):
+                C.junit_cases(root)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            rows = [
+                '<testcase classname="' + classname + '" name="sessionPersists[31]"/>',
+                '<testcase classname="' + classname + '" name="sessionPersists[33]"/>',
+            ]
+            (root / "TEST-robolectric.xml").write_text(
+                '<testsuite tests="2" failures="0" errors="0" skipped="0">' +
+                "".join(rows) + '</testsuite>', encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "exactly once"):
+                C.junit_cases(root)
+
+
     def test_full_cross_shard_and_android_ledger_consolidates(self):
         with tempfile.TemporaryDirectory() as d:
             args = self._build_full_fixture(d)
