@@ -134,5 +134,23 @@ if [ "$result" -ne 0 ]; then
   adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true
   adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true
   adb shell service list > app/build/reports/androidTests/connected/debug/emulator-services.txt || true
+else
+  echo "Generating Android AVL evidence while the exact API 34 emulator is still online..."
+  mkdir -p app/build/ci-diagnostics
+  python3 scripts/ci/application_verification_ledger.py \
+    --output app/build/ci-diagnostics/application-verification-ledger.json \
+    --plan-output app/build/ci-diagnostics/application-verification-plan.json
+  python3 scripts/ci/avl_android_evidence.py \
+    --inventory app/build/ci-diagnostics/application-verification-ledger.json \
+    --junit-root app/build/outputs/androidTest-results/connected/debug \
+    --source-sha "${AVL_SOURCE_SHA:?AVL_SOURCE_SHA is required}" \
+    --run-id "${AVL_RUN_ID:?AVL_RUN_ID is required}" \
+    --run-attempt "${AVL_RUN_ATTEMPT:?AVL_RUN_ATTEMPT is required}" \
+    --scope "${AVL_SCOPE:?AVL_SCOPE is required}" \
+    --api-level "${ANDROID_API_LEVEL:-34}" \
+    --abi "${ANDROID_ABI:-x86_64}" \
+    --target "${ANDROID_TARGET:-default}" \
+    --package "${INSTRUMENTATION_PACKAGE:-}" \
+    --output app/build/ci-diagnostics/avl-android-evidence.json
 fi
 exit "$result"
