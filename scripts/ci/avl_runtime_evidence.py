@@ -1,0 +1,283 @@
+"""Runtime-bound, class-atomic evidence for the MAINO EVOLVE AVL.
+
+GitHub Checks created by the trusted main-branch workflow are the durable
+provenance authority. A class is the smallest execution atom: JUnit lifecycle,
+fixtures and static state make individual methods unsafe to assume independent.
+"""
+from __future__ import annotations
+import hashlib
+import json
+import os
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from pathlib import Path
+
+SCHEMA = 1
+SHARD_COMMANDS = {
+    "automation": {
+        "task": ":app:testDebugUnitTest",
+        "package_filter": "com.maino.evolve.automation.*",
+        "mode": "exact-class-selectors",
+    },
+    "data": {
+        "task": ":app:testDebugUnitTest",
+        "package_filter": "com.maino.evolve.data.*",
+        "mode": "exact-class-selectors",
+    },
+    "engine": {
+        "task": ":app:testDebugUnitTest",
+        "package_filter": "com.maino.evolve.engine.*",
+        "mode": "exact-class-selectors",
+    },
+    "observer-terminal": {
+        "task": ":app:testDebugUnitTest",
+        "package_filter": (
+            "com.maino.evolve.observer.*",
+            "com.maino.evolve.terminal.*",
+        ),
+        "mode": "exact-class-selectors",
+    },
+    "gradle-check": {
+        "task": ":app:testReleaseUnitTest",
+        "package_filter": "*",
+        "mode": "full-suite-safety",
+    },
+}
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+def sha256_bytes(value):
+    return hashlib.sha256(value).hexdigest()
+
+def sha256_json(value):
+    return sha256_bytes(canonical(value).encode("utf-8"))
+
+def _command_version(command):
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=15, check=False)
+        text = (result.stdout + "\n" + result.stderr).strip()
+        return text.splitlines()[0].strip() if text else "unavailable"
+    except (OSError, subprocess.TimeoutExpired):
+        return "unavailable"
+
+def runtime_descriptor(shard, env=None, root=None):
+    env = dict(os.environ if env is None else env)
+    root = Path(root) if root else Path.cwd()
+    java = env.get("JAVA_VERSION") or _command_version(["java", "-version"])
+    gradle = env.get("GRADLE_VERSION") or _command_version(["gradle", "--version"])
+    wrapper = root / "gradle/wrapper/gradle-wrapper.properties"
+    wrapper_hash = sha256_bytes(wrapper.read_bytes()) if wrapper.is_file() else "missing"
+    app_gradle = root / "app/build.gradle.kts"
+    compile_sdk = None
+    if app_gradle.is_file():
+        match = re.search(r"\bcompileSdk\s*=\s*(\d+)", app_gradle.read_text(errors="replace"))
+        compile_sdk = int(match.group(1)) if match else None
+    return {
+        "schema": SCHEMA,
+        "runner_os": env.get("RUNNER_OS", "local"),
+        "runner_arch": env.get("RUNNER_ARCH", "unknown"),
+        "runner_image": env.get("ImageOS", "unspecified"),
+        "runner_image_version": env.get("ImageVersion", "unspecified"),
+        "java": java,
+        "gradle": gradle,
+        "gradle_wrapper_sha256": wrapper_hash,
+        "android_compile_sdk": compile_sdk,
+        "shard": shard,
+    }
+
+def command_descriptor(shard):
+    if shard not in SHARD_COMMANDS:
+        raise ValueError("Unknown AVL shard: " + str(shard))
+    config = SHARD_COMMANDS[shard]
+    return {
+        "schema": SCHEMA,
+        "runner": "Gradle Test / JUnit4",
+        "task": config["task"],
+        "filter_mode": config["mode"],
+        "package_filter": config["package_filter"],
+        "flags": ["--build-cache", "--parallel", "--max-workers=2", "--stacktrace", "--console=plain"],
+        "shard": shard,
+    }
+
+def class_groups(test_units):
+    groups = defaultdict(list)
+    for unit in test_units:
+        if unit.get("kind") != "test-method":
+            continue
+        name = unit.get("name", "")
+        if "#" not in name:
+            continue
+        class_name, method_name = name.rsplit("#", 1)
+        groups[class_name].append({
+            "test_id": unit["id"],
+            "method": method_name,
+            "source_fingerprint": unit["fingerprint"],
+            "path": unit["path"],
+        })
+    return {name: sorted(items, key=lambda x: x["method"]) for name, items in groups.items()}
+
+def class_fingerprint(class_name, methods, runtime, command):
+    return sha256_json({
+        "schema": SCHEMA,
+        "class": class_name,
+        "methods": methods,
+        "runtime_sha256": sha256_json(runtime),
+        "command_sha256": sha256_json(command),
+    })
+
+def record_integrity(record):
+    clean = {k: v for k, v in record.items() if k != "integrity_sha256"}
+    return sha256_json(clean)
+
+def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, run_id, run_attempt):
+    groups = class_groups(test_units)
+    report_files = sorted(Path(junit_root).rglob("TEST-*.xml"))
+    if not report_files:
+        raise ValueError("No JUnit XML reports found; refusing to create passing evidence")
+    observed = defaultdict(list)
+    report_hashes = []
+    for path in report_files:
+        raw = path.read_bytes()
+        report_hashes.append((path.as_posix(), sha256_bytes(raw)))
+        root = ET.fromstring(raw)
+        suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+        for suite in suites:
+            for case in suite.findall("testcase"):
+                classname = case.attrib.get("classname")
+                if not classname:
+                    continue
+                skipped = case.find("skipped") is not None
+                failed = case.find("failure") is not None
+                errored = case.find("error") is not None
+                observed[classname].append({
+                    "name": case.attrib.get("name", ""),
+                    "skipped": skipped,
+                    "failure": failed,
+                    "error": errored,
+                })
+    runtime_hash, command_hash = sha256_json(runtime), sha256_json(command)
+    records = []
+    for classname, methods in sorted(groups.items()):
+        package = classname.rpartition(".")[0]
+        cfg = SHARD_COMMANDS[shard]["package_filter"]
+        allowed = cfg == "*" or (isinstance(cfg, tuple) and any(package.startswith(x[:-1]) for x in cfg)) or (isinstance(cfg, str) and package.startswith(cfg[:-1]))
+        if not allowed:
+            continue
+        cases = observed.get(classname, [])
+        expected = {x["method"] for x in methods}
+        actual = {re.sub(r"\[\d+\]$", "", x["name"]) for x in cases}
+        all_expected_seen = expected.issubset(actual)
+        failures = sum(x["failure"] for x in cases)
+        errors = sum(x["error"] for x in cases)
+        skipped = sum(x["skipped"] for x in cases)
+        outcome = "success" if all_expected_seen and not failures and not errors and not skipped else "incomplete"
+        record = {
+            "schema": SCHEMA,
+            "class": classname,
+            "test_ids": [x["test_id"] for x in methods],
+            "fingerprint": class_fingerprint(classname, methods, runtime, command),
+            "runtime_sha256": runtime_hash,
+            "command_sha256": command_hash,
+            "outcome": outcome,
+            "expected_methods": len(expected),
+            "observed_cases": len(cases),
+            "failures": failures,
+            "errors": errors,
+            "skipped": skipped,
+            "source_sha": source_sha,
+            "workflow_run_id": int(run_id),
+            "workflow_run_attempt": int(run_attempt),
+            "shard": shard,
+            "junit_sha256": sha256_json(report_hashes),
+        }
+        record["integrity_sha256"] = record_integrity(record)
+        records.append(record)
+    manifest = {
+        "schema": SCHEMA,
+        "source_sha": source_sha,
+        "workflow_run_id": int(run_id),
+        "workflow_run_attempt": int(run_attempt),
+        "shard": shard,
+        "runtime": runtime,
+        "command": command,
+        "records": records,
+    }
+    manifest["integrity_sha256"] = sha256_json(manifest)
+    return manifest
+
+def verify_trusted_record(record, trusted_check, runtime, command):
+    if record.get("integrity_sha256") != record_integrity(record):
+        return False
+    if record.get("outcome") != "success" or record.get("failures") or record.get("errors") or record.get("skipped"):
+        return False
+    if record.get("runtime_sha256") != sha256_json(runtime):
+        return False
+    if record.get("command_sha256") != sha256_json(command):
+        return False
+    if not isinstance(trusted_check, dict):
+        return False
+    required = {
+        "app_slug": "github-actions",
+        "check_conclusion": "success",
+        "check_title": "AVL evidence manifest v1",
+        "workflow_event": "push",
+        "workflow_branch": "main",
+        "workflow_conclusion": "success",
+        "workflow_head_sha": record.get("source_sha"),
+        "workflow_id_matches": True,
+        "manifest_integrity_valid": True,
+    }
+    return all(trusted_check.get(k) == v for k, v in required.items())
+
+def build_class_plan(test_units, shard, runtime, command, baseline=None, changed_paths=None, uncertain=False):
+    groups = class_groups(test_units)
+    cfg = SHARD_COMMANDS[shard]["package_filter"]
+    changed_paths = set(changed_paths or [])
+    evidence = (baseline or {}).get("records", [])
+    reusable = {}
+    for item in evidence:
+        record = item.get("record", {})
+        trusted = item.get("trusted_check", {})
+        if verify_trusted_record(record, trusted, runtime, command):
+            reusable[(record.get("class"), record.get("fingerprint"))] = record
+    selected, cached = [], []
+    for classname, methods in sorted(groups.items()):
+        package = classname.rpartition(".")[0]
+        allowed = cfg == "*" or (isinstance(cfg, tuple) and any(package.startswith(x[:-1]) for x in cfg)) or (isinstance(cfg, str) and package.startswith(cfg[:-1]))
+        if not allowed:
+            continue
+        fingerprint = class_fingerprint(classname, methods, runtime, command)
+        record = reusable.get((classname, fingerprint)) if not uncertain and not any(x["path"] in changed_paths for x in methods) else None
+        item = {"class": classname, "fingerprint": fingerprint, "test_ids": [x["test_id"] for x in methods],
+                "selector": classname, "atomicity": "class", "method_count": len(methods)}
+        if record:
+            cached.append({**item, "verification_state": "TESTED", "execution_state": "CACHED"})
+        else:
+            selected.append({**item, "verification_state": "INVALIDATED" if uncertain or any(x["path"] in changed_paths for x in methods) else "UNTESTED",
+                             "execution_state": "PENDING"})
+    return {"schema": SCHEMA, "shard": shard, "runtime": runtime, "command": command,
+            "selected_classes": selected, "cached_classes": cached,
+            "selection_mode": "full-fallback" if uncertain else "class-atomic-impact",
+            "full_suite_safety": shard == "gradle-check"}
+
+def gradle_test_filters(plan):
+    return [item["selector"] for item in plan.get("selected_classes", [])]
+
+def restore_baseline(checks):
+    """Validate GitHub-verified check metadata before exposing evidence to the planner."""
+    records = []
+    for item in checks:
+        manifest = item.get("manifest")
+        if not isinstance(manifest, dict):
+            continue
+        expected = manifest.get("integrity_sha256")
+        clean = {k: v for k, v in manifest.items() if k != "integrity_sha256"}
+        if expected != sha256_json(clean):
+            continue
+        for record in manifest.get("records", []):
+            trusted = item.get("trusted_check", {})
+            records.append({"record": record, "trusted_check": trusted})
+    return {"schema": SCHEMA, "records": records}
