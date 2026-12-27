@@ -174,7 +174,7 @@ def main():
         evidence_base=json.loads(args.evidence_baseline.read_text()) if args.evidence_baseline and args.evidence_baseline.exists() else {"records":[]}
         class_plan=avl_evidence.build_class_plan(
             cur["units"],args.shard,runtime,command,evidence_base,
-            changed_paths=pl["affected_paths"],uncertain=bool(cur["uncertain_files"]))
+            changed_paths=[],uncertain_paths=cur["uncertain_files"])
         if args.class_plan_output:
             args.class_plan_output.parent.mkdir(parents=True,exist_ok=True)
             args.class_plan_output.write_text(json.dumps(class_plan,indent=2,sort_keys=True)+"\n")
