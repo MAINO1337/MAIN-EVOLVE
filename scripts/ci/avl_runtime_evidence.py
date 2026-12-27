@@ -212,27 +212,51 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
             continue
         cases = observed.get(classname, [])
         expected = {x["method"] for x in methods}
-        actual = {re.sub(r"\[\d+\]$", "", x["name"]) for x in cases}
         if not cases:
             cached = prior.get(classname)
             current_fingerprint = class_fingerprint(classname, methods, runtime, command)
             if cached and cached.get("fingerprint") == current_fingerprint:
                 records.append(cached)
             continue
-        all_expected_seen = expected.issubset(actual)
+        by_method = defaultdict(list)
+        for case in cases:
+            by_method[re.sub(r"\[\d+\]$", "", case["name"])].append(case)
+        method_results = []
+        for method in methods:
+            method_cases = by_method.get(method["method"], [])
+            method_failures = sum(x["failure"] for x in method_cases)
+            method_errors = sum(x["error"] for x in method_cases)
+            method_skipped = sum(x["skipped"] for x in method_cases)
+            method_outcome = "success" if method_cases and not method_failures and not method_errors and not method_skipped else "incomplete"
+            method_results.append({
+                "test_id": method["test_id"],
+                "method": method["method"],
+                "fingerprint": sha256_json({
+                    "test_id": method["test_id"],
+                    "source_fingerprint": method["source_fingerprint"],
+                    "runtime_sha256": runtime_hash,
+                    "command_sha256": command_hash,
+                }),
+                "outcome": method_outcome,
+                "observed_cases": len(method_cases),
+                "failures": method_failures,
+                "errors": method_errors,
+                "skipped": method_skipped,
+            })
         failures = sum(x["failure"] for x in cases)
         errors = sum(x["error"] for x in cases)
         skipped = sum(x["skipped"] for x in cases)
-        outcome = "success" if all_expected_seen and not failures and not errors and not skipped else "incomplete"
+        outcome = "success" if len(expected) == len(methods) and all(x["outcome"] == "success" for x in method_results) and not failures and not errors and not skipped else "incomplete"
         record = {
             "schema": SCHEMA,
             "class": classname,
             "test_ids": [x["test_id"] for x in methods],
+            "method_results": method_results,
             "fingerprint": class_fingerprint(classname, methods, runtime, command),
             "runtime_sha256": runtime_hash,
             "command_sha256": command_hash,
             "outcome": outcome,
-            "expected_methods": len(expected),
+            "expected_methods": len(methods),
             "observed_cases": len(cases),
             "failures": failures,
             "errors": errors,
@@ -262,6 +286,12 @@ def trusted_record_provenance(record, trusted_check):
     if record.get("integrity_sha256") != record_integrity(record):
         return False
     if record.get("outcome") != "success" or record.get("failures") or record.get("errors") or record.get("skipped"):
+        return False
+    method_results = record.get("method_results")
+    if (not isinstance(method_results, list) or
+        len(method_results) != record.get("expected_methods") or
+        {x.get("test_id") for x in method_results} != set(record.get("test_ids", [])) or
+        any(x.get("outcome") != "success" or x.get("failures") or x.get("errors") or x.get("skipped") for x in method_results)):
         return False
     if not isinstance(trusted_check, dict):
         return False
