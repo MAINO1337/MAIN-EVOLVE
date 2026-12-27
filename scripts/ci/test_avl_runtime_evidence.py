@@ -53,6 +53,41 @@ class RuntimeEvidenceTests(unittest.TestCase):
     "errors":0,"skipped":1 if outcome=="skipped" else 0}
    record["integrity_sha256"]=A.record_integrity(record)
    self.assertFalse(A.verify_trusted_record(record,self.trusted,self.runtime,self.command))
+ def test_command_fingerprint_includes_runner_and_workflow_files(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);(root/"scripts/ci").mkdir(parents=True);(root/".github/workflows").mkdir(parents=True)
+   for path in ("scripts/ci/run-jvm-test-shard.sh","scripts/ci/run_gradle_with_recovery.py",
+                "scripts/ci/validate-jvm-test-shards.sh",".github/workflows/branch-ci.yml"):
+    (root/path).write_text("v1")
+   first=A.command_descriptor("engine",root)
+   (root/"scripts/ci/run-jvm-test-shard.sh").write_text("v2")
+   second=A.command_descriptor("engine",root)
+   self.assertNotEqual(A.sha256_json(first),A.sha256_json(second))
+ def test_unobserved_exact_class_evidence_is_carried_forward(self):
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
+  record={"class":"com.maino.evolve.engine.EngineTest","test_ids":[x["test_id"] for x in methods],
+   "fingerprint":fp,"runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
+   "outcome":"success","expected_methods":2,"observed_cases":2,"failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
+  record["integrity_sha256"]=A.record_integrity(record)
+  with tempfile.TemporaryDirectory() as d:
+   (Path(d)/"TEST-empty.xml").write_text('<testsuite tests="0" failures="0" errors="0" skipped="0"/>')
+   manifest=A.build_evidence(self.units,d,"engine",self.runtime,self.command,"def456",124,1,
+    {"records":[{"record":record,"trusted_check":self.trusted}]})
+   self.assertEqual(len(manifest["records"]),1)
+   self.assertEqual(manifest["records"][0]["source_sha"],"abc123")
+ def test_stale_runtime_marks_prior_verified_class_invalidated(self):
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  old=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
+  fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,old,self.command)
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"outcome":"success",
+   "runtime_sha256":A.sha256_json(old),"command_sha256":A.sha256_json(self.command),
+   "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
+  record["integrity_sha256"]=A.record_integrity(record)
+  new_runtime={**old,"java":"21"}
+  plan=A.build_class_plan(self.units,"engine",new_runtime,self.command,
+   {"records":[{"record":record,"trusted_check":self.trusted}]})
+  self.assertEqual(plan["selected_classes"][0]["verification_state"],"INVALIDATED")
  def test_junit_evidence_requires_every_expected_method_and_no_skips(self):
   units=[
    {"kind":"test-method","id":"t1","name":"com.maino.evolve.engine.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
@@ -115,5 +150,6 @@ class RuntimeEvidenceTests(unittest.TestCase):
   plan=A.build_class_plan(self.units,"engine",self.runtime,{**self.command,"task":":app:testReleaseUnitTest"},
    {"records":[{"record":record,"trusted_check":self.trusted}]})
   self.assertEqual(len(plan["selected_classes"]),1)
+  self.assertEqual(plan["selected_classes"][0]["verification_state"],"INVALIDATED")
   self.assertEqual(len(plan["cached_classes"]),0)
 if __name__=="__main__":unittest.main(verbosity=2)
