@@ -54,7 +54,7 @@ jobs:
                 github.rest.checks.listForRef({
                   owner, repo, ref: ledgerSha,
                   check_name: 'MAINO EVOLVE AVL Evidence v1 — ' + shard,
-                  per_page: 1, page: 1
+                  sort: 'created', direction: 'desc', per_page: 1, page: 1
                 })
               ));
               checks = results.flatMap(result => result.data.check_runs || []);
