@@ -191,8 +191,9 @@ def main():
             ap.error("--evidence-output requires --shard and --junit-root")
         runtime=avl_evidence.runtime_descriptor(args.shard,root=ROOT)
         command=avl_evidence.command_descriptor(args.shard)
+        evidence_base=json.loads(args.evidence_baseline.read_text()) if args.evidence_baseline and args.evidence_baseline.exists() else {"records":[]}
         manifest=avl_evidence.build_evidence(cur["units"],args.junit_root,args.shard,
-            runtime,command,args.source_sha,args.run_id,args.run_attempt)
+            runtime,command,args.source_sha,args.run_id,args.run_attempt,evidence_base)
         args.evidence_output.parent.mkdir(parents=True,exist_ok=True)
         args.evidence_output.write_text(json.dumps(manifest,sort_keys=True,separators=(",",":"))+"\n")
     print(json.dumps({"files":cur["file_count"],"units":cur["unit_count"],
