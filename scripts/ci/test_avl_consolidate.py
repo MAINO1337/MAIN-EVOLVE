@@ -1,0 +1,227 @@
+import json
+import tempfile
+import unittest
+from argparse import Namespace
+from pathlib import Path
+
+import avl_consolidate as C
+import avl_runtime_evidence as E
+
+
+def unit(uid, name, path, fingerprint="source-fp", deps=None):
+    return {
+        "id": uid, "kind": "test-method", "name": name, "path": path,
+        "fingerprint": fingerprint, "dependency_paths": deps or [path],
+    }
+
+
+def write_suite(root, classname, method):
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / ("TEST-" + classname + ".xml")).write_text(
+        f'<testsuite tests="1" failures="0" errors="0" skipped="0">'
+        f'<testcase classname="{classname}" name="{method}" time="0.01"/>'
+        f'</testsuite>', encoding="utf-8"
+    )
+
+
+class AVLConsolidationTests(unittest.TestCase):
+    def setUp(self):
+        self.units = [
+            unit("a1", "com.maino.evolve.automation.CodecTest#reads", "app/src/test/java/CodecTest.kt"),
+            unit("d1", "com.maino.evolve.data.RecordTest#reads", "app/src/test/java/RecordTest.kt"),
+            unit("e1", "com.maino.evolve.engine.EngineTest#runs", "app/src/test/java/EngineTest.kt"),
+            unit("o1", "com.maino.evolve.observer.ObserverTest#observes", "app/src/test/java/ObserverTest.kt"),
+            unit("i1", "com.maino.evolve.data.DbInstrumentedTest#reads", "app/src/androidTest/java/DbInstrumentedTest.kt"),
+        ]
+        self.inventory = {
+            "schema": 1, "file_count": 5, "unit_count": 5, "edges": [],
+            "dependency_graph_sha256": "graph", "uncertain_files": [],
+            "ambiguous_test_files": [], "units": self.units,
+        }
+        self.runtime = {"java": "17", "gradle": "8.9", "runner": "ubuntu"}
+        self.command = {"task": ":app:testDebugUnitTest", "package_filter": "com.maino.evolve.engine.*"}
+
+    def _record(self, classname, methods, runtime, command, shard, source="abc", run=10, attempt=1):
+        rh, ch = E.sha256_json(runtime), E.sha256_json(command)
+        method_results = [{
+            "test_id": m["test_id"], "method": m["method"],
+            "fingerprint": E.sha256_json({
+                "test_id": m["test_id"], "source_fingerprint": m["source_fingerprint"],
+                "runtime_sha256": rh, "command_sha256": ch,
+            }),
+            "outcome": "success", "observed_cases": 1,
+            "failures": 0, "errors": 0, "skipped": 0,
+        } for m in methods]
+        record = {
+            "schema": 1, "class": classname, "shard": shard,
+            "test_ids": [m["test_id"] for m in methods],
+            "method_results": method_results,
+            "fingerprint": E.class_fingerprint(classname, methods, runtime, command),
+            "runtime_sha256": rh, "command_sha256": ch,
+            "outcome": "success", "execution_state": "EXECUTED",
+            "expected_methods": len(methods), "observed_cases": len(methods),
+            "failures": 0, "errors": 0, "skipped": 0,
+            "source_sha": source, "workflow_run_id": run,
+            "workflow_run_attempt": attempt,
+        }
+        record["integrity_sha256"] = E.record_integrity(record)
+        return record
+
+    def _build_full_fixture(self, root):
+        root = Path(root)
+        jvm_root = root / "jvm"
+        diag = jvm_root / "ci-diagnostics"
+        diag.mkdir(parents=True)
+        debug = jvm_root / "test-results/testDebugUnitTest"
+        release = jvm_root / "test-results/testReleaseUnitTest"
+        shard_for = {
+            "com.maino.evolve.automation.CodecTest": ("automation", "reads"),
+            "com.maino.evolve.data.RecordTest": ("data", "reads"),
+            "com.maino.evolve.engine.EngineTest": ("engine", "runs"),
+            "com.maino.evolve.observer.ObserverTest": ("observer-terminal", "observes"),
+        }
+        for classname, (shard, method) in shard_for.items():
+            write_suite(debug, classname, method)
+            write_suite(release, classname, method)
+            methods = E.class_groups(self.units)[classname]
+            runtime = {**self.runtime, "shard": shard}
+            command = {**E.SHARD_COMMANDS[shard], "task": ":app:testDebugUnitTest"}
+            manifest = E.build_evidence(
+                self.units, debug, shard, runtime, command, "abc", 10, 1
+            )
+            (diag / f"avl-evidence-{shard}.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+        android_root = root / "android"
+        write_suite(android_root, "com.maino.evolve.data.DbInstrumentedTest", "reads")
+        env = {
+            "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
+            "JAVA_VERSION": "17", "GRADLE_VERSION": "8.9",
+            "ANDROID_API_LEVEL": "34", "ANDROID_ABI": "x86_64",
+            "ANDROID_TARGET": "default", "INSTRUMENTATION_PACKAGE": "",
+        }
+        android = C.build_android_evidence(
+            self.inventory, android_root, "abc", 20, 1, "full", env
+        )
+        android_path = root / "android-evidence.json"
+        android_path.write_text(json.dumps(android), encoding="utf-8")
+        inventory_path = root / "inventory.json"
+        inventory_path.write_text(json.dumps({"inventory": self.inventory}), encoding="utf-8")
+        return Namespace(
+            inventory=str(inventory_path), jvm_root=str(jvm_root),
+            release_junit_root=str(release), android_junit_root=str(android_root),
+            android_evidence=str(android_path), source_sha="abc",
+            branch_run_id="10", branch_run_attempt="1",
+            instrumentation_run_id="20", instrumentation_run_attempt="1",
+            instrumentation_scope="full", instrumentation_package="",
+            output=str(root / "consolidated.json"),
+        )
+
+    def test_record_verification_rejects_runtime_change(self):
+        classname = "com.maino.evolve.engine.EngineTest"
+        methods = E.class_groups(self.units)[classname]
+        manifest = {"shard": "engine", "runtime": self.runtime, "command": self.command}
+        record = self._record(classname, methods, self.runtime, self.command, "engine")
+        ok, _ = C.verify_jvm_record(record, manifest, classname, methods, "abc", 10, 1)
+        self.assertTrue(ok)
+        changed = {**manifest, "runtime": {**self.runtime, "java": "21"}}
+        ok, reason = C.verify_jvm_record(record, changed, classname, methods, "abc", 10, 1)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "class-fingerprint-mismatch")
+
+    def test_record_verification_rejects_tampered_method_fingerprint(self):
+        classname = "com.maino.evolve.engine.EngineTest"
+        methods = E.class_groups(self.units)[classname]
+        manifest = {"shard": "engine", "runtime": self.runtime, "command": self.command}
+        record = self._record(classname, methods, self.runtime, self.command, "engine")
+        record["method_results"][0]["fingerprint"] = "tampered"
+        record["integrity_sha256"] = E.record_integrity(record)
+        ok, reason = C.verify_jvm_record(record, manifest, classname, methods, "abc", 10, 1)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "method-fingerprint-or-outcome-mismatch")
+
+    def test_manifest_integrity_rejects_corruption(self):
+        manifest = {"schema": 1, "records": []}
+        manifest["integrity_sha256"] = C.digest_json(manifest)
+        self.assertTrue(C.valid_integrity(manifest))
+        manifest["records"].append({"outcome": "success"})
+        self.assertFalse(C.valid_integrity(manifest))
+
+    def test_android_evidence_marks_successful_test_as_tested(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            junit = root / "android"
+            write_suite(junit, "com.maino.evolve.data.DbInstrumentedTest", "reads")
+            manifest = C.build_android_evidence(
+                self.inventory, junit, "abc", 20, 1, "full",
+                {"RUNNER_OS": "Linux", "JAVA_VERSION": "17", "GRADLE_VERSION": "8.9",
+                 "ANDROID_API_LEVEL": "34", "ANDROID_ABI": "x86_64"}
+            )
+            state = next(x for x in manifest["unit_states"] if x["unit_id"] == "i1")
+            self.assertEqual(state["verification_state"], "TESTED")
+            self.assertEqual(state["execution_state"], "EXECUTED")
+            self.assertTrue(C.valid_integrity(manifest))
+
+    def test_android_skipped_test_is_not_tested(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            junit.mkdir(parents=True, exist_ok=True)
+            (junit / "TEST-db.xml").write_text(
+                '<testsuite tests="1" failures="0" errors="0" skipped="1">'
+                '<testcase classname="com.maino.evolve.data.DbInstrumentedTest" name="reads"><skipped/></testcase>'
+                '</testsuite>', encoding="utf-8"
+            )
+            manifest = C.build_android_evidence(
+                self.inventory, junit, "abc", 20, 1, "full",
+                {"JAVA_VERSION": "17", "GRADLE_VERSION": "8.9"}
+            )
+            state = next(x for x in manifest["unit_states"] if x["unit_id"] == "i1")
+            self.assertEqual(state["verification_state"], "INVALIDATED")
+            self.assertEqual(manifest["records"][0]["outcome"], "incomplete")
+
+    def test_junit_set_rejects_missing_and_duplicate_cases(self):
+        expected = {("x.Test", "one"), ("x.Test", "two")}
+        one = [{"class": "x.Test", "method": "one", "failure": False, "error": False, "skipped": False}]
+        with self.assertRaises(ValueError):
+            C.verify_junit_set(one, expected, "fixture")
+        duplicate = one + [dict(one[0])]
+        with self.assertRaises(ValueError):
+            C.verify_junit_set(duplicate, {("x.Test", "one")}, "fixture")
+
+    def test_full_cross_shard_and_android_ledger_consolidates(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = self._build_full_fixture(d)
+            result = C.consolidate(args)
+            self.assertEqual(result["jvm_tests"], 4)
+            self.assertEqual(result["release_tests"], 4)
+            self.assertEqual(result["android_tests"], 1)
+            ledger = json.loads(Path(args.output).read_text(encoding="utf-8"))
+            self.assertEqual(ledger["full_suite_safety"]["release_suite"], "PASSED")
+            states = {x["unit_id"]: x for x in ledger["unit_states"]}
+            self.assertEqual(states["i1"]["verification_state"], "TESTED")
+            self.assertEqual(states["e1"]["verification_state"], "TESTED")
+            self.assertTrue(C.valid_integrity(ledger))
+
+    def test_missing_android_evidence_cannot_pass_required_scope(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = self._build_full_fixture(d)
+            Path(args.android_evidence).unlink()
+            with self.assertRaisesRegex(ValueError, "runtime-bound evidence artifact is missing"):
+                C.consolidate(args)
+
+    def test_scope_none_preserves_android_units_as_untested(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = self._build_full_fixture(d)
+            Path(args.android_evidence).unlink()
+            args.instrumentation_scope = "none"
+            args.android_junit_root = str(Path(d) / "no-android-tests")
+            result = C.consolidate(args)
+            ledger = json.loads(Path(args.output).read_text(encoding="utf-8"))
+            state = next(x for x in ledger["unit_states"] if x["unit_id"] == "i1")
+            self.assertEqual(state["verification_state"], "UNTESTED")
+            self.assertEqual(ledger["android_instrumentation"]["status"], "NOT_REQUIRED")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
