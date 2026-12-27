@@ -166,6 +166,7 @@ class AVLConsolidationTests(unittest.TestCase):
     def test_android_skipped_test_is_not_tested(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
+            junit = root / "android"
             junit.mkdir(parents=True, exist_ok=True)
             (junit / "TEST-db.xml").write_text(
                 '<testsuite tests="1" failures="0" errors="0" skipped="1">'
