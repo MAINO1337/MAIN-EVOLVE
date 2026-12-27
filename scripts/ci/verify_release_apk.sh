@@ -44,8 +44,16 @@ missing = sorted(required - permissions)
 if missing:
     raise SystemExit("Missing APK permissions: " + ", ".join(missing))
 services = app.findall("service")
-if not any("specialUse" in (s.get(a + "foregroundServiceType") or "") for s in services):
-    raise SystemExit("No service declares foregroundServiceType=specialUse")
+def has_special_use(value):
+    if "specialUse" in value:
+        return True
+    try:
+        return bool(int(value, 0) & 0x40000000)
+    except ValueError:
+        return False
+
+if not any(has_special_use(s.get(a + "foregroundServiceType") or "") for s in services):
+    raise SystemExit("No service declares foregroundServiceType=specialUse (0x40000000)")
 access = [s for s in services if s.get(a + "permission") == "android.permission.BIND_ACCESSIBILITY_SERVICE"]
 if not access:
     raise SystemExit("Accessibility service lacks BIND_ACCESSIBILITY_SERVICE")
