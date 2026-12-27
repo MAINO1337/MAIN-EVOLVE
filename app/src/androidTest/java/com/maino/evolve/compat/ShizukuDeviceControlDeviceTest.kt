@@ -66,6 +66,41 @@ class ShizukuDeviceControlDeviceTest {
     }
 
     @Test
+    fun productionClientCanCloseAndRebindWithoutStaleConnectionState() = runBlocking {
+        val first = engine()
+        try {
+            assertTrue(first.runtimeInfo().uid >= 0)
+        } finally {
+            first.close()
+        }
+
+        val second = engine()
+        try {
+            assertTrue("A fresh client must bind after the previous client closed.", second.runtimeInfo().uid >= 0)
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
+    fun allowListedSettingsWriteIsVerifiedByReadBackWithoutChangingValue() = runBlocking {
+        val engine = engine()
+        try {
+            val original = engine.readSetting("global", "animator_duration_scale")
+            val numeric = original.toFloatOrNull()
+            assumeTrue("Cannot safely preserve an unrecognised animation scale: $original",
+                numeric != null && numeric in 0f..10f)
+
+            val result = engine.writeSetting("global", "animator_duration_scale", original)
+            assertTrue("Same-value settings write was not verified: ${result.message}", result.success)
+            assertEquals(original, result.afterState)
+            assertEquals(original, engine.readSetting("global", "animator_duration_scale"))
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
     fun productionClientReturnsRecognisedWifiAndBluetoothStates() = runBlocking {
         val engine = engine()
         try {
