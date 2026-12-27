@@ -91,7 +91,12 @@ class RuntimeEvidenceTests(unittest.TestCase):
    manifest=A.build_evidence(self.units,d,"engine",self.runtime,self.command,"def456",124,1,
     {"records":[{"record":record,"trusted_check":self.trusted}]})
    self.assertEqual(len(manifest["records"]),1)
-   self.assertEqual(manifest["records"][0]["source_sha"],"abc123")
+   carried=manifest["records"][0]
+   self.assertEqual(carried["source_sha"],"def456")
+   self.assertEqual(carried["execution_state"],"CACHED")
+   self.assertEqual(carried["evidence_origin"]["source_sha"],"abc123")
+   self.assertEqual(carried["workflow_run_id"],124)
+   self.assertEqual(carried["integrity_sha256"],A.record_integrity(carried))
  def test_stale_runtime_marks_prior_verified_class_invalidated(self):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   old=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
