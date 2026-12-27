@@ -40,7 +40,7 @@ class WorkflowExecutionGuardStressTest {
         val workers = 12
         val tasks = 96
         val pool = Executors.newFixedThreadPool(workers)
-        val ready = CountDownLatch(tasks)
+        val ready = CountDownLatch(workers)
         val start = CountDownLatch(1)
         val guard = WorkflowExecutionGuard()
         try {
