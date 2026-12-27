@@ -5,6 +5,7 @@ Declaration units are stable navigation labels, not claims of independent testab
 import argparse, hashlib, hmac, json, os, re, subprocess
 from collections import defaultdict, deque
 from pathlib import Path
+import avl_runtime_evidence as avl_evidence
 
 ROOT=Path(__file__).resolve().parents[2]
 SCHEMA=1
@@ -141,10 +142,58 @@ def plan(current,baseline=None,key=""):
         unit["execution_state"]="CACHED" if unit.get("kind")=="test-method" and unit["id"] in cached_by_id else "NOT_EXECUTED"
     return {"changed_paths":sorted(changed),"affected_paths":sorted(affected),"selected_tests":run,"cached_tests":cached,"selection_mode":"full-fallback" if current["uncertain_files"] else "dependency-impact","warning":"Method selectors are planning metadata; runner isolation/selection must be proven before selective execution is enabled."}
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument("--output",type=Path);ap.add_argument("--baseline",type=Path);ap.add_argument("--plan-output",type=Path);ap.add_argument("--key-env",default="AVL_HMAC_KEY");args=ap.parse_args()
-    cur=inventory();base=json.loads(args.baseline.read_text()) if args.baseline and args.baseline.exists() else None
-    pl=plan(cur,base,os.environ.get(args.key_env,""));obj={"inventory":cur,"plan":pl};data=json.dumps(obj,indent=2,sort_keys=True)+"\n"
-    if args.output:args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(data)
-    if args.plan_output:args.plan_output.parent.mkdir(parents=True,exist_ok=True);args.plan_output.write_text(json.dumps(pl,indent=2,sort_keys=True)+"\n")
-    print(json.dumps({"files":cur["file_count"],"units":cur["unit_count"],"edges":len(cur["edges"]),"selected":len(pl["selected_tests"]),"cached":len(pl["cached_tests"]),"uncertain":len(cur["uncertain_files"])}))
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--output",type=Path)
+    ap.add_argument("--baseline",type=Path,help="Prior AVL inventory JSON for path-level impact comparison")
+    ap.add_argument("--plan-output",type=Path)
+    ap.add_argument("--evidence-baseline",type=Path,help="GitHub-verified durable AVL evidence manifest")
+    ap.add_argument("--shard",choices=sorted(avl_evidence.SHARD_COMMANDS))
+    ap.add_argument("--class-plan-output",type=Path)
+    ap.add_argument("--emit-gradle-filters",action="store_true")
+    ap.add_argument("--evidence-output",type=Path)
+    ap.add_argument("--junit-root",type=Path)
+    ap.add_argument("--source-sha",default=os.environ.get("GITHUB_SHA","local"))
+    ap.add_argument("--run-id",default=os.environ.get("GITHUB_RUN_ID","0"))
+    ap.add_argument("--run-attempt",default=os.environ.get("GITHUB_RUN_ATTEMPT","1"))
+    ap.add_argument("--key-env",default="AVL_HMAC_KEY")
+    args=ap.parse_args()
+    cur=inventory()
+    base=json.loads(args.baseline.read_text()) if args.baseline and args.baseline.exists() else None
+    pl=plan(cur,base,os.environ.get(args.key_env,""))
+    obj={"inventory":cur,"plan":pl}
+    if args.output:
+        args.output.parent.mkdir(parents=True,exist_ok=True)
+        args.output.write_text(json.dumps(obj,indent=2,sort_keys=True)+"\n")
+    if args.plan_output:
+        args.plan_output.parent.mkdir(parents=True,exist_ok=True)
+        args.plan_output.write_text(json.dumps(pl,indent=2,sort_keys=True)+"\n")
+    class_plan=None
+    if args.shard:
+        runtime=avl_evidence.runtime_descriptor(args.shard,root=ROOT)
+        command=avl_evidence.command_descriptor(args.shard)
+        evidence_base=json.loads(args.evidence_baseline.read_text()) if args.evidence_baseline and args.evidence_baseline.exists() else {"records":[]}
+        class_plan=avl_evidence.build_class_plan(
+            cur["units"],args.shard,runtime,command,evidence_base,
+            changed_paths=pl["affected_paths"],uncertain=bool(cur["uncertain_files"]))
+        if args.class_plan_output:
+            args.class_plan_output.parent.mkdir(parents=True,exist_ok=True)
+            args.class_plan_output.write_text(json.dumps(class_plan,indent=2,sort_keys=True)+"\n")
+        if args.emit_gradle_filters:
+            print(json.dumps(avl_evidence.gradle_test_filters(class_plan)))
+            return 0
+    if args.evidence_output:
+        if not args.shard or not args.junit_root:
+            ap.error("--evidence-output requires --shard and --junit-root")
+        runtime=avl_evidence.runtime_descriptor(args.shard,root=ROOT)
+        command=avl_evidence.command_descriptor(args.shard)
+        manifest=avl_evidence.build_evidence(cur["units"],args.junit_root,args.shard,
+            runtime,command,args.source_sha,args.run_id,args.run_attempt)
+        args.evidence_output.parent.mkdir(parents=True,exist_ok=True)
+        args.evidence_output.write_text(json.dumps(manifest,sort_keys=True,separators=(",",":"))+"\n")
+    print(json.dumps({"files":cur["file_count"],"units":cur["unit_count"],
+        "edges":len(cur["edges"]),"selected":len(pl["selected_tests"]),
+        "cached":len(pl["cached_tests"]),"uncertain":len(cur["uncertain_files"]),
+        "class_plan_selected":len(class_plan["selected_classes"]) if class_plan else None,
+        "class_plan_cached":len(class_plan["cached_classes"]) if class_plan else None},sort_keys=True))
+    return 0
 if __name__=="__main__":raise SystemExit(main())
