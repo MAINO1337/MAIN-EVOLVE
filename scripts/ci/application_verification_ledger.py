@@ -63,7 +63,7 @@ def inventory(root=ROOT):
     for p in tracked(root):
         if not p.is_file():continue
         rel=p.relative_to(root).as_posix()
-        if p.suffix not in SUFFIXES and not rel.startswith(("app/src/main/","app/src/test/","app/src/androidTest/","app/src/testFixtures/","app/src/main/aidl/","app/src/main/proto/","app/src/main/assets/","app/src/main/res/","app/src/androidTest/assets/","app/src/androidTest/res/","app/src/test/resources/","app/src/test/assets/","app/src/test/res/",".github/","gradle/","buildSrc/","build-logic/")):continue
+        if p.suffix not in SUFFIXES and rel not in ("gradlew","gradlew.bat") and not rel.startswith(("app/src/","gradle/","buildSrc/","build-logic/","scripts/ci/"," .github/".strip())):continue
         raw=p.read_bytes(); fp=digest(raw); cat=category(p)
         row={"id":stable(rel,"file",rel),"path":rel,"kind":"file","category":cat,"fingerprint":fp,"size":len(raw)}
         files.append(row);units.append(row)
@@ -89,7 +89,7 @@ def inventory(root=ROOT):
         p=root/r["path"]
         if p.suffix not in (".kt",".java"):continue
         src=p.read_text(errors="replace");m=PKG.search(src);deps=set(bypkg.get(m.group(1),[]) if m else [])
-        if re.search(r"Class\\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\\.lang\\.reflect|kotlin\\.reflect|ClassLoader|resources\\.getIdentifier",src):
+        if re.search(r"Class\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\.lang\.reflect|kotlin\.reflect|ClassLoader|resources\.getIdentifier",src):
             uncertain.add(r["path"])
         for imp in IMP.findall(src):
             imp=imp.rstrip(".*")
