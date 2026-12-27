@@ -86,7 +86,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   old=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
   fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,old,self.command)
-  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"outcome":"success",
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods),"outcome":"success",
    "runtime_sha256":A.sha256_json(old),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -126,7 +126,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
  def test_verified_success_restores_as_cached(self):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
-  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"outcome":"success",
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods),"outcome":"success",
    "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
