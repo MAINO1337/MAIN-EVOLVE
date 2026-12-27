@@ -572,27 +572,50 @@ def consolidate(args):
                 consumers[path].append(unit["id"])
     unit_states = []
     for unit in units:
-        uid, path = unit.get("id"), unit.get("path")
-        if unit.get("kind") == "test-method":
-            state, execution = test_states.get(uid, ("UNTESTED", "NOT_EXECUTED"))
+        uid, path, kind = unit.get("id"), unit.get("path"), unit.get("kind")
+        dependent = consumers.get(path, [])
+        outcomes = [test_states.get(test_id, ("UNTESTED", "NOT_EXECUTED")) for test_id in dependent]
+        if outcomes and all(x[0] == "TESTED" for x in outcomes):
+            dependency_state = "TESTED"
+            dependency_execution = "CACHED" if all(x[1] == "CACHED" for x in outcomes) else "EXECUTED"
+        elif any(x[0] == "INVALIDATED" for x in outcomes):
+            dependency_state, dependency_execution = "INVALIDATED", "FAILED"
         else:
-            dependent = consumers.get(path, [])
-            outcomes = [test_states.get(test_id, ("UNTESTED", "NOT_EXECUTED")) for test_id in dependent]
-            if outcomes and all(x[0] == "TESTED" for x in outcomes):
-                state = "TESTED"
-                execution = "CACHED" if all(x[1] == "CACHED" for x in outcomes) else "EXECUTED"
-            elif any(x[0] == "INVALIDATED" for x in outcomes):
-                state, execution = "INVALIDATED", "FAILED"
-            else:
-                state, execution = "UNTESTED", "NOT_COVERED" if not outcomes else "NOT_EXECUTED"
+            dependency_state = "UNTESTED"
+            dependency_execution = "NOT_COVERED" if not outcomes else "NOT_EXECUTED"
+
+        if kind == "test-method":
+            state, execution = test_states.get(uid, ("UNTESTED", "NOT_EXECUTED"))
+            basis, granularity = "CLASS_ATOMIC_TEST_METHOD_EVIDENCE", "CLASS_ATOMIC"
+            independently_testable = False
+        elif kind == "file":
+            state, execution = dependency_state, dependency_execution
+            basis, granularity = "FILE_DEPENDENCY_CLOSURE", "DEPENDENCY_CLOSURE"
+            independently_testable = False
+        elif unit.get("independently_testable", False):
+            state, execution = dependency_state, dependency_execution
+            basis, granularity = "DECLARATION_WITH_DIRECT_TEST_EVIDENCE", "DECLARATION"
+            independently_testable = True
+        else:
+            # File-level evidence is not proof that each declaration was exercised.
+            state = "INVALIDATED" if dependency_state == "INVALIDATED" else "UNTESTED"
+            execution = "NOT_INDEPENDENTLY_EXECUTABLE"
+            basis, granularity = "DECLARATION_INVENTORY_ONLY", "NONE"
+            independently_testable = False
+
         unit_states.append({
-            "unit_id": uid, "path": path, "kind": unit.get("kind"),
+            "unit_id": uid, "path": path, "kind": kind,
             "category": unit.get("category"), "fingerprint": unit.get("fingerprint"),
+            "independently_testable": independently_testable,
             "verification_state": state, "execution_state": execution,
+            "dependency_verification_state": dependency_state,
+            "verification_basis": basis, "execution_granularity": granularity,
         })
     counts = defaultdict(int)
+    execution_counts = defaultdict(int)
     for item in unit_states:
         counts[item["verification_state"]] += 1
+        execution_counts[item["execution_state"]] += 1
     output = {
         "schema": 1,
         "source_sha": args.source_sha,
@@ -637,6 +660,7 @@ def consolidate(args):
         },
         "unit_states": unit_states,
         "state_counts": dict(sorted(counts.items())),
+        "execution_state_counts": dict(sorted(execution_counts.items())),
         "full_suite_safety": {
             "release_suite": "PASSED",
             "debug_release_case_sets_identical": True,
