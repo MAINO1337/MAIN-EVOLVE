@@ -48,6 +48,14 @@ class AVLTests(unittest.TestCase):
    plan=E.build_class_plan(inv["units"],"engine",E.runtime_descriptor("engine",{},root),
     E.command_descriptor("engine",root),ambiguous_test_files=inv["ambiguous_test_files"])
    self.assertTrue(plan["requires_package_fallback"])
+ def test_java_method_declarations_are_stably_labelled(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/"Foo.java"
+   src="package x;\npublic class Foo {\n public void run(int count) {}\n private static String read(String path) { return path; }\n}"
+   rows=A.declarations(p,src,"app/src/main/java/x/Foo.java")
+   methods=[x for x in rows if x["kind"]=="java-method"]
+   self.assertEqual(len(methods),2)
+   self.assertTrue(any(x["name"]=="x.Foo.run(int count)" for x in methods))
  def test_java_junit_method_is_inventoried(self):
   self.assertEqual(A.JAVA_TEST.findall("@Test public void works() {}"),["works"])
  def test_kotlin_backtick_junit_method_is_inventoried(self):
