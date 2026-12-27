@@ -17,7 +17,16 @@ if [[ "$shard" == "gradle-check" && -n "${GITHUB_OUTPUT:-}" ]]; then
   echo "selected_classes=full-release-suite" >> "$GITHUB_OUTPUT"
 fi
 if [[ "$shard" != "gradle-check" ]]; then
-  if [[ -n "${AVL_CLASS_PLAN_FILE:-}" && -f "${AVL_CLASS_PLAN_FILE}" ]]; then
+  if [[ -n "${AVL_CLASS_PLAN_FILE:-}" && -f "${AVL_CLASS_PLAN_FILE}" ]] && python3 - "${AVL_CLASS_PLAN_FILE}" <<'PY' >/dev/null 2>&1
+import json,re,sys
+plan=json.load(open(sys.argv[1],encoding="utf-8"))
+assert isinstance(plan.get("selected_classes"),list)
+assert isinstance(plan.get("cached_classes"),list)
+assert isinstance(plan.get("requires_package_fallback"),bool)
+for item in plan["selected_classes"]+plan["cached_classes"]:
+    assert re.fullmatch(r"[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*",item.get("selector",""))
+PY
+then
     mapfile -t selected_classes < <(python3 - "${AVL_CLASS_PLAN_FILE}" <<'PY'
 import json,sys
 plan=json.load(open(sys.argv[1],encoding="utf-8"))
@@ -69,10 +78,10 @@ PY
       if (( selected_count == total_count )); then coverage=full; else coverage=partial; fi
       echo "AVL class-atomic selection: $selected_count selected; $cached_count verified cached."
     fi
-  else
-    coverage=full
-    echo "AVL plan unavailable; fail-closed full package shard."
-  fi
+else
+  coverage=full
+  echo "::warning::AVL class plan missing or invalid; fail-closed full package shard."
+fi
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     echo "executed=true" >> "$GITHUB_OUTPUT"
     echo "avl_coverage=${coverage:-full}" >> "$GITHUB_OUTPUT"
