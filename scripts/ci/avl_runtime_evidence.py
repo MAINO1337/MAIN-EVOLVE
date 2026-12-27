@@ -140,6 +140,16 @@ def _matches_package(package, package_filter):
             return True
     return False
 
+def shard_for_test_unit(unit):
+    if "/src/androidTest/" in unit.get("path", ""):
+        return "android-instrumentation"
+    class_name = unit.get("name", "").split("#", 1)[0]
+    package = class_name.rpartition(".")[0]
+    for shard, config in SHARD_COMMANDS.items():
+        if shard != "gradle-check" and _matches_package(package, config["package_filter"]):
+            return shard
+    return "unassigned"
+
 def class_groups(test_units):
     groups = defaultdict(list)
     for unit in test_units:
@@ -172,7 +182,8 @@ def record_integrity(record):
     return sha256_json(clean)
 
 def evidence_unit_states(all_units, shard, records):
-    groups = class_groups(all_units)
+    groups = {name: methods for name, methods in class_groups(all_units).items()
+              if shard_for_test_unit(methods[0]) == shard}
     by_class = {record.get("class"): record for record in records}
     test_states = {}
     path_consumers = defaultdict(list)
@@ -193,8 +204,9 @@ def evidence_unit_states(all_units, shard, records):
     for unit in all_units:
         path = unit.get("path")
         if unit.get("kind") == "test-method":
-            if "/src/androidTest/" in (path or ""):
-                state, execution, scope = "UNTESTED", "NOT_EXECUTED", "android-instrumentation"
+            owner = shard_for_test_unit(unit)
+            if owner != shard:
+                state, execution, scope = "UNTESTED", "NOT_EXECUTED", owner
             else:
                 state, execution = test_states.get(unit["id"], ("UNTESTED", "NOT_EXECUTED"))
                 scope = shard
@@ -403,8 +415,12 @@ def unit_verification_states(all_units, selected_classes, cached_classes, shard)
     result = []
     for unit in all_units:
         if unit.get("kind") == "test-method":
-            state, execution = class_states.get(unit["id"], ("UNTESTED", "NOT_EXECUTED"))
-            scope = shard if "/src/androidTest/" not in unit.get("path", "") else "android-instrumentation"
+            owner = shard_for_test_unit(unit)
+            if owner != shard:
+                state, execution, scope = "UNTESTED", "NOT_EXECUTED", owner
+            else:
+                state, execution = class_states.get(unit["id"], ("UNTESTED", "NOT_EXECUTED"))
+                scope = shard
         else:
             consumers = path_consumers.get(unit.get("path", []), [])
             if consumers and all(x[0] == "TESTED" for x in consumers):
