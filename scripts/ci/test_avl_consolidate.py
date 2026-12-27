@@ -107,7 +107,13 @@ class AVLConsolidationTests(unittest.TestCase):
         android_path = root / "android-evidence.json"
         android_path.write_text(json.dumps(android), encoding="utf-8")
         inventory_path = root / "inventory.json"
-        inventory_path.write_text(json.dumps({"inventory": self.inventory}), encoding="utf-8")
+        inventory_path.write_text(json.dumps({"inventory": self.inventory, "plan": {
+            "selection_mode": "dependency-impact",
+            "changed_paths": ["app/src/main/java/com/maino/evolve/engine/Engine.kt"],
+            "affected_paths": ["app/src/main/java/com/maino/evolve/engine/Engine.kt"],
+            "deleted_units": [{"unit_id": "deleted-unit", "verification_state": "INVALIDATED"}],
+            "renamed_units": [{"unit_id": "renamed-unit", "renamed_to": "New.kt", "verification_state": "INVALIDATED"}],
+        }}), encoding="utf-8")
         return Namespace(
             inventory=str(inventory_path), jvm_root=str(jvm_root),
             release_junit_root=str(release), android_junit_root=str(android_root),
@@ -254,10 +260,33 @@ class AVLConsolidationTests(unittest.TestCase):
             self.assertEqual(result["android_tests"], 1)
             ledger = json.loads(Path(args.output).read_text(encoding="utf-8"))
             self.assertEqual(ledger["full_suite_safety"]["release_suite"], "PASSED")
+            self.assertEqual(ledger["inventory"]["selection_mode"], "dependency-impact")
+            self.assertEqual(ledger["inventory"]["deleted_units"][0]["unit_id"], "deleted-unit")
+            self.assertEqual(ledger["inventory"]["renamed_units"][0]["renamed_to"], "New.kt")
             states = {x["unit_id"]: x for x in ledger["unit_states"]}
             self.assertEqual(states["i1"]["verification_state"], "TESTED")
             self.assertEqual(states["e1"]["verification_state"], "TESTED")
             self.assertTrue(C.valid_integrity(ledger))
+
+    def test_android_junit_bytes_are_bound_to_the_evidence_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = self._build_full_fixture(d)
+            report = Path(d) / "android" / "TEST-com.maino.evolve.data.DbInstrumentedTest.xml"
+            raw = report.read_text(encoding="utf-8")
+            report.write_text(raw.replace('time="0.01"', 'time="0.02"'), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "report hashes"):
+                C.consolidate(args)
+
+    def test_jvm_record_with_zero_observed_cases_is_not_verified(self):
+        classname = "com.maino.evolve.engine.EngineTest"
+        methods = E.class_groups(self.units)[classname]
+        manifest = {"shard": "engine", "runtime": self.runtime, "command": self.command}
+        record = self._record(classname, methods, self.runtime, self.command, "engine")
+        record["method_results"][0]["observed_cases"] = 0
+        record["integrity_sha256"] = E.record_integrity(record)
+        ok, reason = C.verify_jvm_record(record, manifest, classname, methods, "abc", 10, 1)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "method-fingerprint-or-outcome-mismatch")
 
     def test_missing_android_evidence_cannot_pass_required_scope(self):
         with tempfile.TemporaryDirectory() as d:
