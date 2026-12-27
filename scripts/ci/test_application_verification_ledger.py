@@ -105,6 +105,17 @@ class AVLTests(unittest.TestCase):
   old={"files":[{"path":p,"fingerprint":"a"} for p in ("contract","service","ui")],"edges":[{"from":"service","to":"contract"},{"from":"ui","to":"service"}]}
   new={"files":[{"path":"contract","fingerprint":"b"},{"path":"service","fingerprint":"a"},{"path":"ui","fingerprint":"a"}],"edges":old["edges"]}
   c,a=A.impact(old,new);self.assertEqual(c,{"contract"});self.assertEqual(a,{"contract","service","ui"})
+ def test_baseline_plan_reports_deleted_and_renamed_units(self):
+  current={"files":[{"path":"New.kt","fingerprint":"same"}],
+   "units":[{"id":"new","path":"New.kt","kind":"file","fingerprint":"same","category":"application"}],
+   "edges":[],"uncertain_files":[]}
+  baseline={"files":[{"path":"Old.kt","fingerprint":"same"},{"path":"Gone.kt","fingerprint":"gone"}],"edges":[]}
+  result=A.plan(current,baseline,"")
+  self.assertEqual(result["deleted_paths"],["Gone.kt"])
+  self.assertEqual(result["renamed_paths"][0]["from"],"Old.kt")
+  self.assertEqual(result["renamed_paths"][0]["to"],"New.kt")
+  self.assertEqual(result["deleted_units"][0]["verification_state"],"INVALIDATED")
+  self.assertEqual(result["renamed_units"][0]["verification_state"],"INVALIDATED")
  def test_rename_and_delete(self):
   c,a=A.impact({"files":[{"path":"old","fingerprint":"x"}],"edges":[]},{"files":[{"path":"new","fingerprint":"x"}],"edges":[]})
   self.assertEqual(c,{"old","new"});self.assertEqual(a,c)
