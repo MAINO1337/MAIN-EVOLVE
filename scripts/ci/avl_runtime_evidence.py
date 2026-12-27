@@ -211,14 +211,10 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
     manifest["integrity_sha256"] = sha256_json(manifest)
     return manifest
 
-def verify_trusted_record(record, trusted_check, runtime, command):
+def trusted_record_provenance(record, trusted_check):
     if record.get("integrity_sha256") != record_integrity(record):
         return False
     if record.get("outcome") != "success" or record.get("failures") or record.get("errors") or record.get("skipped"):
-        return False
-    if record.get("runtime_sha256") != sha256_json(runtime):
-        return False
-    if record.get("command_sha256") != sha256_json(command):
         return False
     if not isinstance(trusted_check, dict):
         return False
@@ -235,6 +231,11 @@ def verify_trusted_record(record, trusted_check, runtime, command):
     }
     return all(trusted_check.get(k) == v for k, v in required.items())
 
+def verify_trusted_record(record, trusted_check, runtime, command):
+    return (trusted_record_provenance(record, trusted_check) and
+            record.get("runtime_sha256") == sha256_json(runtime) and
+            record.get("command_sha256") == sha256_json(command))
+
 def build_class_plan(test_units, shard, runtime, command, baseline=None, changed_paths=None, uncertain=False, uncertain_paths=None):
     groups = class_groups(test_units)
     cfg = SHARD_COMMANDS[shard]["package_filter"]
@@ -242,11 +243,14 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
     uncertain_paths = set(uncertain_paths or [])
     evidence = (baseline or {}).get("records", [])
     reusable = {}
+    prior_verified = set()
     for item in evidence:
         record = item.get("record", {})
         trusted = item.get("trusted_check", {})
-        if verify_trusted_record(record, trusted, runtime, command):
-            reusable[(record.get("class"), record.get("fingerprint"))] = record
+        if trusted_record_provenance(record, trusted):
+            prior_verified.add(record.get("class"))
+            if verify_trusted_record(record, trusted, runtime, command):
+                reusable[(record.get("class"), record.get("fingerprint"))] = record
     selected, cached = [], []
     for classname, methods in sorted(groups.items()):
         package = classname.rpartition(".")[0]
@@ -261,7 +265,7 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
         if record:
             cached.append({**item, "verification_state": "TESTED", "execution_state": "CACHED"})
         else:
-            selected.append({**item, "verification_state": "INVALIDATED" if class_uncertain or any(x["path"] in changed_paths for x in methods) else "UNTESTED",
+            selected.append({**item, "verification_state": "INVALIDATED" if class_uncertain or classname in prior_verified or any(x["path"] in changed_paths for x in methods) else "UNTESTED",
                              "execution_state": "PENDING"})
     return {"schema": SCHEMA, "shard": shard, "runtime": runtime, "command": command,
             "selected_classes": selected, "cached_classes": cached,
