@@ -342,6 +342,39 @@ def verify_trusted_record(record, trusted_check, runtime, command):
             record.get("runtime_sha256") == sha256_json(runtime) and
             record.get("command_sha256") == sha256_json(command))
 
+def unit_verification_states(all_units, selected_classes, cached_classes, shard):
+    class_states = {}
+    path_consumers = defaultdict(list)
+    for item in cached_classes:
+        class_states.update({test_id: ("TESTED", "CACHED") for test_id in item["test_ids"]})
+        for path in item.get("dependency_paths", []):
+            path_consumers[path].append(("TESTED", "CACHED", item["class"]))
+    for item in selected_classes:
+        state = item["verification_state"]
+        class_states.update({test_id: (state, "PENDING") for test_id in item["test_ids"]})
+        for path in item.get("dependency_paths", []):
+            path_consumers[path].append((state, "PENDING", item["class"]))
+    result = []
+    for unit in all_units:
+        if unit.get("kind") == "test-method":
+            state, execution = class_states.get(unit["id"], ("UNTESTED", "NOT_EXECUTED"))
+            scope = shard if "/src/androidTest/" not in unit.get("path", "") else "android-instrumentation"
+        else:
+            consumers = path_consumers.get(unit.get("path", []), [])
+            if consumers and all(x[0] == "TESTED" for x in consumers):
+                state, execution = "TESTED", "CACHED"
+            elif any(x[0] == "INVALIDATED" for x in consumers):
+                state, execution = "INVALIDATED", "PENDING"
+            elif consumers:
+                state, execution = "UNTESTED", "PENDING"
+            else:
+                state, execution = "UNTESTED", "NOT_COVERED"
+            scope = shard
+        result.append({"unit_id": unit.get("id"), "path": unit.get("path"),
+                       "kind": unit.get("kind"), "verification_state": state,
+                       "execution_state": execution, "coverage_scope": scope})
+    return result
+
 def build_class_plan(test_units, shard, runtime, command, baseline=None, changed_paths=None, uncertain=False, uncertain_paths=None, ambiguous_test_files=None):
     groups = class_groups(test_units)
     cfg = SHARD_COMMANDS[shard]["package_filter"]
@@ -371,17 +404,20 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
         class_uncertain = uncertain or any(set(x.get("dependency_paths", [x["path"]])) & uncertain_paths for x in methods)
         record = reusable.get((classname, fingerprint)) if not class_uncertain and not any(x["path"] in changed_paths for x in methods) else None
         item = {"class": classname, "fingerprint": fingerprint, "test_ids": [x["test_id"] for x in methods],
-                "selector": classname, "atomicity": "class", "method_count": len(methods)}
+                "selector": classname, "atomicity": "class", "method_count": len(methods),
+                "dependency_paths": sorted({path for method in methods for path in method.get("dependency_paths", [method["path"]])})}
         if record:
             cached.append({**item, "verification_state": "TESTED", "execution_state": "CACHED"})
         else:
             selected.append({**item, "verification_state": "INVALIDATED" if class_uncertain or classname in prior_verified or any(x["path"] in changed_paths for x in methods) else "UNTESTED",
                              "execution_state": "PENDING"})
-    return {"schema": SCHEMA, "shard": shard, "runtime": runtime, "command": command,
+    result = {"schema": SCHEMA, "shard": shard, "runtime": runtime, "command": command,
             "selected_classes": selected, "cached_classes": cached,
             "selection_mode": "package-fallback-ambiguous-class-file" if requires_package_fallback else ("conservative-fallback" if uncertain else ("mixed-conservative" if uncertain_paths else "class-atomic-impact")),
             "requires_package_fallback": requires_package_fallback,
             "full_suite_safety": shard == "gradle-check"}
+    result["unit_states"] = unit_verification_states(test_units, selected, cached, shard)
+    return result
 
 def gradle_test_filters(plan):
     return [item["selector"] for item in plan.get("selected_classes", [])]
