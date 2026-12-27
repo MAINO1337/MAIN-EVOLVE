@@ -199,6 +199,10 @@ class ShizukuDeviceControlDeviceTest {
 
     @Test
     fun wifiToggleRoundTripRestoresOriginalStateOnDisposableEmulator() = runBlocking {
+        assertTrue(
+            "Radio mutation is restricted to the disposable CI emulator.",
+            InstrumentationRegistry.getArguments().getString("allowRadioToggle") == "true"
+        )
         val engine = engine()
         var original: String? = null
         try {
@@ -226,6 +230,10 @@ class ShizukuDeviceControlDeviceTest {
 
     @Test
     fun bluetoothToggleRoundTripRestoresOriginalStateOnDisposableEmulator() = runBlocking {
+        assertTrue(
+            "Radio mutation is restricted to the disposable CI emulator.",
+            InstrumentationRegistry.getArguments().getString("allowRadioToggle") == "true"
+        )
         val engine = engine()
         var original: String? = null
         try {
