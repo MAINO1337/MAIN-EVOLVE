@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="250"
+    android:canRetrieveWindowContent="true"
+    android:packageNames="com.android.captiveportallogin,com.google.android.captiveportallogin,com.android.chrome,com.android.browser"
+    android:description="@string/portal_accessibility_service_description" />

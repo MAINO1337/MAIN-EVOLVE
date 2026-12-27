@@ -653,10 +653,48 @@ jobs:
           path: app/build/reports/lint-results*
           if-no-files-found: ignore
           retention-days: 14
+  release-verification:
+    name: Release lint, R8 build and APK audit — ${{ github.ref_name }}
+    needs: [ci-preflight]
+    if: github.event.created != true && needs.ci-preflight.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run strict release lint
+        run: ./gradlew --no-daemon --stacktrace lintRelease
+      - name: Build minified and resource-shrunk release APK
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
+      - name: Audit release APK manifest, native ABI and size
+        run: bash scripts/ci/verify_release_apk.sh
+      - name: Upload release APK, mapping and verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk-audit-${{ github.run_id }}
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/mapping/release/**
+            app/build/reports/lint-results-release*
+            manifest-permissions.txt
+            manifest.xml
+            apk-files.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
   branch-verification-summary:
     name: Branch verification verdict — ${{ github.ref_name }}
     if: ${{ always() && github.event.created != true }}
-    needs: [jvm-gradle, android-lint]
+    needs: [jvm-gradle, android-lint, release-verification]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -710,6 +748,7 @@ jobs:
           COMMIT: ${{ github.sha }}
           JVM: ${{ needs.jvm-gradle.result }}
           LINT: ${{ needs.android-lint.result }}
+          RELEASE: ${{ needs.release-verification.result }}
         run: |
           {
             echo "## MAINO EVOLVE — Branch commit verification"
@@ -717,13 +756,14 @@ jobs:
             echo "- Commit: ${COMMIT}"
             echo "- JVM tests + Gradle checks: ${JVM}"
             echo "- Android lint: ${LINT}"
-            if [ "${JVM}" = "success" ] && [ "${LINT}" = "success" ]; then
+            echo "- Release lint/build/APK audit: ${RELEASE}"
+            if [ "${JVM}" = "success" ] && [ "${LINT}" = "success" ] && [ "${RELEASE}" = "success" ]; then
               echo "### VERDICT: BRANCH COMMIT PASSED"
             else
               echo "### VERDICT: REPAIR REQUIRED — rerun failed jobs only from this workflow run."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "${JVM}" != "success" ] || [ "${LINT}" != "success" ]; then
+          if [ "${JVM}" != "success" ] || [ "${LINT}" != "success" ] || [ "${RELEASE}" != "success" ]; then
             echo "::error::Branch verification failed: at least one required suite did not pass."
             exit 1
           fi

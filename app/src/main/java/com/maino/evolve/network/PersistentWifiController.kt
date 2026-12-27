@@ -37,6 +37,7 @@ class PersistentWifiController(
     context: Context,
     private val onHealthChanged: (WifiHealth) -> Unit = {},
     private val onSessionValidated: (Long) -> Unit = {},
+    private val onSessionEnded: (String, Long) -> Unit = { _, _ -> },
     private val onDiagnostic: (String) -> Unit = {}
 ) : Closeable {
     private val appContext = context.applicationContext
@@ -259,11 +260,13 @@ class PersistentWifiController(
     }
 
     private fun publish(health: WifiHealth) {
-        if (lastHealth == health) return
         val previous = lastHealth
+        val now = System.currentTimeMillis()
+        if (health == WifiHealth.ONLINE) onSessionValidated(now)
+        if (previous == WifiHealth.ONLINE && health != WifiHealth.ONLINE) onSessionEnded(health.name, now)
+        if (previous == health) return
         lastHealth = health
         onHealthChanged(health)
-        if (health == WifiHealth.ONLINE && previous != WifiHealth.ONLINE) onSessionValidated(System.currentTimeMillis())
     }
 
     override fun close() {
@@ -272,6 +275,7 @@ class PersistentWifiController(
         recoveryJob?.cancel()
         try { connectivity.unregisterNetworkCallback(callback) } catch (_: RuntimeException) { }
         currentWifi.set(null)
+        lastHealth = null
         recovering.set(false)
         releaseRecoveryLocks()
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
