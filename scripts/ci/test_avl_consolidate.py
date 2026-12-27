@@ -114,7 +114,7 @@ class AVLConsolidationTests(unittest.TestCase):
             android_evidence=str(android_path), source_sha="abc",
             branch_run_id="10", branch_run_attempt="1",
             instrumentation_run_id="20", instrumentation_run_attempt="1",
-            instrumentation_scope="full", instrumentation_package="",
+            instrumentation_scope="full", instrumentation_package="", pr_head_sha="head-abc",
             output=str(root / "consolidated.json"),
         )
 
