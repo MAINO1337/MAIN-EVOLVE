@@ -70,6 +70,10 @@ def runtime_descriptor(shard, env=None, root=None):
     gradle = env.get("GRADLE_VERSION") or _command_version(["gradle", "--version"])
     wrapper = root / "gradle/wrapper/gradle-wrapper.properties"
     wrapper_hash = sha256_bytes(wrapper.read_bytes()) if wrapper.is_file() else "missing"
+    wrapper_jar = root / "gradle/wrapper/gradle-wrapper.jar"
+    wrapper_jar_hash = sha256_bytes(wrapper_jar.read_bytes()) if wrapper_jar.is_file() else "missing"
+    wrapper_script = root / "gradlew"
+    wrapper_script_hash = sha256_bytes(wrapper_script.read_bytes()) if wrapper_script.is_file() else "missing"
     app_gradle = root / "app/build.gradle.kts"
     compile_sdk = None
     if app_gradle.is_file():
@@ -84,6 +88,8 @@ def runtime_descriptor(shard, env=None, root=None):
         "java": java,
         "gradle": gradle,
         "gradle_wrapper_sha256": wrapper_hash,
+        "gradle_wrapper_jar_sha256": wrapper_jar_hash,
+        "gradle_wrapper_script_sha256": wrapper_script_hash,
         "android_compile_sdk": compile_sdk,
         "shard": shard,
     }
