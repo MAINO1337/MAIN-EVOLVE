@@ -59,7 +59,7 @@ def closure_fingerprint(start, outgoing, hashes, conservative=False):
     return digest(json.dumps(material,separators=(",",":")).encode()), sorted(closure)
 
 def inventory(root=ROOT):
-    files=[]; units=[]
+    files=[]; units=[]; ambiguous_test_files=[]
     for p in tracked(root):
         if not p.is_file():continue
         rel=p.relative_to(root).as_posix()
@@ -70,7 +70,10 @@ def inventory(root=ROOT):
         if p.suffix in (".kt",".java",".xml",".kts",".gradle",".sql"):
             src=raw.decode("utf-8","replace");units.extend({**d,"category":cat,"fingerprint":fp} for d in declarations(p,src,rel))
             if "/src/test/" in rel or "/src/androidTest/" in rel:
-                pm=PKG.search(src); cm=re.search(r"\bclass\s+(\w+)",src); cls=(pm.group(1)+"." if pm else "")+(cm.group(1) if cm else p.stem)
+                pm=PKG.search(src); class_names=re.findall(r"\bclass\s+(\w+)",src)
+                if "/src/test/" in rel and len(class_names) != 1:
+                    ambiguous_test_files.append(rel)
+                cls=(pm.group(1)+"." if pm else "")+(class_names[0] if class_names else p.stem)
                 methods=[m.group(2) or m.group(3) for m in TEST.finditer(src)] if p.suffix==".kt" else JAVA_TEST.findall(src)
                 annotation_count=len(re.findall(r"@(?:org\.junit\.)?Test\b",src))
                 if annotation_count != len(methods):
@@ -133,7 +136,7 @@ def inventory(root=ROOT):
     for unit in units:
         if unit["kind"]!="test-method": continue
         unit["fingerprint"],unit["dependency_paths"]=closure_fingerprint(unit["path"],outgoing,hashes,unit["path"] in uncertain)
-    return {"schema":SCHEMA,"file_count":len(files),"unit_count":len(units),"files":files,"units":units,"edges":edges,"uncertain_files":sorted(uncertain),"dependency_graph_sha256":digest(json.dumps(edges,sort_keys=True,separators=(",",":")).encode())}
+    return {"schema":SCHEMA,"file_count":len(files),"unit_count":len(units),"files":files,"units":units,"edges":edges,"uncertain_files":sorted(uncertain),"ambiguous_test_files":sorted(ambiguous_test_files),"dependency_graph_sha256":digest(json.dumps(edges,sort_keys=True,separators=(",",":")).encode())}
 def impact(old,new):
     a={x["path"]:x["fingerprint"] for x in old.get("files",[])};b={x["path"]:x["fingerprint"] for x in new.get("files",[])}
     changed={p for p in a.keys()|b.keys() if a.get(p)!=b.get(p)}
@@ -200,7 +203,7 @@ def main():
         evidence_base=json.loads(args.evidence_baseline.read_text()) if args.evidence_baseline and args.evidence_baseline.exists() else {"records":[]}
         class_plan=avl_evidence.build_class_plan(
             cur["units"],args.shard,runtime,command,evidence_base,
-            changed_paths=[],uncertain_paths=cur["uncertain_files"])
+            changed_paths=[],uncertain_paths=cur["uncertain_files"],ambiguous_test_files=cur["ambiguous_test_files"])
         if args.class_plan_output:
             args.class_plan_output.parent.mkdir(parents=True,exist_ok=True)
             args.class_plan_output.write_text(json.dumps(class_plan,indent=2,sort_keys=True)+"\n")
