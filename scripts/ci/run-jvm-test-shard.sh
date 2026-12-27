@@ -34,8 +34,8 @@ PY
     total_count=$((selected_count + cached_count))
     if (( total_count == 0 )); then
       echo "::warning::AVL plan contains no class units for shard $shard; falling back to the full package suite."
-      filters=(--tests 'com.maino.evolve.automation.*')
       case "$shard" in
+        automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
         data) filters=(--tests 'com.maino.evolve.data.*') ;;
         engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
         observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
@@ -49,11 +49,12 @@ PY
         echo "selected_classes=0" >> "$GITHUB_OUTPUT"
       fi
       exit 0
+    else
+      filters=()
+      for selector in "${selected_classes[@]}"; do filters+=(--tests "$selector"); done
+      if (( selected_count == total_count )); then coverage=full; else coverage=partial; fi
+      echo "AVL class-atomic selection: $selected_count selected; $cached_count verified cached."
     fi
-    filters=()
-    for selector in "${selected_classes[@]}"; do filters+=(--tests "$selector"); done
-    if (( selected_count == total_count )); then coverage=full; else coverage=partial; fi
-    echo "AVL class-atomic selection: $selected_count selected; $cached_count verified cached."
   else
     coverage=full
     echo "AVL plan unavailable; fail-closed full package shard."
