@@ -53,6 +53,16 @@ class RuntimeEvidenceTests(unittest.TestCase):
   for key in ("app_slug","workflow_event","workflow_branch","workflow_conclusion","manifest_integrity_valid"):
    bad={**self.trusted,key:"untrusted"}
    self.assertFalse(A.verify_trusted_record(record,bad,self.runtime,self.command))
+ def test_missing_per_method_evidence_never_reuses_class(self):
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,
+   "test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),
+   "method_results":successful_method_results(methods)[:-1],"outcome":"success",
+   "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
+   "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
+  record["integrity_sha256"]=A.record_integrity(record)
+  self.assertFalse(A.verify_trusted_record(record,self.trusted,self.runtime,self.command))
  def test_failed_skipped_or_incomplete_records_never_reuse(self):
   for outcome in ("failure","skipped","incomplete"):
    record={"outcome":outcome,"failures":1 if outcome=="failure" else 0,
@@ -106,6 +116,8 @@ class RuntimeEvidenceTests(unittest.TestCase):
    manifest=A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)
    self.assertEqual(len(manifest["records"]),1)
    self.assertEqual(manifest["records"][0]["outcome"],"success")
+   self.assertEqual(len(manifest["records"][0]["method_results"]),2)
+   self.assertTrue(all(x["outcome"]=="success" for x in manifest["records"][0]["method_results"]))
    self.assertNotIn("android",manifest["records"][0]["test_ids"])
  def test_junit_missing_method_or_skipped_test_is_not_evidence(self):
   units=[
@@ -117,6 +129,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
    p.write_text('<testsuite tests="2" failures="0" errors="0" skipped="1"><testcase classname="com.maino.evolve.engine.EngineTest" name="works"/><testcase classname="com.maino.evolve.engine.EngineTest" name="rejects"><skipped/></testcase></testsuite>')
    record=A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)["records"][0]
    self.assertEqual(record["outcome"],"incomplete")
+   self.assertEqual({x["method"]:x["outcome"] for x in record["method_results"]}["rejects"],"incomplete")
  def test_manifest_corruption_is_rejected_on_restore(self):
   manifest={"schema":1,"records":[]}
   manifest["integrity_sha256"]=A.sha256_json(manifest)
