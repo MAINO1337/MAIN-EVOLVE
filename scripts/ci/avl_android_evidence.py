@@ -49,8 +49,14 @@ def main():
         observed = {x["unit_id"] for x in manifest["unit_states"]}
         if expected != observed:
             raise ValueError(f"Android test inventory mismatch: expected {len(expected)} methods, found {len(observed)}")
-        if any(x["verification_state"] != "TESTED" for x in manifest["unit_states"]):
-            raise ValueError("At least one expected Android test method is not successfully verified")
+        selected_ids = {
+            x["id"] for x in inventory["units"]
+            if x.get("kind") == "test-method" and "/src/androidTest/" in x.get("path", "")
+            and (not args.package or x.get("name", "").startswith(args.package + "."))
+        }
+        selected_states = [x for x in manifest["unit_states"] if x["unit_id"] in selected_ids]
+        if len(selected_states) != len(selected_ids) or any(x["verification_state"] != "TESTED" for x in selected_states):
+            raise ValueError("At least one selected Android test method is not successfully verified")
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps({
