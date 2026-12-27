@@ -2,7 +2,7 @@
 """AVL: whole-repository source inventory and fail-closed dependency impact planner.
 Declaration units are stable navigation labels, not claims of independent testability.
 """
-import argparse, hashlib, hmac, json, os, re, subprocess
+import argparse, hashlib, hmac, json, os, re, subprocess, sys
 from collections import defaultdict, deque
 from pathlib import Path
 import avl_runtime_evidence as avl_evidence
