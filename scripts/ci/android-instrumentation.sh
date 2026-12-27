@@ -255,7 +255,13 @@ if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
       "fresh-process post-revocation fallback" \
       "app/build/reports/androidTests/connected/debug/shizuku-post-revocation-fallback.txt" || result=1
     if [ "$result" -eq 0 ]; then
-      echo "Shizuku post-install grant, official host-side revocation, and fresh-process fallback probes passed."
+      python3 scripts/ci/android_instrumentation_junit.py \
+        --junit-root "$android_results" \
+        --grant-output "$probe_results/shizuku-post-install-grant.txt" \
+        --revocation-output "$probe_results/shizuku-post-revocation-fallback.txt" || result=1
+    fi
+    if [ "$result" -eq 0 ]; then
+      echo "Shizuku post-install grant, official host-side revocation, fresh-process fallback, and JUnit evidence reconciliation passed."
     fi
   fi
 fi
