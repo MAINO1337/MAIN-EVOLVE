@@ -32,7 +32,16 @@ print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("cached_classes",[])
 PY
 )"
     total_count=$((selected_count + cached_count))
-    if (( selected_count == 0 )); then
+    if (( total_count == 0 )); then
+      echo "::warning::AVL plan contains no class units for shard $shard; falling back to the full package suite."
+      filters=(--tests 'com.maino.evolve.automation.*')
+      case "$shard" in
+        data) filters=(--tests 'com.maino.evolve.data.*') ;;
+        engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
+        observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
+      esac
+      coverage=full
+    elif (( selected_count == 0 )); then
       echo "AVL: all $cached_count class-atomic test units have trusted exact evidence; no JVM test process required."
       if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
         echo "executed=false" >> "$GITHUB_OUTPUT"
