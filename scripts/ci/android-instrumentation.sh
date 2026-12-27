@@ -151,6 +151,7 @@ else
     --inventory app/build/ci-diagnostics/application-verification-ledger.json \
     --junit-root app/build/outputs/androidTest-results/connected/debug \
     --source-sha "${AVL_SOURCE_SHA:?AVL_SOURCE_SHA is required}" \
+    --pr-head-sha "${PR_HEAD_SHA:?PR_HEAD_SHA is required}" \
     --run-id "${AVL_RUN_ID:?AVL_RUN_ID is required}" \
     --run-attempt "${AVL_RUN_ATTEMPT:?AVL_RUN_ATTEMPT is required}" \
     --scope "${AVL_SCOPE:?AVL_SCOPE is required}" \
