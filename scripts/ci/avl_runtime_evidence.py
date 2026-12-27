@@ -36,6 +36,7 @@ SHARD_COMMANDS = {
         "package_filter": (
             "com.maino.evolve.observer.*",
             "com.maino.evolve.terminal.*",
+            "com.maino.evolve.network.*",
         ),
         "mode": "exact-class-selectors",
     },

@@ -257,6 +257,11 @@ class AVLConsolidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             C.verify_junit_set(duplicate, {("x.Test", "one")}, "fixture")
 
+    def test_network_test_package_is_assigned_to_observer_terminal_shard(self):
+        classname = "com.maino.evolve.network.WifiSessionRobolectricTest"
+        self.assertEqual(E.shard_for_classname(classname), "observer-terminal")
+        self.assertIn("com.maino.evolve.network.*", E.SHARD_COMMANDS["observer-terminal"]["package_filter"])
+
     def test_robolectric_multi_sdk_variants_are_one_logical_case_with_three_executions(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
