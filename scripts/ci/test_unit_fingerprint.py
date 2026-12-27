@@ -10,14 +10,14 @@ PROD_ROOTS = (ROOT / "app/src/main/java", ROOT / "app/src/main/kotlin")
 GLOBAL_INPUTS = ("app/build.gradle.kts", "build.gradle.kts", "settings.gradle.kts",
  "gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties",
  "gradle.properties", "gradlew", "app/src/main/AndroidManifest.xml")
-IMPORT_RE = re.compile(r"^\\s*import\\s+([\\w.]+)(\\*)?\\s*$", re.M)
-PACKAGE_RE = re.compile(r"^\\s*package\\s+([\\w.]+)", re.M)
-CLASS_RE = re.compile(r"\\bclass\\s+(\\w+)")
-TEST_RE = re.compile(r"@Test\\s+(?:@[\\w.]+\\s+)*fun\\s+([A-Za-z_]\\w*)\\s*\\(", re.M)
+IMPORT_RE = re.compile(r"^\s*import\s+([\w.]+)(\*)?\s*$", re.M)
+PACKAGE_RE = re.compile(r"^\s*package\s+([\w.]+)", re.M)
+CLASS_RE = re.compile(r"\bclass\s+(\w+)")
+TEST_RE = re.compile(r"@Test\s+(?:@[\w.]+\s+)*fun\s+([A-Za-z_]\w*)\s*\(", re.M)
 
 def tracked_files():
     result = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)
-    return [ROOT / p.decode() for p in result.stdout.split(b"\\0") if p]
+    return [ROOT / p.decode() for p in result.stdout.split(b"\0") if p]
 
 def package_of(path):
     try: text = path.read_text(encoding="utf-8")
@@ -92,7 +92,7 @@ def units():
             digest = hashlib.sha256()
             digest.update(json.dumps(runtime, sort_keys=True).encode())
             for item in sorted(inputs, key=lambda p: str(p.relative_to(ROOT))):
-                digest.update(str(item.relative_to(ROOT)).encode() + b"\\0")
+                digest.update(str(item.relative_to(ROOT)).encode() + b"\0")
                 digest.update(item.read_bytes())
             output.append({"id": class_name + "#" + method, "class": class_name,
                 "method": method, "selector": class_name + "." + method,
@@ -104,7 +104,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    payload = json.dumps({"schema": 1, "units": units()}, indent=2, sort_keys=True) + "\\n"
+    payload = json.dumps({"schema": 1, "units": units()}, indent=2, sort_keys=True) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(payload, encoding="utf-8")
