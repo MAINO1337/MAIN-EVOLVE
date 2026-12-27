@@ -63,7 +63,7 @@ def inventory(root=ROOT):
     for p in tracked(root):
         if not p.is_file():continue
         rel=p.relative_to(root).as_posix()
-        if p.suffix not in SUFFIXES and rel not in ("gradlew","gradlew.bat") and not rel.startswith(("app/src/","gradle/","buildSrc/","build-logic/","scripts/ci/"," .github/".strip())):continue
+        if p.suffix not in SUFFIXES and rel not in ("gradlew","gradlew.bat") and not rel.startswith(("app/src/","gradle/","buildSrc/","build-logic/","scripts/ci/",".github/")):continue
         raw=p.read_bytes(); fp=digest(raw); cat=category(p)
         row={"id":stable(rel,"file",rel),"path":rel,"kind":"file","category":cat,"fingerprint":fp,"size":len(raw)}
         files.append(row);units.append(row)
