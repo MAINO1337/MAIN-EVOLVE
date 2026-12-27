@@ -53,6 +53,29 @@ class RuntimeEvidenceTests(unittest.TestCase):
     "errors":0,"skipped":1 if outcome=="skipped" else 0}
    record["integrity_sha256"]=A.record_integrity(record)
    self.assertFalse(A.verify_trusted_record(record,self.trusted,self.runtime,self.command))
+ def test_junit_evidence_requires_every_expected_method_and_no_skips(self):
+  units=[
+   {"kind":"test-method","id":"t1","name":"com.example.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"t2","name":"com.example.EngineTest#rejects","fingerprint":"f2","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"android","name":"com.example.EngineTest#instrumented","fingerprint":"f3","path":"app/src/androidTest/java/EngineTest.kt"},
+  ]
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/"TEST-EngineTest.xml"
+   p.write_text('<testsuite tests="2" failures="0" errors="0" skipped="0"><testcase classname="com.example.EngineTest" name="works"/><testcase classname="com.example.EngineTest" name="rejects"/></testsuite>')
+   manifest=A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)
+   self.assertEqual(len(manifest["records"]),1)
+   self.assertEqual(manifest["records"][0]["outcome"],"success")
+   self.assertNotIn("android",manifest["records"][0]["test_ids"])
+ def test_junit_missing_method_or_skipped_test_is_not_evidence(self):
+  units=[
+   {"kind":"test-method","id":"t1","name":"com.example.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"t2","name":"com.example.EngineTest#rejects","fingerprint":"f2","path":"EngineTest.kt"},
+  ]
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/"TEST-EngineTest.xml"
+   p.write_text('<testsuite tests="2" failures="0" errors="0" skipped="1"><testcase classname="com.example.EngineTest" name="works"/><testcase classname="com.example.EngineTest" name="rejects"><skipped/></testcase></testsuite>')
+   record=A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)["records"][0]
+   self.assertEqual(record["outcome"],"incomplete")
  def test_manifest_corruption_is_rejected_on_restore(self):
   manifest={"schema":1,"records":[]}
   manifest["integrity_sha256"]=A.sha256_json(manifest)
