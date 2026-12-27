@@ -3,7 +3,6 @@ set -euo pipefail
 bash scripts/ci/validate-jvm-test-shards.sh
 shard="${1:-}"
 case "$shard" in
- case "$shard" in
  automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
  data) filters=(--tests 'com.maino.evolve.data.*') ;;
  engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
@@ -12,6 +11,11 @@ case "$shard" in
  gradle-check) command=(gradle --build-cache --parallel --max-workers=2 :app:testReleaseUnitTest --stacktrace --console=plain) ;;
  *) echo "::error::Unknown JVM test shard: $shard"; exit 2 ;;
 esac
+if [[ "$shard" == "gradle-check" && -n "${GITHUB_OUTPUT:-}" ]]; then
+  echo "executed=true" >> "$GITHUB_OUTPUT"
+  echo "avl_coverage=full" >> "$GITHUB_OUTPUT"
+  echo "selected_classes=full-release-suite" >> "$GITHUB_OUTPUT"
+fi
 if [[ "$shard" != "gradle-check" ]]; then
   if [[ -n "${AVL_CLASS_PLAN_FILE:-}" && -f "${AVL_CLASS_PLAN_FILE}" ]]; then
     mapfile -t selected_classes < <(python3 - "${AVL_CLASS_PLAN_FILE}" <<'PY'
