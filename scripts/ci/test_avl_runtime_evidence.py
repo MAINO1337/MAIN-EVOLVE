@@ -1,0 +1,72 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+P=Path(__file__).with_name("avl_runtime_evidence.py")
+S=importlib.util.spec_from_file_location("avl_runtime_evidence",P)
+A=importlib.util.module_from_spec(S);S.loader.exec_module(A)
+
+class RuntimeEvidenceTests(unittest.TestCase):
+ def setUp(self):
+  self.env={"RUNNER_OS":"Linux","RUNNER_ARCH":"X64","ImageOS":"ubuntu24","ImageVersion":"20261201.1","JAVA_VERSION":"17.0.13","GRADLE_VERSION":"8.9"}
+  self.runtime=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
+  self.command=A.command_descriptor("engine")
+  self.units=[
+   {"kind":"test-method","id":"id1","name":"com.example.EngineTest#works","fingerprint":"source1","path":"EngineTest.kt"},
+   {"kind":"test-method","id":"id2","name":"com.example.EngineTest#rejects","fingerprint":"source2","path":"EngineTest.kt"},
+  ]
+  self.trusted={"app_slug":"github-actions","check_conclusion":"success","check_title":"AVL evidence manifest v1",
+   "workflow_event":"push","workflow_branch":"main","workflow_conclusion":"success",
+   "workflow_head_sha":"abc123","workflow_id_matches":True,"manifest_integrity_valid":True}
+ def test_runtime_changes_invalidate_fingerprint(self):
+  a=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
+  changed={**self.env,"JAVA_VERSION":"21.0.1"}
+  b=A.runtime_descriptor("engine",changed,root=Path(__file__).parent)
+  methods=A.class_groups(self.units)["com.example.EngineTest"]
+  self.assertNotEqual(A.class_fingerprint("com.example.EngineTest",methods,a,self.command),
+                      A.class_fingerprint("com.example.EngineTest",methods,b,self.command))
+ def test_command_changes_invalidate_fingerprint(self):
+  methods=A.class_groups(self.units)["com.example.EngineTest"]
+  other={**self.command,"task":":app:testReleaseUnitTest"}
+  self.assertNotEqual(A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command),
+                      A.class_fingerprint("com.example.EngineTest",methods,self.runtime,other))
+ def test_class_is_atomic_and_uses_exact_class_selector(self):
+  methods=A.class_groups(self.units)
+  self.assertEqual(len(methods),1)
+  self.assertEqual(A.gradle_test_filters({"selected_classes":[{"selector":"com.example.EngineTest"}]}),
+                   ["com.example.EngineTest"])
+ def test_missing_or_untrusted_provenance_never_reuses(self):
+  methods=A.class_groups(self.units)["com.example.EngineTest"]
+  fp=A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command)
+  record={"class":"com.example.EngineTest","fingerprint":fp,"outcome":"success",
+   "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
+   "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
+  record["integrity_sha256"]=A.record_integrity(record)
+  self.assertTrue(A.verify_trusted_record(record,self.trusted,self.runtime,self.command))
+  for key in ("app_slug","workflow_event","workflow_branch","workflow_conclusion","manifest_integrity_valid"):
+   bad={**self.trusted,key:"untrusted"}
+   self.assertFalse(A.verify_trusted_record(record,bad,self.runtime,self.command))
+ def test_failed_skipped_or_incomplete_records_never_reuse(self):
+  for outcome in ("failure","skipped","incomplete"):
+   record={"outcome":outcome,"failures":1 if outcome=="failure" else 0,
+    "errors":0,"skipped":1 if outcome=="skipped" else 0}
+   record["integrity_sha256"]=A.record_integrity(record)
+   self.assertFalse(A.verify_trusted_record(record,self.trusted,self.runtime,self.command))
+ def test_manifest_corruption_is_rejected_on_restore(self):
+  manifest={"schema":1,"records":[]}
+  manifest["integrity_sha256"]=A.sha256_json(manifest)
+  self.assertEqual(len(A.restore_baseline([{"manifest":manifest,"trusted_check":self.trusted}])["records"]),0)
+  manifest["records"].append({"record":{"outcome":"success"}})
+  self.assertEqual(len(A.restore_baseline([{"manifest":manifest,"trusted_check":self.trusted}])["records"]),0)
+ def test_unrelated_runtime_or_command_never_matches_evidence(self):
+  methods=A.class_groups(self.units)["com.example.EngineTest"]
+  record={"class":"com.example.EngineTest","fingerprint":A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command),
+   "outcome":"success","runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
+   "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
+  record["integrity_sha256"]=A.record_integrity(record)
+  plan=A.build_class_plan(self.units,"engine",self.runtime,{**self.command,"task":":app:testReleaseUnitTest"},
+   {"records":[{"record":record,"trusted_check":self.trusted}]})
+  self.assertEqual(len(plan["selected_classes"]),1)
+  self.assertEqual(len(plan["cached_classes"]),0)
+if __name__=="__main__":unittest.main(verbosity=2)
