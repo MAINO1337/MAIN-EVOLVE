@@ -28,6 +28,16 @@ class ShizukuDeviceControlClient(context: Context) {
         ).daemon(false).processNameSuffix("evolve_device_control").version(1)
     }
 
+    private fun clearBinding(expected: ServiceConnection, stopService: Boolean) {
+        synchronized(this) {
+            if (connection === expected) {
+                connection = null
+                remote = null
+            }
+        }
+        runCatching { Shizuku.unbindUserService(args, expected, stopService) }
+    }
+
     suspend fun service(): IDeviceControlService = mutex.withLock {
         remote?.let { return@withLock it }
         check(ShizukuTerminal().state() == ShizukuState.READY) {
@@ -37,46 +47,63 @@ class ShizukuDeviceControlClient(context: Context) {
             suspendCancellableCoroutine { continuation ->
                 val serviceConnection = object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-                        val service = IDeviceControlService.Stub.asInterface(binder)
-                        remote = service
-                        connection = this
-                        if (continuation.isActive) continuation.resume(service)
+                        val service = binder?.let { IDeviceControlService.Stub.asInterface(it) }
+                        if (!continuation.isActive || service == null) {
+                            clearBinding(this, false)
+                            if (continuation.isActive) continuation.resumeWithException(
+                                IllegalStateException("Shizuku returned an invalid UserService binder.")
+                            )
+                            return
+                        }
+                        synchronized(this@ShizukuDeviceControlClient) {
+                            if (connection !== this) {
+                                clearBinding(this, false)
+                                return
+                            }
+                            remote = service
+                        }
+                        continuation.resume(service)
                     }
 
                     override fun onServiceDisconnected(name: ComponentName?) {
-                        remote = null
+                        clearBinding(this, false)
                     }
 
                     override fun onBindingDied(name: ComponentName?) {
-                        remote = null
+                        clearBinding(this, true)
                     }
 
                     override fun onNullBinding(name: ComponentName?) {
-                        remote = null
+                        clearBinding(this, false)
                         if (continuation.isActive) continuation.resumeWithException(
                             IllegalStateException("Shizuku returned an empty UserService binding.")
                         )
                     }
                 }
-                connection = serviceConnection
+                synchronized(this@ShizukuDeviceControlClient) {
+                    connection = serviceConnection
+                    remote = null
+                }
                 try {
                     Shizuku.bindUserService(args, serviceConnection)
                 } catch (error: Exception) {
-                    connection = null
+                    clearBinding(serviceConnection, false)
                     if (continuation.isActive) continuation.resumeWithException(error)
                 }
                 continuation.invokeOnCancellation {
-                    runCatching { Shizuku.unbindUserService(args, serviceConnection, false) }
-                    if (connection === serviceConnection) connection = null
+                    clearBinding(serviceConnection, false)
                 }
             }
         }
     }
 
     fun close() {
-        val current = connection ?: return
-        connection = null
-        remote = null
+        val current = synchronized(this) {
+            val existing = connection
+            connection = null
+            remote = null
+            existing
+        } ?: return
         runCatching { Shizuku.unbindUserService(args, current, true) }
     }
 }
