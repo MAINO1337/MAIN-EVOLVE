@@ -38,7 +38,9 @@ def declarations(path,src,rel):
     for m in DECL.finditer(src):
         kind,name=m.group(1),m.group(2); n=seen[(kind,name)];seen[(kind,name)]+=1
         tail=re.sub(r"\s+"," ",src[m.end():m.end()+100].split("{",1)[0].split("=",1)[0]).strip()[:80]
-        q=(pkg+"." if pkg else "")+name+(f"#{n}" if n else "")+((":"+tail) if kind in ("fun","val","var") else "")
+        ordinal=f"#{n}" if n and kind not in ("fun","val","var") else ""
+        signature=(":"+tail) if kind in ("fun","val","var") else ""
+        q=(pkg+"." if pkg else "")+name+ordinal+signature
         rows.append({"id":stable(rel,kind,q),"path":rel,"kind":kind,"name":q,
                      "line":src.count("\n",0,m.start())+1,"independently_testable":False})
     if path.suffix==".xml":
