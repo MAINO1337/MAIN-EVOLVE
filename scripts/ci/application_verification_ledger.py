@@ -244,7 +244,12 @@ def main():
     ap.add_argument("--key-env",default="AVL_HMAC_KEY")
     args=ap.parse_args()
     cur=inventory()
-    baseline_payload=json.loads(args.baseline.read_text()) if args.baseline and args.baseline.exists() else None
+    baseline_payload=None
+    if args.baseline and args.baseline.exists():
+        try:
+            baseline_payload=json.loads(args.baseline.read_text())
+        except (OSError,json.JSONDecodeError) as exc:
+            print(f"AVL baseline unavailable or corrupt; fail-closed initial inventory: {exc}",file=sys.stderr)
     base=baseline_payload.get("inventory",baseline_payload) if isinstance(baseline_payload,dict) else baseline_payload
     pl=plan(cur,base,os.environ.get(args.key_env,""))
     obj={"inventory":cur,"plan":pl}
