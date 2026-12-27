@@ -33,15 +33,17 @@ android {
  }
  testOptions { unitTests.isIncludeAndroidResources = true }
 
+
+ compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+ kotlinOptions { jvmTarget = "17" }
+ room { schemaDirectory("$projectDir/schemas") }
+}
 tasks.withType<Test>().configureEach {
     // Robolectric's runtime artifacts default to repo1.maven.org, which is frequently
     // rate-limited in hosted CI. Use Maven Central's canonical endpoint instead.
     systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
 }
- compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
- kotlinOptions { jvmTarget = "17" }
- room { schemaDirectory("$projectDir/schemas") }
-}
+
 dependencies {
  val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
  implementation(composeBom)
