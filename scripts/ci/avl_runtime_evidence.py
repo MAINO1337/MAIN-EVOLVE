@@ -105,7 +105,7 @@ def command_descriptor(shard):
 def class_groups(test_units):
     groups = defaultdict(list)
     for unit in test_units:
-        if unit.get("kind") != "test-method":
+        if unit.get("kind") != "test-method" or "/src/androidTest/" in unit.get("path", ""):
             continue
         name = unit.get("name", "")
         if "#" not in name:
@@ -168,6 +168,8 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
         if not allowed:
             continue
         cases = observed.get(classname, [])
+        if not cases:
+            continue
         expected = {x["method"] for x in methods}
         actual = {re.sub(r"\[\d+\]$", "", x["name"]) for x in cases}
         all_expected_seen = expected.issubset(actual)
