@@ -64,14 +64,14 @@ def _command_version(command):
         return "unavailable"
 
 def parse_gradle_version(output):
-    match = re.search(r"(?m)^Gradle\\s+([^\\s]+)", output or "")
+    match = re.search(r"(?m)^Gradle\s+([^\s]+)", output or "")
     return match.group(1) if match else "unavailable"
 
 def _gradle_version():
     try:
         result = subprocess.run(["gradle", "--version"], capture_output=True,
                                 text=True, timeout=20, check=False)
-        return parse_gradle_version(result.stdout + "\\n" + result.stderr)
+        return parse_gradle_version(result.stdout + "\n" + result.stderr)
     except (OSError, subprocess.TimeoutExpired):
         return "unavailable"
 
