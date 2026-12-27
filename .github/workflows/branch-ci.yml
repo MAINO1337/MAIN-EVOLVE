@@ -37,12 +37,16 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Validate source configuration and JVM shard coverage
         run: python3 scripts/ci/ci_preflight.py --json-output app/build/ci-diagnostics/preflight.json
+      - name: Build fail-closed method-level test fingerprint inventory
+        run: python3 scripts/ci/test_unit_fingerprint.py --output app/build/ci-diagnostics/test-unit-fingerprint-plan.json
       - name: Upload preflight diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ci-preflight-${{ github.run_id }}
-          path: app/build/ci-diagnostics/preflight.json
+          path: |
+            app/build/ci-diagnostics/preflight.json
+            app/build/ci-diagnostics/test-unit-fingerprint-plan.json
           if-no-files-found: ignore
           retention-days: 14
 
