@@ -124,9 +124,13 @@ def _test_groups(units, android):
     return {k: sorted(v, key=lambda x: x["method"]) for k, v in groups.items()}
 
 
-def verify_jvm_record(record, manifest, classname, methods):
+def verify_jvm_record(record, manifest, classname, methods, source_sha, run_id, run_attempt):
     if not isinstance(record, dict) or record.get("integrity_sha256") != E.record_integrity(record):
         return False, "record-integrity"
+    if (record.get("source_sha") != source_sha or
+        str(record.get("workflow_run_id")) != str(run_id) or
+        str(record.get("workflow_run_attempt")) != str(run_attempt)):
+        return False, "record-source-or-run-provenance"
     if record.get("outcome") != "success" or any(record.get(k, 0) for k in ("failures", "errors", "skipped")):
         return False, "record-not-successful"
     if record.get("class") != classname or record.get("shard") != manifest.get("shard"):
@@ -198,7 +202,7 @@ def verify_jvm_shards(jvm_root, inventory, source_sha, run_id, run_attempt):
             continue
         shard_ok = True
         for classname, methods in expected_classes.items():
-            ok, reason = verify_jvm_record(records[classname], manifest, classname, methods)
+            ok, reason = verify_jvm_record(records[classname], manifest, classname, methods, source_sha, run_id, run_attempt)
             if not ok:
                 problems.append(f"{shard}/{classname}: {reason}")
                 shard_ok = False
@@ -342,6 +346,76 @@ def verify_junit_set(cases, expected, label):
     return summary
 
 
+def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt, scope, junit_root):
+    if not valid_integrity(manifest):
+        raise ValueError("Android AVL manifest integrity mismatch")
+    if (manifest.get("source_sha") != source_sha or
+        str(manifest.get("workflow_run_id")) != str(run_id) or
+        str(manifest.get("workflow_run_attempt")) != str(run_attempt) or
+        manifest.get("shard") != "android-instrumentation" or
+        manifest.get("scope") != scope):
+        raise ValueError("Android AVL source/run/attempt/scope provenance mismatch")
+    cases, _ = junit_cases(junit_root)
+    summary = case_summary(cases)
+    if manifest.get("junit_summary") != summary:
+        raise ValueError("Android AVL manifest JUnit summary does not match downloaded XML")
+    groups = _test_groups(inventory["units"], android=True)
+    package_filter = manifest.get("command", {}).get("package_filter", "")
+    selected = {
+        name: methods for name, methods in groups.items()
+        if not package_filter or name.startswith(package_filter + ".")
+    }
+    if scope in ("full", "full-main"):
+        selected = groups
+    if summary["tests"] == 0:
+        raise ValueError("Android JUnit XML contains no test cases")
+    verify_junit_set(cases, {
+        (name, method["method"])
+        for name, methods in selected.items() for method in methods
+    }, "Android instrumentation")
+    records = {x.get("class"): x for x in manifest.get("records", [])}
+    if set(records) != set(selected):
+        raise ValueError("Android evidence class set does not match selected instrumentation scope")
+    runtime, command = manifest.get("runtime"), manifest.get("command")
+    if not isinstance(runtime, dict) or not isinstance(command, dict):
+        raise ValueError("Android evidence runtime or command descriptor missing")
+    rh, ch = E.sha256_json(runtime), E.sha256_json(command)
+    for classname, methods in selected.items():
+        record = records[classname]
+        if record.get("integrity_sha256") != E.record_integrity(record):
+            raise ValueError(f"Android class evidence integrity mismatch: {classname}")
+        if (record.get("outcome") != "success" or
+            record.get("source_sha") != source_sha or
+            str(record.get("workflow_run_id")) != str(run_id) or
+            str(record.get("workflow_run_attempt")) != str(run_attempt) or
+            record.get("runtime_sha256") != rh or record.get("command_sha256") != ch):
+            raise ValueError(f"Android class provenance/outcome mismatch: {classname}")
+        expected_fp = E.sha256_json({
+            "schema": 1, "class": classname, "methods": methods,
+            "runtime_sha256": rh, "command_sha256": ch,
+        })
+        if record.get("fingerprint") != expected_fp:
+            raise ValueError(f"Android class fingerprint mismatch: {classname}")
+        method_results = {x.get("test_id"): x for x in record.get("method_results", [])}
+        if set(method_results) != {x["test_id"] for x in methods}:
+            raise ValueError(f"Android method result set mismatch: {classname}")
+        for method in methods:
+            item = method_results[method["test_id"]]
+            expected = E.sha256_json({
+                "test_id": method["test_id"],
+                "source_fingerprint": method["source_fingerprint"],
+                "runtime_sha256": rh,
+                "command_sha256": ch,
+            })
+            if item.get("fingerprint") != expected or item.get("outcome") != "success":
+                raise ValueError(f"Android method fingerprint/outcome mismatch: {classname}#{method['method']}")
+    expected_ids = {m["test_id"] for methods in groups.values() for m in methods}
+    state_ids = {x.get("unit_id") for x in manifest.get("unit_states", [])}
+    if state_ids != expected_ids:
+        raise ValueError("Android manifest does not report every inventoried instrumentation method")
+    return summary
+
+
 def consolidate(args):
     inventory = load_inventory(args.inventory)
     units = inventory["units"]
@@ -360,40 +434,32 @@ def consolidate(args):
     release_summary = verify_junit_set(release_cases, jvm_expected, "Release full-suite safety")
     if set(debug_summary["case_ids"]) != set(release_summary["case_ids"]):
         raise ValueError("Debug and Release JVM suites did not execute identical test cases")
-    android_manifest = build_android_evidence(
-        inventory, args.android_junit_root, args.source_sha,
-        args.instrumentation_run_id, args.instrumentation_run_attempt,
-        args.instrumentation_scope, {
-            "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
-            "ImageOS": "ubuntu-24.04", "JAVA_VERSION": "17",
-            "GRADLE_VERSION": "8.9", "ANDROID_API_LEVEL": "34",
-            "ANDROID_ABI": "x86_64", "ANDROID_TARGET": "default",
-            "INSTRUMENTATION_PACKAGE": args.instrumentation_package or "",
-        }
-    )
-    android_summary = android_manifest["junit_summary"]
     android_required = args.instrumentation_scope not in ("none", "not-required")
-    if android_required:
-        verify_junit_set(
-            junit_cases(args.android_junit_root)[0], android_expected,
-            "Android instrumentation"
+    android_evidence_path = Path(args.android_evidence) if args.android_evidence else None
+    if android_evidence_path and android_evidence_path.is_file():
+        android_manifest = json.loads(android_evidence_path.read_text(encoding="utf-8"))
+        android_summary = verify_android_manifest(
+            android_manifest, inventory, args.source_sha, args.instrumentation_run_id,
+            args.instrumentation_run_attempt, args.instrumentation_scope, args.android_junit_root
         )
-        if any(x["outcome"] != "success" for x in android_manifest["records"]):
-            raise ValueError("Android instrumentation contains incomplete class evidence")
-        if set(x["unit_id"] for x in android_manifest["unit_states"]) != {
-            x["id"] for x in units if x.get("kind") == "test-method" and "/src/androidTest/" in x.get("path", "")
-        }:
-            raise ValueError("Android evidence does not cover every inventoried instrumentation method")
-    elif android_summary["tests"]:
-        verify_junit_set(junit_cases(args.android_junit_root)[0], android_expected, "Android instrumentation")
+    elif android_required:
+        raise ValueError("Android instrumentation was required but its runtime-bound evidence artifact is missing")
     else:
-        for unit in units:
-            if unit.get("kind") == "test-method" and "/src/androidTest/" in unit.get("path", ""):
-                android_manifest["unit_states"].append({
-                    "unit_id": unit["id"], "path": unit["path"], "kind": "test-method",
-                    "verification_state": "UNTESTED", "execution_state": "NOT_EXECUTED",
-                    "coverage_scope": "android-instrumentation",
-                })
+        android_summary = case_summary([])
+        android_manifest = {
+            "schema": 1, "source_sha": args.source_sha,
+            "workflow_run_id": int(args.instrumentation_run_id),
+            "workflow_run_attempt": int(args.instrumentation_run_attempt),
+            "shard": "android-instrumentation", "scope": args.instrumentation_scope,
+            "runtime": None, "command": None, "records": [], "junit_summary": android_summary,
+            "unit_states": [{
+                "unit_id": unit["id"], "path": unit.get("path"), "kind": "test-method",
+                "verification_state": "UNTESTED", "execution_state": "NOT_EXECUTED",
+                "coverage_scope": "android-instrumentation",
+            } for unit in units if unit.get("kind") == "test-method" and "/src/androidTest/" in unit.get("path", "")],
+            "execution_state": "NOT_EXECUTED",
+        }
+        android_manifest["integrity_sha256"] = digest_json(android_manifest)
     test_states = {}
     for classname, info in jvm_verified.items():
         record = info["record"]
@@ -496,6 +562,7 @@ def main():
     parser.add_argument("--jvm-root", required=True)
     parser.add_argument("--release-junit-root", required=True)
     parser.add_argument("--android-junit-root", required=True)
+    parser.add_argument("--android-evidence", default="")
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--branch-run-id", required=True)
     parser.add_argument("--branch-run-attempt", required=True)
