@@ -132,20 +132,21 @@ def valid(r,key):
     sig=r.get("integrity_hmac_sha256")
     return bool(key and isinstance(sig,str) and hmac.compare_digest(sig,hmac.new(key.encode(),payload(r),hashlib.sha256).hexdigest()))
 def plan(current,baseline=None,key=""):
+    has_baseline=baseline is not None
     old=baseline or {"files":[],"edges":[],"evidence":[]};changed,affected=impact(old,current)
     evidence={(e.get("test_id"),e.get("fingerprint")):e for e in old.get("evidence",[]) if valid(e,key) and e.get("outcome")=="success"}
     tests=[u for u in current["units"] if u["kind"]=="test-method"];run=[];cached=[]
     for t in tests:
         ev=evidence.get((t["id"],t["fingerprint"])) if t["path"] not in affected else None
         if ev:cached.append({"test_id":t["id"],"fingerprint":t["fingerprint"],"verification_state":"TESTED","execution_state":"CACHED"})
-        else:run.append({"test_id":t["id"],"path":t["path"],"fingerprint":t["fingerprint"],"selector":t["name"],"verification_state":"INVALIDATED" if t["path"] in affected else "UNTESTED","execution_state":"PENDING"})
+        else:run.append({"test_id":t["id"],"path":t["path"],"fingerprint":t["fingerprint"],"selector":t["name"],"verification_state":"INVALIDATED" if has_baseline and t["path"] in affected else "UNTESTED","execution_state":"PENDING"})
     if current["uncertain_files"]:
         run=[{"test_id":t["id"],"path":t["path"],"fingerprint":t["fingerprint"],"selector":t["name"],"verification_state":"INVALIDATED","execution_state":"PENDING"} for t in tests];cached=[]
     cached_by_id={x["test_id"]:x for x in cached}
     for unit in current["units"]:
-        unit["verification_state"]="INVALIDATED" if unit["path"] in affected else "UNTESTED"
+        unit["verification_state"]="INVALIDATED" if has_baseline and unit["path"] in affected else "UNTESTED"
         unit["execution_state"]="CACHED" if unit.get("kind")=="test-method" and unit["id"] in cached_by_id else "NOT_EXECUTED"
-    return {"changed_paths":sorted(changed),"affected_paths":sorted(affected),"selected_tests":run,"cached_tests":cached,"selection_mode":"full-fallback" if current["uncertain_files"] else "dependency-impact","warning":"Method selectors are planning metadata; runner isolation/selection must be proven before selective execution is enabled."}
+    return {"changed_paths":sorted(changed),"affected_paths":sorted(affected),"selected_tests":run,"cached_tests":cached,"selection_mode":"full-fallback" if current["uncertain_files"] else ("dependency-impact" if has_baseline else "initial-full"),"warning":"Method selectors are planning metadata; runner isolation/selection must be proven before selective execution is enabled."}
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--output",type=Path)
