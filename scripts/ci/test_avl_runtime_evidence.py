@@ -114,6 +114,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
    {"kind":"test-method","id":"t1","name":"com.maino.evolve.engine.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
    {"kind":"test-method","id":"t2","name":"com.maino.evolve.engine.EngineTest#rejects","fingerprint":"f2","path":"EngineTest.kt"},
    {"kind":"test-method","id":"android","name":"com.maino.evolve.engine.EngineTest#instrumented","fingerprint":"f3","path":"app/src/androidTest/java/EngineTest.kt"},
+   {"kind":"file","id":"file1","path":"EngineTest.kt"},
   ]
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/"TEST-EngineTest.xml"
@@ -124,6 +125,11 @@ class RuntimeEvidenceTests(unittest.TestCase):
    self.assertEqual(len(manifest["records"][0]["method_results"]),2)
    self.assertTrue(all(x["outcome"]=="success" for x in manifest["records"][0]["method_results"]))
    self.assertNotIn("android",manifest["records"][0]["test_ids"])
+   unit_states={x["unit_id"]:x for x in manifest["unit_states"]}
+   self.assertEqual(unit_states["t1"]["verification_state"],"TESTED")
+   self.assertEqual(unit_states["t1"]["execution_state"],"EXECUTED")
+   self.assertEqual(unit_states["file1"]["verification_state"],"TESTED")
+   self.assertEqual(unit_states["android"]["verification_state"],"UNTESTED")
  def test_junit_missing_method_or_skipped_test_is_not_evidence(self):
   units=[
    {"kind":"test-method","id":"t1","name":"com.maino.evolve.engine.EngineTest#works","fingerprint":"f1","path":"EngineTest.kt"},
@@ -135,6 +141,8 @@ class RuntimeEvidenceTests(unittest.TestCase):
    record=A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)["records"][0]
    self.assertEqual(record["outcome"],"incomplete")
    self.assertEqual({x["method"]:x["outcome"] for x in record["method_results"]}["rejects"],"incomplete")
+   unit_states={x["unit_id"]:x for x in A.build_evidence(units,d,"engine",self.runtime,self.command,"abc123",123,1)["unit_states"]}
+   self.assertEqual(unit_states["t2"]["verification_state"],"INVALIDATED")
  def test_manifest_corruption_is_rejected_on_restore(self):
   manifest={"schema":1,"records":[]}
   manifest["integrity_sha256"]=A.sha256_json(manifest)
