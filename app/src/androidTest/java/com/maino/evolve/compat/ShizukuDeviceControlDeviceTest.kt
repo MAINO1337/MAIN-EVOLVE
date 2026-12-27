@@ -84,19 +84,27 @@ class ShizukuDeviceControlDeviceTest {
         assumeTrue("Set instrumentation argument allowRadioToggle=true to permit temporary Wi-Fi changes.",
             args.getString("allowRadioToggle") == "true")
         val engine = engine()
+        var original: String? = null
         try {
-            val original = engine.getWifiState()
+            original = engine.getWifiState()
             assumeTrue("Cannot safely restore an unknown initial Wi-Fi state.", original in setOf("ENABLED", "DISABLED"))
             val targetEnabled = original != "ENABLED"
             val changed = engine.setWifiEnabled(targetEnabled)
             assertTrue("Wi-Fi change was not independently verified: ${changed.message}", changed.success)
             assertEquals(if (targetEnabled) "ENABLED" else "DISABLED", changed.afterState)
-
-            val restored = engine.setWifiEnabled(original == "ENABLED")
-            assertTrue("Wi-Fi restoration failed: ${restored.message}", restored.success)
-            assertEquals(original, engine.getWifiState())
         } finally {
-            engine.close()
+            try {
+                if (original in setOf("ENABLED", "DISABLED")) {
+                    val current = engine.getWifiState()
+                    if (current != original) {
+                        val restored = engine.setWifiEnabled(original == "ENABLED")
+                        assertTrue("Wi-Fi restoration failed: ${restored.message}", restored.success)
+                    }
+                    assertEquals(original, engine.getWifiState())
+                }
+            } finally {
+                engine.close()
+            }
         }
     }
 
@@ -106,19 +114,27 @@ class ShizukuDeviceControlDeviceTest {
         assumeTrue("Set instrumentation argument allowRadioToggle=true to permit temporary Bluetooth changes.",
             args.getString("allowRadioToggle") == "true")
         val engine = engine()
+        var original: String? = null
         try {
-            val original = engine.getBluetoothState()
+            original = engine.getBluetoothState()
             assumeTrue("Cannot safely restore an unknown initial Bluetooth state.", original in setOf("ENABLED", "DISABLED"))
             val targetEnabled = original != "ENABLED"
             val changed = engine.setBluetoothEnabled(targetEnabled)
             assertTrue("Bluetooth change was not independently verified: ${changed.message}", changed.success)
             assertEquals(if (targetEnabled) "ENABLED" else "DISABLED", changed.afterState)
-
-            val restored = engine.setBluetoothEnabled(original == "ENABLED")
-            assertTrue("Bluetooth restoration failed: ${restored.message}", restored.success)
-            assertEquals(original, engine.getBluetoothState())
         } finally {
-            engine.close()
+            try {
+                if (original in setOf("ENABLED", "DISABLED")) {
+                    val current = engine.getBluetoothState()
+                    if (current != original) {
+                        val restored = engine.setBluetoothEnabled(original == "ENABLED")
+                        assertTrue("Bluetooth restoration failed: ${restored.message}", restored.success)
+                    }
+                    assertEquals(original, engine.getBluetoothState())
+                }
+            } finally {
+                engine.close()
+            }
         }
     }
 
