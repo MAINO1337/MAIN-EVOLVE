@@ -15,7 +15,7 @@ IMP=re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)",re.M)
 DECL=re.compile(r"(?m)^\s*(?:(?:public|protected|private|internal|open|final|abstract|override|suspend|inline|data|sealed|enum|annotation|external|operator|infix|tailrec|const)\s+)*(class|interface|object|fun|val|var|record)\s+([A-Za-z_$][\w$]*)")
 TEST=re.compile(r"@(?:org\.junit\.)?Test(?:\([^)]*\))?\s+(?:@[A-Za-z_.]+\s+)*(?:suspend\s+)?fun\s+(`([^`]+)`|([A-Za-z_]\w*))\s*\(")
 JAVA_TEST=re.compile(r"@(?:org\.junit\.)?Test(?:\([^)]*\))?\s+(?:(?:public|protected|private|static|final|synchronized)\s+)*(?:void|[A-Za-z_$][\w$<>.?\[\]]*)\s+([A-Za-z_$][\w$]*)\s*\(")
-JAVA_METHOD=re.compile(r"(?m)^\s*(?:(?:public|protected|private|static|final|abstract|synchronized|native|default|strictfp)\s+)*(?:<[^>\n]+>\s+)?(void|[A-Za-z_$][\w$<>.?\[\]]*)\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*(?:throws\s+[^;{]+)?[;{]")
+JAVA_METHOD=re.compile(r"(?m)^\s*(?:@[A-Za-z_$][\w$.]*(?:\([^)]*\))?\s*)*(?:(?:public|protected|private|static|final|abstract|synchronized|native|default|strictfp)\s+)*(?:<[^>\n]+>\s+)?(void|[A-Za-z_$][\w$<>.?\[\]]*)\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*(?:throws\s+[^;{]+)?[;{]")
 
 def digest(b): return hashlib.sha256(b).hexdigest()
 def stable(path,kind,name): return kind+":"+digest((path+"\0"+kind+"\0"+name).encode())[:24]
