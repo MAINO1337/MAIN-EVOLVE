@@ -170,6 +170,14 @@ class RuntimeEvidenceTests(unittest.TestCase):
   self.assertEqual(states["id1"]["execution_state"],"CACHED")
   self.assertEqual(states["file1"]["verification_state"],"TESTED")
   self.assertEqual(states["file1"]["execution_state"],"CACHED")
+ def test_unrelated_test_units_are_scoped_to_their_own_shard(self):
+  unit={"id":"data-test","kind":"test-method","name":"com.maino.evolve.data.DatabaseTest#loads",
+        "path":"app/src/test/java/com/maino/evolve/data/DatabaseTest.kt"}
+  plan=A.build_class_plan([unit],"engine",self.runtime,self.command)
+  state=plan["unit_states"][0]
+  self.assertEqual(state["verification_state"],"UNTESTED")
+  self.assertEqual(state["execution_state"],"NOT_EXECUTED")
+  self.assertEqual(state["coverage_scope"],"data")
  def test_missing_evidence_is_untested_and_changed_unit_invalidated(self):
   all_units=self.units+[{"id":"file1","path":"EngineTest.kt","kind":"file"}]
   plan=A.build_class_plan(all_units,"engine",self.runtime,self.command)
