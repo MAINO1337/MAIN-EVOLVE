@@ -26,10 +26,7 @@
    </intent-filter>
    <meta-data android:name="android.accessibilityservice" android:resource="@xml/portal_accessibility_service" />
   </service>
-  <activity android:name=".network.PortalStepApprovalActivity"
-   android:exported="false"
-   android:excludeFromRecents="true"
-   android:theme="@android:style/Theme.Material.Dialog.Alert" />
+  <receiver android:name=".network.PortalStepApprovalReceiver" android:exported="false" />
   <service android:name=".observer.DeviceObservationService" android:exported="false" android:foregroundServiceType="specialUse">
    <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local observation of network, power, display and optional foreground app package names for offline automation learning; no screen content or messages." />
   </service>

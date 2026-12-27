@@ -10,16 +10,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.app.NotificationCompat
+import com.maino.evolve.observer.DeviceObservationService
 import java.util.Locale
 
 /**
- * Observes only allowlisted captive-portal/browser packages. It never reads form values,
- * checks consent boxes or activates controls until the user approves that individual action.
+ * Observes allowlisted captive-portal/browser packages. The notification action itself is
+ * the explicit per-step user approval. Terms, privacy checkboxes and credential fields are
+ * never changed or submitted automatically.
  */
 class PortalAccessibilityService : AccessibilityService() {
     private val allowedPackages = setOf(
@@ -35,6 +39,8 @@ class PortalAccessibilityService : AccessibilityService() {
     private var capturedAt = 0L
     private var lastActivationAt: Long? = null
     private var lastPromptAt = 0L
+    private var lastApprovedPackage: String? = null
+    private var lastApprovedAt = 0L
     private lateinit var notificationManager: NotificationManager
 
     override fun onServiceConnected() {
@@ -55,20 +61,39 @@ class PortalAccessibilityService : AccessibilityService() {
         if (event == null || (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                 event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) return
         val packageName = event.packageName?.toString() ?: return
+
+        // Keep the candidate alive while the user opens the notification shade or our
+        // app's notification action is dispatched. Neither action changes the portal tree.
+        if (packageName == applicationContext.packageName || packageName == SYSTEM_UI_PACKAGE) return
         if (packageName !in allowedPackages) {
+            clearPending()
+            lastApprovedPackage = null
+            lastApprovedAt = 0L
+            return
+        }
+
+        val root = try { rootInActiveWindow } catch (_: RuntimeException) { null } ?: return
+        val found = findAction(root, 0, intArrayOf(0))
+        if (found == null) {
             clearPending()
             return
         }
-        val root = try { rootInActiveWindow } catch (_: RuntimeException) { null } ?: return
-        clearPending()
-        val found = findAction(root, 0, intArrayOf(0))
-        if (found != null) {
-            pendingNode = found.first
-            pendingPackage = packageName
-            pendingLabel = found.second.take(80)
-            capturedAt = SystemClock.elapsedRealtime()
-            promptForApproval()
+
+        val label = found.second.take(80)
+        val now = SystemClock.elapsedRealtime()
+        if (pendingNode != null && pendingPackage == packageName &&
+            pendingLabel == label && now - capturedAt <= ACTION_MAX_AGE_MS
+        ) {
+            found.first.recycle()
+            return
         }
+
+        clearPending()
+        pendingNode = found.first
+        pendingPackage = packageName
+        pendingLabel = label
+        capturedAt = now
+        promptForApproval()
     }
 
     private fun findAction(
@@ -103,8 +128,8 @@ class PortalAccessibilityService : AccessibilityService() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         if (!notificationManager.areNotificationsEnabled()) return
         lastPromptAt = now
-        val approvalIntent = Intent(this, PortalStepApprovalActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(
+        val approvalIntent = Intent(this, PortalStepApprovalReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
             this, APPROVAL_REQUEST_CODE, approvalIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -113,10 +138,10 @@ class PortalAccessibilityService : AccessibilityService() {
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Wi-Fi sign-in needs your approval")
-                .setContentText("Review one visible portal navigation button. No terms or credentials will be submitted.")
+                .setContentText("Activate “$pendingLabel” once. Terms and credentials are never changed automatically.")
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
-                .addAction(android.R.drawable.ic_menu_view, "Review action", pendingIntent)
+                .addAction(android.R.drawable.ic_menu_view, "Approve once", pendingIntent)
                 .build()
         )
     }
@@ -133,6 +158,7 @@ class PortalAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         clearPending()
+        lastApprovedPackage = null
         if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
@@ -150,9 +176,28 @@ class PortalAccessibilityService : AccessibilityService() {
             return false
         }
         val activated = try { node.performAction(AccessibilityNodeInfo.ACTION_CLICK) } catch (_: RuntimeException) { false }
-        if (activated) lastActivationAt = now
+        if (activated) {
+            lastActivationAt = now
+            lastApprovedPackage = packageName
+            lastApprovedAt = now
+            DeviceObservationService.requestImmediateWifiProbe()
+        }
         clearPending()
         return activated
+    }
+
+    private fun dismissApprovedPortal() {
+        val approvedPackage = lastApprovedPackage ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (approvedPackage !in allowedPackages || now - lastApprovedAt > DISMISS_WINDOW_MS) {
+            lastApprovedPackage = null
+            lastApprovedAt = 0L
+            return
+        }
+        if (performGlobalAction(GLOBAL_ACTION_BACK)) {
+            lastApprovedPackage = null
+            lastApprovedAt = 0L
+        }
     }
 
     companion object {
@@ -163,6 +208,8 @@ class PortalAccessibilityService : AccessibilityService() {
         private const val MAX_NODES = 400
         private const val PROMPT_COOLDOWN_MS = 1_500L
         private const val ACTION_MAX_AGE_MS = 30_000L
+        private const val DISMISS_WINDOW_MS = 60_000L
+        private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
         @Volatile private var activeInstance: PortalAccessibilityService? = null
 
         fun isEnabled(context: Context): Boolean {
@@ -173,7 +220,14 @@ class PortalAccessibilityService : AccessibilityService() {
             return configured.split(':').any { ComponentName.unflattenFromString(it.trim()) == target }
         }
 
-        fun pendingActionLabel(): String = activeInstance?.pendingLabel.orEmpty()
         fun approvePendingAction(): Boolean = activeInstance?.activatePendingAction() ?: false
+
+        /** Close only the portal page for which the user explicitly approved a step. */
+        fun dismissPortalIfValidated() {
+            val service = activeInstance ?: return
+            Handler(Looper.getMainLooper()).post {
+                if (activeInstance === service) service.dismissApprovedPortal()
+            }
+        }
     }
 }

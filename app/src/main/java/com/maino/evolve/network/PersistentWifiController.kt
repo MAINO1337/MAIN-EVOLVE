@@ -9,11 +9,13 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import java.io.Closeable
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +50,7 @@ class PersistentWifiController(
     private val started = AtomicBoolean(false)
     private val recovering = AtomicBoolean(false)
     private val currentWifi = AtomicReference<Network?>(null)
+    private val lastPortalLaunchAt = AtomicLong(0L)
     private var watchdog: Job? = null
     private var recoveryJob: Job? = null
     private var lastHealth: WifiHealth? = null
@@ -148,6 +151,15 @@ class PersistentWifiController(
         }
     }
 
+    /** Re-run the HTTP 204 probe immediately after a user-approved portal navigation action. */
+    fun requestImmediateProbe() {
+        if (!started.get()) return
+        val network = currentWifi.get() ?: return
+        scope.launch {
+            if (started.get() && currentWifi.get() == network) inspect(network)
+        }
+    }
+
     private suspend fun inspect(network: Network) {
         val capabilities = connectivity.getNetworkCapabilities(network)
         if (capabilities == null) {
@@ -182,6 +194,12 @@ class PersistentWifiController(
 
     private fun launchSystemPortal(network: Network) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val now = SystemClock.elapsedRealtime()
+        while (true) {
+            val previous = lastPortalLaunchAt.get()
+            if (previous > 0L && now - previous < PORTAL_LAUNCH_COOLDOWN_MS) return
+            if (lastPortalLaunchAt.compareAndSet(previous, now)) break
+        }
         try {
             appContext.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             onDiagnostic("Android Wi-Fi settings opened. Use the system Sign in to Wi-Fi notification; terms and credential submission require user confirmation.")
@@ -283,5 +301,6 @@ class PersistentWifiController(
 
     companion object {
         private const val PROBE_URL = "http://connectivitycheck.gstatic.com/generate_204"
+        private const val PORTAL_LAUNCH_COOLDOWN_MS = 20_000L
     }
 }

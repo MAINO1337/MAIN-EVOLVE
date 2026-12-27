@@ -14,6 +14,7 @@ import com.maino.evolve.data.EvolveDatabase
 import com.maino.evolve.data.EventRepository
 import com.maino.evolve.data.WifiSessionJournal
 import com.maino.evolve.network.PersistentWifiController
+import com.maino.evolve.network.PortalAccessibilityService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +32,7 @@ class DeviceObservationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         createNotificationChannel()
         val database = EvolveDatabase.getInstance(applicationContext)
         val repository = EventRepository(database.eventDao())
@@ -85,6 +87,7 @@ class DeviceObservationService : Service() {
                         context = applicationContext,
                         onSessionValidated = { timestamp ->
                             serviceScope.launch { sessionJournal.onValidated(timestamp) }
+                            PortalAccessibilityService.dismissPortalIfValidated()
                         },
                         onSessionEnded = { reason, timestamp ->
                             serviceScope.launch { sessionJournal.onEnded(reason, timestamp) }
@@ -107,6 +110,7 @@ class DeviceObservationService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         if (::networkObserver.isInitialized) networkObserver.stop()
         if (::systemSignalObserver.isInitialized) systemSignalObserver.stop()
         if (::usageActivityObserver.isInitialized) usageActivityObserver.close()
@@ -163,6 +167,13 @@ class DeviceObservationService : Service() {
     }
 
     companion object {
+        @Volatile private var activeInstance: DeviceObservationService? = null
+
+        /** Request an immediate Wi-Fi-bound probe after a user-approved portal step. */
+        fun requestImmediateWifiProbe() {
+            activeInstance?.wifiController?.requestImmediateProbe()
+        }
+
         const val ACTION_START = "com.maino.evolve.action.START_OBSERVATION"
         const val ACTION_STOP = "com.maino.evolve.action.STOP_OBSERVATION"
         private const val CHANNEL_ID = "maino_evolve_observation"

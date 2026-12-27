@@ -60,6 +60,14 @@ class WifiSessionRobolectricTest {
         assertEquals("CAPTIVE_PORTAL", row.endReason)
     }
 
+    @Test fun portalApprovalReceiverIsNotExported() {
+        val info = context.packageManager.getReceiverInfo(
+            ComponentName(context, PortalStepApprovalReceiver::class.java),
+            PackageManager.GET_META_DATA
+        )
+        assertFalse(info.exported)
+    }
+
     @Test fun portalTermsAndCredentialsRequireExplicitUserInput() {
         assertFalse(WifiRecoveryPolicy.maySubmitPortalForm(false, true))
         assertFalse(WifiRecoveryPolicy.maySubmitPortalForm(true, false))
