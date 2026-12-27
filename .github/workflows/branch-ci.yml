@@ -21,6 +21,7 @@ concurrency:
 permissions:
   contents: read
   checks: write
+  actions: read
 jobs:
   ci-preflight:
     name: Fast source and CI preflight
