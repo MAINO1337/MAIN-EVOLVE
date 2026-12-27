@@ -165,6 +165,11 @@ PY
     echo "::warning::Initial instrumentation run failed; retrying ${#failed_classes[@]} failed test class(es) without rebooting the emulator."
     retry_failed=0
     for test_class in "${failed_classes[@]}"; do
+      if [[ "$test_class" == *".ShizukuDeviceControlDeviceTest" ]]; then
+        echo "::error::Shizuku authorization/Binder integration failures are not auto-retried; preserving the original evidence."
+        retry_failed=1
+        continue
+      fi
       echo "::group::Targeted instrumentation retry: $test_class"
       adb shell pm clear com.maino.evolve >/dev/null 2>&1 || true
       set +e
