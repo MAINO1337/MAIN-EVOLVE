@@ -109,7 +109,7 @@ shizuku_ready=false
 shizuku_server_pid=""
 manager_binder_delivery=""
 for attempt in $(seq 1 60); do
-  shizuku_server_pid="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\\r' | awk '{print $1}' || true)"
+  shizuku_server_pid="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
   manager_binder_delivery="$(adb logcat -d -v brief -s Service:I 2>/dev/null | grep -F "send binder to user app $SHIZUKU_PACKAGE" | tail -n 1 || true)"
   if [ -n "$shizuku_server_pid" ] && [ -n "$manager_binder_delivery" ]; then
     shizuku_ready=true
@@ -128,7 +128,7 @@ if [ "$shizuku_ready" != "true" ]; then
   exit 1
 fi
 adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/server.log" 2>&1 || true
-printf 'manager_version=%s\\nmanager_package=%s\\nserver_pid=%s\\nmanager_binder_delivery=confirmed\\npermission_authorization=awaiting_real_manager_confirmation_ui\\n' \\
+printf 'manager_version=%s\nmanager_package=%s\nserver_pid=%s\nmanager_binder_delivery=confirmed\npermission_authorization=awaiting_real_manager_confirmation_ui\n' \\
   "$installed_version" "$SHIZUKU_PACKAGE" "$shizuku_server_pid" > "$SHIZUKU_DIAGNOSTICS/setup-state.txt"
 echo "Shizuku server is running and its Manager Binder handoff is confirmed. The EVOLVE instrumentation test must still obtain real authorization through Shizuku Manager's confirmation UI."
 
