@@ -230,7 +230,7 @@ jobs:
             automation) task=":app:testDebugUnitTest"; filter="com.maino.evolve.automation.*" ;;
             data) task=":app:testDebugUnitTest"; filter="com.maino.evolve.data.*" ;;
             engine) task=":app:testDebugUnitTest"; filter="com.maino.evolve.engine.*" ;;
-            observer-terminal) task=":app:testDebugUnitTest"; filter="com.maino.evolve.observer.*;com.maino.evolve.terminal.*" ;;
+            observer-terminal) task=":app:testDebugUnitTest"; filter="com.maino.evolve.observer.*;com.maino.evolve.terminal.*;com.maino.evolve.network.*" ;;
             gradle-check) task=":app:testReleaseUnitTest"; filter="FULL_RELEASE_SUITE" ;;
             *) echo "::error::Unknown JVM shard $shard"; exit 2 ;;
           esac
