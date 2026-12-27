@@ -186,7 +186,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
   self.assertEqual(states["file1"]["execution_state"],"CACHED")
  def test_unrelated_test_units_are_scoped_to_their_own_shard(self):
   unit={"id":"data-test","kind":"test-method","name":"com.maino.evolve.data.DatabaseTest#loads",
-        "path":"app/src/test/java/com/maino/evolve/data/DatabaseTest.kt"}
+        "path":"app/src/test/java/com/maino/evolve/data/DatabaseTest.kt","fingerprint":"data-fingerprint"}
   plan=A.build_class_plan([unit],"engine",self.runtime,self.command)
   state=plan["unit_states"][0]
   self.assertEqual(state["verification_state"],"UNTESTED")
