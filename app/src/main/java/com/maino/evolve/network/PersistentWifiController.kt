@@ -1,6 +1,7 @@
 package com.maino.evolve.network
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -8,6 +9,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import java.io.Closeable
 import java.net.HttpURLConnection
 import java.net.URL
@@ -180,8 +182,8 @@ class PersistentWifiController(
     private fun launchSystemPortal(network: Network) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         try {
-            connectivity.startCaptivePortalApp(network)
-            onDiagnostic("Android captive-portal sign-in UI requested. Terms and credential submission require user confirmation.")
+            appContext.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            onDiagnostic("Android Wi-Fi settings opened. Use the system Sign in to Wi-Fi notification; terms and credential submission require user confirmation.")
         } catch (error: SecurityException) {
             onDiagnostic("Android denied captive-portal UI launch: " + error.javaClass.simpleName)
         } catch (error: RuntimeException) {
@@ -196,7 +198,8 @@ class PersistentWifiController(
             onDiagnostic("Starting saved-network recovery: $reason")
             var attempt = 0
             try {
-                while (isActive && started.get() && currentWifi.get() == null) {
+                val recoveryDeadline = System.currentTimeMillis() + 60_000L
+                while (isActive && started.get() && currentWifi.get() == null && System.currentTimeMillis() < recoveryDeadline) {
                     val requested = try {
                         wifi.reconnect()
                     } catch (error: SecurityException) {
@@ -214,6 +217,7 @@ class PersistentWifiController(
             } finally {
                 recovering.set(false)
                 releaseRecoveryLocks()
+                if (currentWifi.get() == null) onDiagnostic("Bounded 60-second recovery window ended; watchdog will reassess later.")
             }
         }
     }
@@ -237,7 +241,7 @@ class PersistentWifiController(
                     setReferenceCounted(false)
                 }
             }
-            wifiLock?.let { if (!it.isHeld) it.acquire(60_000L) }
+            wifiLock?.let { if (!it.isHeld) it.acquire() }
             if (wakeLock == null) {
                 wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "maino-evolve:wifi-recovery").apply {
                     setReferenceCounted(false)
