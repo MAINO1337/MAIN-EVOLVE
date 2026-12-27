@@ -7,8 +7,11 @@ P=Path(__file__).with_name("avl_runtime_evidence.py")
 S=importlib.util.spec_from_file_location("avl_runtime_evidence",P)
 A=importlib.util.module_from_spec(S);S.loader.exec_module(A)
 
-def successful_method_results(methods):
- return [{"test_id":x["test_id"],"method":x["method"],"fingerprint":"method-fp",
+def successful_method_results(methods,runtime,command):
+ runtime_hash=A.sha256_json(runtime);command_hash=A.sha256_json(command)
+ return [{"test_id":x["test_id"],"method":x["method"],
+  "fingerprint":A.sha256_json({"test_id":x["test_id"],"source_fingerprint":x["source_fingerprint"],
+   "runtime_sha256":runtime_hash,"command_sha256":command_hash}),
   "outcome":"success","observed_cases":1,"failures":0,"errors":0,"skipped":0} for x in methods]
 
 class RuntimeEvidenceTests(unittest.TestCase):
@@ -45,7 +48,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
  def test_missing_or_untrusted_provenance_never_reuses(self):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
-  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods),"outcome":"success",
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods,self.runtime,self.command),"outcome":"success",
    "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -58,7 +61,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
   fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
   record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,
    "test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),
-   "method_results":successful_method_results(methods)[:-1],"outcome":"success",
+   "method_results":successful_method_results(methods,self.runtime,self.command)[:-1],"outcome":"success",
    "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -82,7 +85,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
  def test_unobserved_exact_class_evidence_is_carried_forward(self):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
-  record={"class":"com.maino.evolve.engine.EngineTest","test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods),
+  record={"class":"com.maino.evolve.engine.EngineTest","test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods,self.runtime,self.command),
    "fingerprint":fp,"runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "outcome":"success","expected_methods":2,"observed_cases":2,"failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -104,7 +107,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   old=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
   fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,old,self.command)
-  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods),"outcome":"success",
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods,self.runtime,self.command),"outcome":"success",
    "runtime_sha256":A.sha256_json(old),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -155,7 +158,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
  def test_verified_success_restores_as_cached(self):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
-  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods),"outcome":"success",
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,"test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods,self.runtime,self.command),"outcome":"success",
    "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
@@ -200,7 +203,7 @@ class RuntimeEvidenceTests(unittest.TestCase):
  def test_unrelated_runtime_or_command_never_matches_evidence(self):
   methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
   record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command),
-   "test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods),"outcome":"success","runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
+   "test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),"method_results":successful_method_results(methods,self.runtime,self.command),"outcome":"success","runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
   plan=A.build_class_plan(self.units,"engine",self.runtime,{**self.command,"task":":app:testReleaseUnitTest"},
