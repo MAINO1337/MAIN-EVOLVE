@@ -24,7 +24,7 @@ assert isinstance(plan.get("selected_classes"),list)
 assert isinstance(plan.get("cached_classes"),list)
 assert isinstance(plan.get("requires_package_fallback"),bool)
 for item in plan["selected_classes"]+plan["cached_classes"]:
-    assert re.fullmatch(r"[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*",item.get("selector",""))
+    assert re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*",item.get("selector",""))
 PY
 then
     mapfile -t selected_classes < <(python3 - "${AVL_CLASS_PLAN_FILE}" <<'PY'
