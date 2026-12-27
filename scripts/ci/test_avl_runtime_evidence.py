@@ -19,6 +19,8 @@ class RuntimeEvidenceTests(unittest.TestCase):
   self.trusted={"app_slug":"github-actions","check_conclusion":"success","check_title":"AVL evidence manifest v1",
    "workflow_event":"push","workflow_branch":"main","workflow_conclusion":"success",
    "workflow_head_sha":"abc123","workflow_id_matches":True,"manifest_integrity_valid":True}
+ def test_gradle_runtime_parser_skips_banner_separators(self):
+  self.assertEqual(A.parse_gradle_version("------------------------------------------------------------\\nGradle 8.9\\nBuild time: ..."),"8.9")
  def test_runtime_changes_invalidate_fingerprint(self):
   a=A.runtime_descriptor("engine",self.env,root=Path(__file__).parent)
   changed={**self.env,"JAVA_VERSION":"21.0.1"}
