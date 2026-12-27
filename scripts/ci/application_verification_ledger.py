@@ -13,7 +13,7 @@ SUFFIXES={".kt",".java",".xml",".kts",".gradle",".sql",".toml",".properties",".j
 PKG=re.compile(r"^\s*package\s+([\w.]+)",re.M)
 IMP=re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)",re.M)
 DECL=re.compile(r"(?m)^\s*(?:(?:public|protected|private|internal|open|final|abstract|override|suspend|inline|data|sealed|enum|annotation|external|operator|infix|tailrec|const)\s+)*(class|interface|object|fun|val|var|record)\s+([A-Za-z_$][\w$]*)")
-TEST=re.compile(r"@(?:org\.junit\.)?Test(?:\([^)]*\))?\s+(?:@[A-Za-z_.]+\s+)*(?:suspend\s+)?fun\s+([A-Za-z_]\w*)\s*\(")
+TEST=re.compile(r"@(?:org\.junit\.)?Test(?:\([^)]*\))?\s+(?:@[A-Za-z_.]+\s+)*(?:suspend\s+)?fun\s+(`([^`]+)`|([A-Za-z_]\w*))\s*\(")
 JAVA_TEST=re.compile(r"@(?:org\.junit\.)?Test(?:\([^)]*\))?\s+(?:(?:public|protected|private|static|final|synchronized)\s+)*(?:void|[A-Za-z_$][\w$<>.?\[\]]*)\s+([A-Za-z_$][\w$]*)\s*\(")
 
 def digest(b): return hashlib.sha256(b).hexdigest()
@@ -71,7 +71,7 @@ def inventory(root=ROOT):
             src=raw.decode("utf-8","replace");units.extend({**d,"category":cat,"fingerprint":fp} for d in declarations(p,src,rel))
             if "/src/test/" in rel or "/src/androidTest/" in rel:
                 pm=PKG.search(src); cm=re.search(r"\bclass\s+(\w+)",src); cls=(pm.group(1)+"." if pm else "")+(cm.group(1) if cm else p.stem)
-                methods=TEST.findall(src) if p.suffix==".kt" else JAVA_TEST.findall(src)
+                methods=[m.group(2) or m.group(3) for m in TEST.finditer(src)] if p.suffix==".kt" else JAVA_TEST.findall(src)
                 annotation_count=len(re.findall(r"@(?:org\.junit\.)?Test\b",src))
                 if annotation_count != len(methods):
                     raise ValueError(f"Fail-closed AVL test discovery: {annotation_count} @Test annotations but {len(methods)} recognised methods in {rel}")
