@@ -148,6 +148,23 @@ fi
 # that process: grant in the first instrumentation pass, revoke from the host via
 # the official Manager UI, then start a fresh instrumentation process for fallback.
 if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
+  # Android Gradle Plugin's connected test runner removes the target APK after
+  # instrumentation. Reinstall the exact debug APK before the host-side Manager
+  # revocation so the Manager can resolve the same package and its saved grant.
+  app_apk="app/build/outputs/apk/debug/app-debug.apk"
+  if [[ ! -s "$app_apk" ]]; then
+    echo "::error::Expected debug APK is missing after connected instrumentation: $app_apk"
+    result=1
+  elif ! adb install -r "$app_apk"; then
+    echo "::error::Could not reinstall MAINO EVOLVE after Gradle instrumentation cleanup."
+    result=1
+  elif ! adb shell pm path com.maino.evolve >/dev/null; then
+    echo "::error::MAINO EVOLVE package is still unavailable after APK reinstall."
+    result=1
+  fi
+fi
+
+if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
   android_results="app/build/outputs/androidTest-results/connected/debug"
   grant_results="${RUNNER_TEMP:-/tmp}/maino-android-results-before-shizuku-revocation"
   post_results="${RUNNER_TEMP:-/tmp}/maino-android-results-after-shizuku-revocation"
