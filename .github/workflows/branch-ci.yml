@@ -33,6 +33,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Restore authenticated AVL evidence from trusted main runs
+        id: avl-baseline
         uses: actions/github-script@v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
@@ -63,6 +64,7 @@ jobs:
             }
             const baseline = { schema: 1, records: [] };
             let accepted = 0;
+            let latestInventoryRun = null;
             for (const check of checks) {
               if (!current) break;
               if (!shardNames.some(shard => check.name === 'MAINO EVOLVE AVL Evidence v1 — ' + shard) ||
@@ -109,6 +111,11 @@ jobs:
                   !Array.isArray(manifest.records) ||
                   manifest.records.length === 0 ||
                   manifest.records.some(record => record.outcome !== 'success')) continue;
+              if (!latestInventoryRun ||
+                  Date.parse(source.run_started_at || source.created_at) >
+                  Date.parse(latestInventoryRun.run_started_at || latestInventoryRun.created_at)) {
+                latestInventoryRun = source;
+              }
               const trusted_check = {
                 app_slug: check.app.slug,
                 check_conclusion: check.conclusion,
@@ -128,7 +135,18 @@ jobs:
             fs.mkdirSync('app/build/ci-diagnostics', { recursive: true });
             fs.writeFileSync('app/build/ci-diagnostics/avl-baseline.json',
               JSON.stringify(baseline, null, 2) + '\n');
+            core.setOutput('inventory-run-id', latestInventoryRun ? String(latestInventoryRun.id) : '');
             core.info('Restored ' + baseline.records.length + ' trusted class evidence records from ' + accepted + ' main-branch manifests.');
+            if (latestInventoryRun) core.info('Trusted inventory snapshot source run: ' + latestInventoryRun.id);
+      - name: Download trusted main inventory snapshot
+        if: steps.avl-baseline.outputs.inventory-run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-preflight-${{ steps.avl-baseline.outputs.inventory-run-id }}
+          run-id: ${{ steps.avl-baseline.outputs.inventory-run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: app/build/ci-diagnostics/trusted-main
       - name: Compile CI Python tools
         run: python3 -m py_compile scripts/ci/*.py
       - name: Test CI fault detection and recovery policy
@@ -138,7 +156,7 @@ jobs:
       - name: Build fail-closed method-level test fingerprint inventory
         run: python3 scripts/ci/test_unit_fingerprint.py --output app/build/ci-diagnostics/test-unit-fingerprint-plan.json
       - name: Build whole-application AVL inventory and impact plan (cache reuse disabled without signed evidence)
-        run: python3 scripts/ci/application_verification_ledger.py --output app/build/ci-diagnostics/application-verification-ledger.json --plan-output app/build/ci-diagnostics/application-verification-plan.json
+        run: python3 scripts/ci/application_verification_ledger.py --baseline app/build/ci-diagnostics/trusted-main/application-verification-ledger.json --output app/build/ci-diagnostics/application-verification-ledger.json --plan-output app/build/ci-diagnostics/application-verification-plan.json
       - name: Upload preflight diagnostics
         if: always()
         uses: actions/upload-artifact@v4
