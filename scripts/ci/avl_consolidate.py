@@ -339,6 +339,8 @@ def verify_junit_set(cases, expected, label):
         raise ValueError(f"{label}: no JUnit test cases found")
     if summary["failures"] or summary["errors"] or summary["skipped"]:
         raise ValueError(f"{label}: failures={summary['failures']} errors={summary['errors']} skipped={summary['skipped']}")
+    if len(cases) != len(actual):
+        raise ValueError(f"{label}: duplicate JUnit test case identifiers detected")
     if actual != expected:
         missing = sorted(expected - actual)[:8]
         extra = sorted(actual - expected)[:8]
@@ -357,7 +359,7 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
         raise ValueError("Android AVL source/run/attempt/scope provenance mismatch")
     cases, _ = junit_cases(junit_root)
     summary = case_summary(cases)
-    if manifest.get("junit_summary") != summary:
+    if digest_json(manifest.get("junit_summary")) != digest_json(summary):
         raise ValueError("Android AVL manifest JUnit summary does not match downloaded XML")
     groups = _test_groups(inventory["units"], android=True)
     package_filter = manifest.get("command", {}).get("package_filter", "")
