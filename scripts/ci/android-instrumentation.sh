@@ -58,8 +58,69 @@ if [ "$api_level" -lt 21 ]; then
   exit 1
 fi
 adb shell pm list packages >/dev/null
+
+# Install the official Shizuku Manager release and start its ADB-shell backend.
+# Both the APK bytes and signing certificate are pinned; no third-party mirror,
+# mutable latest URL, pm grant, or mocked authorization path is permitted.
+SHIZUKU_VERSION="13.6.0"
+SHIZUKU_PACKAGE="moe.shizuku.privileged.api"
+SHIZUKU_APK_NAME="shizuku-v13.6.0.r1086.2650830c-release.apk"
+SHIZUKU_APK_SHA256="6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f"
+SHIZUKU_SIGNER_SHA256="268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30"
+SHIZUKU_DIAGNOSTICS="app/build/reports/androidTests/connected/debug/shizuku-ci"
+mkdir -p "$SHIZUKU_DIAGNOSTICS"
+shizuku_apk="$RUNNER_TEMP/$SHIZUKU_APK_NAME"
+shizuku_signature="$SHIZUKU_DIAGNOSTICS/apk-signature.txt"
+
+echo "Installing pinned official Shizuku Manager v$SHIZUKU_VERSION..."
+curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 180 \
+  "https://github.com/RikkaApps/Shizuku/releases/download/v$SHIZUKU_VERSION/$SHIZUKU_APK_NAME" \
+  --output "$shizuku_apk"
+echo "$SHIZUKU_APK_SHA256  $shizuku_apk" | sha256sum --check -
+apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+if [ -z "$apksigner" ]; then
+  echo "::error::Android apksigner was not found; refusing to install an unverified Shizuku APK."
+  exit 1
+fi
+"$apksigner" verify --verbose --print-certs "$shizuku_apk" > "$shizuku_signature"
+if ! grep -Eiq "Signer #1 certificate SHA-256 digest: *$SHIZUKU_SIGNER_SHA256" "$shizuku_signature"; then
+  echo "::error::Shizuku APK signer certificate does not match the pinned Rikka certificate."
+  cat "$shizuku_signature"
+  exit 1
+fi
+adb install -r "$shizuku_apk"
+installed_version="$(adb shell dumpsys package "$SHIZUKU_PACKAGE" | sed -n 's/^[[:space:]]*versionName=//p' | head -n 1 | tr -d '\r')"
+if [ "$installed_version" != "13.6.0.r1086.2650830c" ]; then
+  echo "::error::Unexpected installed Shizuku Manager version: $installed_version"
+  exit 1
+fi
+adb shell monkey -p "$SHIZUKU_PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null
+
+echo "Starting Shizuku using the official v13.6.0 libshizuku.so ADB-shell command..."
+adb shell "set -e; pm_path=\$(pm path $SHIZUKU_PACKAGE | head -n 1); apk_path=\${pm_path#package:}; shizuku_bin=\$(find \"\$(dirname \"\$apk_path\")/lib\" -type f -name libshizuku.so | head -n 1); test -n \"\$shizuku_bin\"; chmod 755 \"\$shizuku_bin\"; nohup \"\$shizuku_bin\" >/data/local/tmp/shizuku-ci-server.log 2>&1 </dev/null &"
+shizuku_ready=false
+for attempt in $(seq 1 60); do
+  if adb shell service list 2>/dev/null | tr -d '\r' | grep -qi shizuku; then
+    shizuku_ready=true
+    break
+  fi
+  sleep 2
+done
+adb shell service list > "$SHIZUKU_DIAGNOSTICS/android-services.txt" 2>&1 || true
+adb shell ps -A > "$SHIZUKU_DIAGNOSTICS/android-processes.txt" 2>&1 || true
+adb logcat -d -v threadtime | grep -i shizuku > "$SHIZUKU_DIAGNOSTICS/shizuku-logcat.txt" || true
+if [ "$shizuku_ready" != "true" ]; then
+  adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/server.log" 2>&1 || true
+  echo "::error::Shizuku Binder service did not register within 120 seconds."
+  exit 1
+fi
+adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/server.log" 2>&1 || true
+printf 'manager_version=%s\nmanager_package=%s\nserver_service_registered=true\npermission_authorization=awaiting_real_manager_confirmation_ui\n' \
+  "$installed_version" "$SHIZUKU_PACKAGE" > "$SHIZUKU_DIAGNOSTICS/setup-state.txt"
+echo "Shizuku service is running. The instrumentation app must still obtain real user authorization through Shizuku Manager's confirmation UI."
+
 set +e
-gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --console=plain)
+gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.allowRadioToggle=true --stacktrace --console=plain)
 if [ -n "${INSTRUMENTATION_PACKAGE:-}" ]; then
   echo "Running targeted instrumentation package: ${INSTRUMENTATION_PACKAGE}"
   gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.package=${INSTRUMENTATION_PACKAGE}")
