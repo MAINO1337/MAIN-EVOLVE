@@ -140,12 +140,12 @@ def verify_jvm_record(record, manifest, classname, methods, source_sha, run_id, 
         return False, "class-fingerprint-mismatch"
     if record.get("runtime_sha256") != E.sha256_json(manifest["runtime"]) or record.get("command_sha256") != E.sha256_json(manifest["command"]):
         return False, "runtime-or-command-mismatch"
-    if set(record.get("test_ids", [])) != {x["test_id"] for x in methods}:
+    if len(record.get("test_ids", [])) != len(methods) or set(record.get("test_ids", [])) != {x["test_id"] for x in methods}:
         return False, "test-id-set-mismatch"
     if record.get("expected_methods") != len(methods):
         return False, "expected-method-count-mismatch"
     results = {x.get("test_id"): x for x in record.get("method_results", [])}
-    if set(results) != {x["test_id"] for x in methods}:
+    if len(results) != len(record.get("method_results", [])) or set(results) != {x["test_id"] for x in methods}:
         return False, "method-result-set-mismatch"
     rh, ch = E.sha256_json(manifest["runtime"]), E.sha256_json(manifest["command"])
     for method in methods:
@@ -191,7 +191,11 @@ def verify_jvm_shards(jvm_root, inventory, source_sha, run_id, run_attempt):
         if not isinstance(manifest.get("runtime"), dict) or not isinstance(manifest.get("command"), dict):
             problems.append(f"{shard}: runtime or command descriptor missing")
             continue
-        records = {x.get("class"): x for x in manifest.get("records", [])}
+        record_list = manifest.get("records", [])
+        records = {x.get("class"): x for x in record_list}
+        if len(records) != len(record_list):
+            problems.append(f"{shard}: duplicate class evidence records")
+            continue
         expected_classes = {
             name: methods for name, methods in groups.items()
             if E.shard_for_classname(name) == shard
@@ -395,7 +399,10 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
         (name, method["method"])
         for name, methods in selected.items() for method in methods
     }, "Android instrumentation")
-    records = {x.get("class"): x for x in manifest.get("records", [])}
+    record_list = manifest.get("records", [])
+    records = {x.get("class"): x for x in record_list}
+    if len(records) != len(record_list):
+        raise ValueError("Android evidence contains duplicate class records")
     if set(records) != set(selected):
         raise ValueError("Android evidence class set does not match selected instrumentation scope")
     runtime, command = manifest.get("runtime"), manifest.get("command")
@@ -406,7 +413,11 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
         record = records[classname]
         if record.get("integrity_sha256") != E.record_integrity(record):
             raise ValueError(f"Android class evidence integrity mismatch: {classname}")
-        if (record.get("outcome") != "success" or
+        if (record.get("outcome") != "success" or record.get("execution_state") != "EXECUTED" or
+            record.get("expected_methods") != len(methods) or
+            len(record.get("test_ids", [])) != len(methods) or
+            set(record.get("test_ids", [])) != {x["test_id"] for x in methods} or
+            any(record.get(k, 0) for k in ("failures", "errors", "skipped")) or
             record.get("source_sha") != source_sha or
             str(record.get("workflow_run_id")) != str(run_id) or
             str(record.get("workflow_run_attempt")) != str(run_attempt) or
@@ -419,7 +430,7 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
         if record.get("fingerprint") != expected_fp:
             raise ValueError(f"Android class fingerprint mismatch: {classname}")
         method_results = {x.get("test_id"): x for x in record.get("method_results", [])}
-        if set(method_results) != {x["test_id"] for x in methods}:
+        if len(method_results) != len(record.get("method_results", [])) or set(method_results) != {x["test_id"] for x in methods}:
             raise ValueError(f"Android method result set mismatch: {classname}")
         for method in methods:
             item = method_results[method["test_id"]]
@@ -429,8 +440,18 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
                 "runtime_sha256": rh,
                 "command_sha256": ch,
             })
-            if item.get("fingerprint") != expected or item.get("outcome") != "success":
+            if (item.get("fingerprint") != expected or item.get("outcome") != "success" or
+                any(item.get(k, 0) for k in ("failures", "errors", "skipped"))):
                 raise ValueError(f"Android method fingerprint/outcome mismatch: {classname}#{method['method']}")
+    state_map = {x.get("unit_id"): x for x in manifest.get("unit_states", [])}
+    for classname, methods in groups.items():
+        is_selected = classname in selected
+        for method in methods:
+            state = state_map.get(method["test_id"], {})
+            expected_state = "TESTED" if is_selected else "UNTESTED"
+            expected_execution = "EXECUTED" if is_selected else "NOT_EXECUTED"
+            if state.get("verification_state") != expected_state or state.get("execution_state") != expected_execution:
+                raise ValueError(f"Android unit state mismatch: {classname}#{method['method']}")
     expected_ids = {m["test_id"] for methods in groups.values() for m in methods}
     state_ids = {x.get("unit_id") for x in manifest.get("unit_states", [])}
     if state_ids != expected_ids:
