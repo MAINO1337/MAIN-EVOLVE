@@ -81,29 +81,49 @@ def inventory(root=ROOT):
                 for method in methods:
                     q=cls+"#"+method;units.append({"id":stable(rel,"test-method",q),"path":rel,"kind":"test-method","name":q,"category":"tests","fingerprint":fp,"independently_testable":False})
     bypkg=defaultdict(list); byname=defaultdict(list); main=[r["path"] for r in files if r["path"].startswith("app/src/main/") and Path(r["path"]).suffix in (".kt",".java")]
+    symbols_by_path={}
+    source_text={}
     for r in files:
         p=root/r["path"]
         if p.suffix not in (".kt",".java"):continue
-        src=p.read_text(errors="replace"); m=PKG.search(src)
-        if m:bypkg[m.group(1)].append(r["path"])
+        src=p.read_text(errors="replace"); source_text[r["path"]]=src
+        m=PKG.search(src)
+        symbols=[match.group(2) for match in DECL.finditer(src)]
+        symbols_by_path[r["path"]]=symbols
+        if m:bypkg[m.group(1)].append((r["path"],symbols))
         byname[p.stem].append(r["path"])
     edges=[]; uncertain=set()
     for r in files:
         p=root/r["path"]
         if p.suffix not in (".kt",".java"):continue
-        src=p.read_text(errors="replace");m=PKG.search(src);deps=set(bypkg.get(m.group(1),[]) if m else [])
-        if re.search(r"Class\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\.lang\.reflect|kotlin\.reflect|ClassLoader|resources\.getIdentifier",src):
+        src=source_text[r["path"]];m=PKG.search(src);deps=set()
+        # Resolve same-package dependencies by referenced declaration names, not by
+        # connecting every file in the package. Textual matching is conservative
+        # (comments/strings can add edges) but prevents unrelated siblings poisoning cache scope.
+        if m:
+            for candidate,symbols in bypkg.get(m.group(1),[]):
+                if candidate!=r["path"] and any(re.search(r"\\b"+re.escape(symbol)+r"\\b",src) for symbol in symbols):
+                    deps.add(candidate)
+        if re.search(r"Class\\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\\.lang\\.reflect|kotlin\\.reflect|ClassLoader|resources\\.getIdentifier",src):
             uncertain.add(r["path"])
-        for imp in IMP.findall(src):
-            imp=imp.rstrip(".*")
-            if not imp.startswith("com.maino.evolve"):continue
-            matches=byname.get(imp.rsplit(".",1)[-1],[])
+        for raw_import in IMP.findall(src):
+            if not raw_import.startswith("com.maino.evolve"):continue
+            if raw_import.endswith(".*"):
+                matches=[path for path,_ in bypkg.get(raw_import[:-2],[])]
+                if matches:deps.update(matches)
+                else:uncertain.add(r["path"])
+                continue
+            parts=raw_import.split(".")
+            matches=[]
+            for name in (parts[-1],parts[-2] if len(parts)>1 else parts[-1]):
+                matches.extend(byname.get(name,[]))
+            matches=sorted(set(matches))
             if len(matches)==1:deps.add(matches[0])
             elif matches:deps.update(matches)
             else:uncertain.add(r["path"])
         deps.discard(r["path"])
         if r["path"] in uncertain:deps.update(main)
-        edges.extend({"from":r["path"],"to":d,"reason":"import-package"} for d in deps)
+        edges.extend({"from":r["path"],"to":d,"reason":"symbol-import"} for d in deps)
     shared_inputs=[]
     test_resources=[]
     for r in files:
