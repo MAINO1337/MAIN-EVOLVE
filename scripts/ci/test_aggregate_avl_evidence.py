@@ -151,7 +151,7 @@ class AggregateAvlTests(unittest.TestCase):
         root.remove(case)
         root.set("tests","0")
         ET.ElementTree(root).write(path,encoding="unicode")
-        with self.assertRaisesRegex(ValueError,"method set mismatch"):
+        with self.assertRaisesRegex(ValueError,"class set mismatch|method set mismatch"):
             self.consolidate()
 
 
