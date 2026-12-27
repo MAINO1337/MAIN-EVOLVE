@@ -116,6 +116,7 @@ def class_groups(test_units):
             "method": method_name,
             "source_fingerprint": unit["fingerprint"],
             "path": unit["path"],
+            "dependency_paths": unit.get("dependency_paths", [unit["path"]]),
         })
     return {name: sorted(items, key=lambda x: x["method"]) for name, items in groups.items()}
 
@@ -232,10 +233,11 @@ def verify_trusted_record(record, trusted_check, runtime, command):
     }
     return all(trusted_check.get(k) == v for k, v in required.items())
 
-def build_class_plan(test_units, shard, runtime, command, baseline=None, changed_paths=None, uncertain=False):
+def build_class_plan(test_units, shard, runtime, command, baseline=None, changed_paths=None, uncertain=False, uncertain_paths=None):
     groups = class_groups(test_units)
     cfg = SHARD_COMMANDS[shard]["package_filter"]
     changed_paths = set(changed_paths or [])
+    uncertain_paths = set(uncertain_paths or [])
     evidence = (baseline or {}).get("records", [])
     reusable = {}
     for item in evidence:
@@ -250,17 +252,18 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
         if not allowed:
             continue
         fingerprint = class_fingerprint(classname, methods, runtime, command)
-        record = reusable.get((classname, fingerprint)) if not uncertain and not any(x["path"] in changed_paths for x in methods) else None
+        class_uncertain = uncertain or any(set(x.get("dependency_paths", [x["path"]])) & uncertain_paths for x in methods)
+        record = reusable.get((classname, fingerprint)) if not class_uncertain and not any(x["path"] in changed_paths for x in methods) else None
         item = {"class": classname, "fingerprint": fingerprint, "test_ids": [x["test_id"] for x in methods],
                 "selector": classname, "atomicity": "class", "method_count": len(methods)}
         if record:
             cached.append({**item, "verification_state": "TESTED", "execution_state": "CACHED"})
         else:
-            selected.append({**item, "verification_state": "INVALIDATED" if uncertain or any(x["path"] in changed_paths for x in methods) else "UNTESTED",
+            selected.append({**item, "verification_state": "INVALIDATED" if class_uncertain or any(x["path"] in changed_paths for x in methods) else "UNTESTED",
                              "execution_state": "PENDING"})
     return {"schema": SCHEMA, "shard": shard, "runtime": runtime, "command": command,
             "selected_classes": selected, "cached_classes": cached,
-            "selection_mode": "full-fallback" if uncertain else "class-atomic-impact",
+            "selection_mode": "conservative-fallback" if uncertain else ("mixed-conservative" if uncertain_paths else "class-atomic-impact"),
             "full_suite_safety": shard == "gradle-check"}
 
 def gradle_test_filters(plan):
