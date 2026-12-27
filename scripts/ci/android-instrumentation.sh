@@ -166,32 +166,96 @@ fi
 
 if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
   android_results="app/build/outputs/androidTest-results/connected/debug"
-  grant_results="${RUNNER_TEMP:-/tmp}/maino-android-results-before-shizuku-revocation"
-  post_results="${RUNNER_TEMP:-/tmp}/maino-android-results-after-shizuku-revocation"
-  mkdir -p "$grant_results"
-  cp -a "$android_results/." "$grant_results/"
+  probe_results="app/build/reports/androidTests/connected/debug"
+  test_apk="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+  mkdir -p "$probe_results"
 
+  # connectedDebugAndroidTest uninstalls the target app after the first suite.
+  # Reinstalling it resets the Shizuku API_V23 grant, so obtain a fresh grant
+  # through the real Shizuku Manager confirmation UI using the installed test APK
+  # and Android's instrumentation runner directly (not another UTP/Gradle task).
+  if [[ ! -s "$test_apk" ]]; then
+    echo "::error::Expected Android test APK is missing: $test_apk"
+    result=1
+  elif ! adb install -r "$test_apk"; then
+    echo "::error::Could not install the Android instrumentation APK for the post-install grant probe."
+    result=1
+  fi
+
+  instrumentation_component=""
+  if [ "$result" -eq 0 ]; then
+    instrumentation_component="$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\) (target=com.maino.evolve)$/\1/p' | head -n 1)"
+    if [ -z "$instrumentation_component" ]; then
+      echo "::error::Could not resolve MAINO EVOLVE's installed AndroidJUnitRunner component."
+      adb shell pm list instrumentation || true
+      result=1
+    fi
+  fi
+
+  run_shizuku_probe() {
+    local test_selector="$1"
+    local label="$2"
+    local output_file="$3"
+    local probe_status=0
+    echo "Running direct Android instrumentation probe: $label"
+    set +e
+    adb shell am instrument -w -e class "$test_selector" "$instrumentation_component" 2>&1 | tee "$output_file"
+    probe_status=${PIPESTATUS[0]}
+    set -e
+    if [ "$probe_status" -ne 0 ] || ! grep -Eq '^OK \([1-9][0-9]* tests?\)
+
+if [ "$result" -ne 0 ]; then
+  mkdir -p app/build/reports/androidTests/connected/debug
+  adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true
+  adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true
+  adb shell service list > app/build/reports/androidTests/connected/debug/emulator-services.txt || true
+else
+  echo "Generating Android AVL evidence while the exact API 34 emulator is still online..."
+  mkdir -p app/build/ci-diagnostics
+  python3 scripts/ci/application_verification_ledger.py \
+    --output app/build/ci-diagnostics/application-verification-ledger.json \
+    --plan-output app/build/ci-diagnostics/application-verification-plan.json
+  python3 scripts/ci/avl_android_evidence.py \
+    --inventory app/build/ci-diagnostics/application-verification-ledger.json \
+    --junit-root app/build/outputs/androidTest-results/connected/debug \
+    --source-sha "${AVL_SOURCE_SHA:?AVL_SOURCE_SHA is required}" \
+    --pr-head-sha "${PR_HEAD_SHA:?PR_HEAD_SHA is required}" \
+    --run-id "${AVL_RUN_ID:?AVL_RUN_ID is required}" \
+    --run-attempt "${AVL_RUN_ATTEMPT:?AVL_RUN_ATTEMPT is required}" \
+    --scope "${AVL_SCOPE:?AVL_SCOPE is required}" \
+    --api-level "${ANDROID_API_LEVEL:-34}" \
+    --abi "${ANDROID_ABI:-x86_64}" \
+    --target "${ANDROID_TARGET:-default}" \
+    --package "${INSTRUMENTATION_PACKAGE:-}" \
+    --output app/build/ci-diagnostics/avl-android-evidence.json
+fi
+exit "$result"
+ "$output_file"; then
+      echo "::error::Android instrumentation probe did not report a passing JUnit result: $label (exit=$probe_status)."
+      return 1
+    fi
+    echo "SHIZUKU_INSTRUMENTATION_PROBE_PASSED label=$label selector=$test_selector"
+  }
+
+  if [ "$result" -eq 0 ]; then
+    run_shizuku_probe \
+      "com.maino.evolve.network.ShizukuRuntimeInstrumentedTest#officialManagerGrantIsObservedAgainstTheLiveBinder" \
+      "post-install official Manager grant" \
+      "$probe_results/shizuku-post-install-grant.txt" || result=1
+  fi
+fi
+
+if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
   echo "Running host-side official Shizuku Manager authorization revocation..."
   if ! python3 scripts/ci/revoke_shizuku_authorization.py; then
     result=1
   else
-    set +e
-    gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest \
-      "-Pandroid.testInstrumentationRunnerArguments.class=com.maino.evolve.network.ShizukuRevocationPostCheckTest" \
-      --stacktrace --console=plain
-    post_result=$?
-    set -e
-    if [ "$post_result" -eq 0 ]; then
-      mkdir -p "$post_results"
-      cp -a "$android_results/." "$post_results/"
-      rm -rf "$android_results"
-      mkdir -p "$android_results"
-      cp -a "$grant_results/." "$android_results/"
-      find "$post_results" -type f -name 'TEST-*.xml' -exec cp -f {} "$android_results/" \;
-      echo "Shizuku grant, host-side revocation, and fresh-process fallback JUnit reports were combined."
-    else
-      echo "::error::Fresh-process Shizuku post-revocation instrumentation failed."
-      result=1
+    run_shizuku_probe \
+      "com.maino.evolve.network.ShizukuRevocationPostCheckTest#actualManagerRevocationFallsBackAfterFreshProcessRestart" \
+      "fresh-process post-revocation fallback" \
+      "app/build/reports/androidTests/connected/debug/shizuku-post-revocation-fallback.txt" || result=1
+    if [ "$result" -eq 0 ]; then
+      echo "Shizuku post-install grant, official host-side revocation, and fresh-process fallback probes passed."
     fi
   fi
 fi
