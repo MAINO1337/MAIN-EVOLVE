@@ -51,34 +51,45 @@ adb wait-for-device
 adb install -r "$APK"
 adb shell pm path "$SHIZUKU_PACKAGE" >/dev/null
 adb shell monkey -p "$SHIZUKU_PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null
-start_script="/sdcard/Android/data/$SHIZUKU_PACKAGE/start.sh"
+apk_path="$(adb shell pm path "$SHIZUKU_PACKAGE" | sed -n 's/^package://p' | tr -d '\r' | head -n1)"
+if [[ -z "$apk_path" || "$apk_path" != */base.apk ]]; then
+  echo "::error::Could not resolve the installed Shizuku base APK path: $apk_path"
+  exit 1
+fi
+app_dir="${apk_path%/base.apk}"
+start_script="/storage/emulated/0/Android/data/$SHIZUKU_PACKAGE/start.sh"
+lib_path="$(adb shell "find '$app_dir' -type f -name libshizuku.so 2>/dev/null | head -n1" | tr -d '\r')"
 
-echo "Waiting for Shizuku manager to extract its official ADB startup script..."
-for attempt in $(seq 1 30); do
-  if adb shell test -s "$start_script" >/dev/null 2>&1; then
-    break
-  fi
-  sleep 1
-done
-if ! adb shell test -s "$start_script" >/dev/null 2>&1; then
-  echo "::error::Official Shizuku start.sh was not extracted at $start_script"
+echo "Starting the official Shizuku server using the emulator's ADB shell identity..."
+if [[ -n "$lib_path" ]] && adb shell test -x "$lib_path" >/dev/null 2>&1; then
+  # Shizuku 13.6.0 launches its starter directly from the installed native library;
+  # it no longer necessarily extracts start.sh.
+  echo "Using installed Shizuku native starter: $lib_path"
+  adb shell "$lib_path"
+elif adb shell test -s "$start_script" >/dev/null 2>&1; then
+  # Compatibility path for official releases that still ship start.sh.
+  echo "Using official Shizuku startup script: $start_script"
+  adb shell sh "$start_script"
+else
+  echo "::error::Neither the official Shizuku start.sh nor installed libshizuku.so starter is available."
+  echo "Installed APK: $apk_path"
+  adb shell ls -la "$app_dir" || true
+  adb shell ls -la "$app_dir/lib" || true
   adb logcat -d -s Shizuku:* AndroidRuntime:E || true
   exit 1
 fi
 
-echo "Starting the official Shizuku server using the emulator's ADB shell identity..."
-adb shell sh "$start_script"
 server_ready=false
 for attempt in $(seq 1 30); do
   process_list="$(adb shell ps -A 2>/dev/null | tr -d '\r' || true)"
-  if printf '%s\n' "$process_list" | grep -Eiq '[s]hizuku(_server)?'; then
+  if printf '%s\n' "$process_list" | grep -Eiq '[s]hizuku_server'; then
     server_ready=true
     break
   fi
   sleep 1
 done
 if [[ "$server_ready" != "true" ]]; then
-  echo "::error::Shizuku server process did not appear after official start.sh execution."
+  echo "::error::Shizuku server process did not appear after official starter execution."
   adb shell ps -A || true
   adb logcat -d -s Shizuku:* AndroidRuntime:E || true
   exit 1
