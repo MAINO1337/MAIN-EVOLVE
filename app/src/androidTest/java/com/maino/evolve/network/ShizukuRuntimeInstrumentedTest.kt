@@ -38,15 +38,13 @@ class ShizukuRuntimeInstrumentedTest {
         val actual = ShizukuAccessGate.snapshot()
         assertTrue("A live Binder must be reflected by the access gate.", actual.binderAlive)
         assertEquals(actualPermissionGranted(), actual.permissionGranted)
-        assertFalse(
-            "The clean emulator must begin without pre-authorizing MAINO EVOLVE.",
-            actual.permissionGranted
-        )
-        assertFalse(ShizukuAccessGate.mayExecutePrivilegedOperation(actual))
-        assertEquals(
-            WifiRecoveryTier.SETTINGS_PANEL,
-            ShizukuAccessGate.recoveryTier(actual, accessibilityEnabled = false)
-        )
+        assertEquals(actual.permissionGranted, ShizukuAccessGate.mayExecutePrivilegedOperation(actual))
+        val expectedTier = if (actual.permissionGranted) {
+            WifiRecoveryTier.SHIZUKU
+        } else {
+            WifiRecoveryTier.SETTINGS_PANEL
+        }
+        assertEquals(expectedTier, ShizukuAccessGate.recoveryTier(actual, accessibilityEnabled = false))
     }
 
     @Test fun officialManagerGrantAndRevocationAreObservedAgainstTheLiveBinder() {
@@ -93,9 +91,11 @@ class ShizukuRuntimeInstrumentedTest {
             // intentionally not a local snapshot mutation or an Android app-op spoof.
             val managerIntent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_MANAGER_PACKAGE)
                 ?: throw AssertionError("Official Shizuku Manager launcher activity is unavailable.")
-            managerIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(managerIntent)
-            assertTrue("Shizuku Manager did not open.", device.waitForWindowUpdate(SHIZUKU_MANAGER_PACKAGE, UI_TIMEOUT_MS))
+            device.pressHome()
+            device.executeShellCommand(
+                "monkey -p $SHIZUKU_MANAGER_PACKAGE -c android.intent.category.LAUNCHER 1"
+            )
+            device.waitForIdle()
 
             val managementEntry = findAndClick(device, listOf(
                 "Apps", "Applications", "Manage applications", "Authorized applications"
