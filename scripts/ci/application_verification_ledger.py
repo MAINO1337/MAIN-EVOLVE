@@ -93,6 +93,7 @@ def inventory(root=ROOT):
         if m:bypkg[m.group(1)].append((r["path"],symbols))
         byname[p.stem].append(r["path"])
     edges=[]; uncertain=set()
+    def is_test_source(path): return "/src/test/" in path or "/src/androidTest/" in path
     for r in files:
         p=root/r["path"]
         if p.suffix not in (".kt",".java"):continue
@@ -102,22 +103,30 @@ def inventory(root=ROOT):
         # (comments/strings can add edges) but prevents unrelated siblings poisoning cache scope.
         if m:
             for candidate,symbols in bypkg.get(m.group(1),[]):
-                if candidate!=r["path"] and any(re.search(r"\b"+re.escape(symbol)+r"\b",src) for symbol in symbols):
+                if candidate==r["path"] or (not is_test_source(r["path"]) and is_test_source(candidate)):
+                    continue
+                if any(re.search(r"\b"+re.escape(symbol)+r"\b",src) for symbol in symbols):
                     deps.add(candidate)
         if re.search(r"Class\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\.lang\.reflect|kotlin\.reflect|ClassLoader|resources\.getIdentifier",src):
             uncertain.add(r["path"])
         for raw_import in IMP.findall(src):
             if not raw_import.startswith("com.maino.evolve"):continue
             if raw_import.endswith(".*"):
-                matches=[path for path,_ in bypkg.get(raw_import[:-2],[])]
+                candidates=bypkg.get(raw_import[:-2],[])
+                matches=[path for path,symbols in candidates
+                         if not (not is_test_source(r["path"]) and is_test_source(path))
+                         and any(re.search(r"\b"+re.escape(symbol)+r"\b",src) for symbol in symbols)]
                 if matches:deps.update(matches)
-                else:uncertain.add(r["path"])
+                else:
+                    deps.update(path for path,_ in candidates if not is_test_source(path))
+                    uncertain.add(r["path"])
                 continue
             parts=raw_import.split(".")
             matches=[]
             for name in (parts[-1],parts[-2] if len(parts)>1 else parts[-1]):
                 matches.extend(byname.get(name,[]))
-            matches=sorted(set(matches))
+            matches=sorted(set(path for path in matches
+                               if is_test_source(r["path"]) or not is_test_source(path)))
             if len(matches)==1:deps.add(matches[0])
             elif matches:deps.update(matches)
             else:uncertain.add(r["path"])
