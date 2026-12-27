@@ -232,7 +232,9 @@ def verify_jvm_shards(jvm_root, inventory, source_sha, run_id, run_attempt):
         if not valid_integrity(manifest):
             problems.append(f"{shard}: manifest integrity mismatch")
             continue
-        if (manifest.get("source_sha") != source_sha or
+        if pr_head_sha and manifest.get("pr_head_sha") != pr_head_sha:
+        raise ValueError("Android AVL PR-head provenance mismatch")
+    if (manifest.get("source_sha") != source_sha or
             str(manifest.get("workflow_run_id")) != str(run_id) or
             str(manifest.get("workflow_run_attempt")) != str(run_attempt) or
             manifest.get("shard") != shard):
@@ -447,7 +449,7 @@ def verify_junit_set(cases, expected, label):
     return summary
 
 
-def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt, scope, package_filter, junit_root):
+def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt, scope, package_filter, junit_root, pr_head_sha=None):
     if not valid_integrity(manifest):
         raise ValueError("Android AVL manifest integrity mismatch")
     if (manifest.get("source_sha") != source_sha or
@@ -581,7 +583,7 @@ def consolidate(args):
         android_manifest = json.loads(android_evidence_path.read_text(encoding="utf-8"))
         android_summary = verify_android_manifest(
             android_manifest, inventory, args.source_sha, args.instrumentation_run_id,
-            args.instrumentation_run_attempt, args.instrumentation_scope, args.instrumentation_package, args.android_junit_root
+            args.instrumentation_run_attempt, args.instrumentation_scope, args.instrumentation_package, args.android_junit_root, args.pr_head_sha
         )
     elif android_required:
         raise ValueError("Android instrumentation was required but its runtime-bound evidence artifact is missing")
