@@ -102,9 +102,9 @@ def inventory(root=ROOT):
         # (comments/strings can add edges) but prevents unrelated siblings poisoning cache scope.
         if m:
             for candidate,symbols in bypkg.get(m.group(1),[]):
-                if candidate!=r["path"] and any(re.search(r"\\b"+re.escape(symbol)+r"\\b",src) for symbol in symbols):
+                if candidate!=r["path"] and any(re.search(r"\b"+re.escape(symbol)+r"\b",src) for symbol in symbols):
                     deps.add(candidate)
-        if re.search(r"Class\\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\\.lang\\.reflect|kotlin\\.reflect|ClassLoader|resources\\.getIdentifier",src):
+        if re.search(r"Class\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\.lang\.reflect|kotlin\.reflect|ClassLoader|resources\.getIdentifier",src):
             uncertain.add(r["path"])
         for raw_import in IMP.findall(src):
             if not raw_import.startswith("com.maino.evolve"):continue
