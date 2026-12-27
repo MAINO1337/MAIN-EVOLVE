@@ -8,14 +8,16 @@ class AVLTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d)
    files={
-    "app/src/main/java/com/maino/evolve/Engine.kt":"package com.maino.evolve\nclass Engine",
-    "app/src/test/java/com/maino/evolve/EngineTest.kt":"package com.maino.evolve\nimport org.junit.Test\nclass EngineTest { @Test fun runs() {} }",
+    "app/src/main/java/com/maino/evolve/engine/Engine.kt":"package com.maino.evolve.engine\nclass Engine",
+    "app/src/main/java/com/maino/evolve/engine/Unused.kt":"package com.maino.evolve.engine\nclass Unused",
+    "app/src/test/java/com/maino/evolve/tests/EngineTest.kt":"package com.maino.evolve.tests\nimport org.junit.Test\nimport com.maino.evolve.engine.*\nclass EngineTest { @Test fun runs() { Engine() } }",
+    "app/src/test/java/com/maino/evolve/tests/UnusedTest.kt":"package com.maino.evolve.tests\nimport org.junit.Test\nclass UnusedTest { @Test fun irrelevant() {} }",
     "app/src/main/res/values/strings.xml":"<resources><string name=\"app\">EVOLVE</string></resources>",
     "app/src/test/resources/fixture.json":"{}",
     "app/src/main/aidl/com/maino/evolve/engine/IDevice.aidl":"package com.maino.evolve.engine; interface IDevice {}",
-    "gradle/wrapper/gradle-wrapper.properties":"distributionUrl=https\\\\://services.gradle.org/distributions/gradle-8.9-bin.zip",
+    "gradle/wrapper/gradle-wrapper.properties":"distributionUrl=https://services.gradle.org/distributions/gradle-8.9-bin.zip",
     "gradle/wrapper/gradle-wrapper.jar":"wrapper-binary",
-    "gradlew":"#!/bin/sh\\n",
+    "gradlew":"#!/bin/sh\n",
    }
    for name,value in files.items():
     path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(value)
@@ -29,7 +31,9 @@ class AVLTests(unittest.TestCase):
    self.assertIn("app/src/main/res/values/strings.xml",deps)
    self.assertIn("app/src/test/resources/fixture.json",deps)
    self.assertIn("app/src/main/aidl/com/maino/evolve/engine/IDevice.aidl",deps)
-   self.assertNotIn("app/src/main/java/com/maino/evolve/engine/Unused.kt",deps)\n   self.assertNotIn("app/src/test/java/com/maino/evolve/tests/UnusedTest.kt",deps)
+   self.assertIn("app/src/main/java/com/maino/evolve/engine/Engine.kt",deps)
+   self.assertNotIn("app/src/main/java/com/maino/evolve/engine/Unused.kt",deps)
+   self.assertNotIn("app/src/test/java/com/maino/evolve/tests/UnusedTest.kt",deps)
  def test_multiple_test_classes_in_one_file_require_package_fallback(self):
   import subprocess
   import avl_runtime_evidence as E
