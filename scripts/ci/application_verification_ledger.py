@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""AVL: whole-repository source inventory and fail-closed dependency impact planner.
+Declaration units are stable navigation labels, not claims of independent testability.
+"""
+import argparse, hashlib, hmac, json, os, re, subprocess
+from collections import defaultdict, deque
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[2]
+SCHEMA=1
+SUFFIXES={".kt",".java",".xml",".kts",".gradle",".sql",".toml",".properties",".json",".yaml",".yml",".sh",".py"}
+PKG=re.compile(r"^\s*package\s+([\w.]+)",re.M)
+IMP=re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)",re.M)
+DECL=re.compile(r"(?m)^\s*(?:(?:public|protected|private|internal|open|final|abstract|override|suspend|inline|data|sealed|enum|annotation|external|operator|infix|tailrec|const)\s+)*(class|interface|object|fun|val|var|record)\s+([A-Za-z_$][\w$]*)")
+TEST=re.compile(r"@Test(?:\([^)]*\))?\s+(?:@[A-Za-z_.]+\s+)*(?:suspend\s+)?fun\s+([A-Za-z_]\w*)\s*\(")
+
+def digest(b): return hashlib.sha256(b).hexdigest()
+def stable(path,kind,name): return kind+":"+digest((path+"\0"+kind+"\0"+name).encode())[:24]
+def tracked(root):
+    r=subprocess.run(["git","ls-files","-z"],cwd=root,check=True,capture_output=True)
+    return sorted(root/x.decode() for x in r.stdout.split(b"\0") if x)
+def category(p):
+    s=p.as_posix().lower()
+    if "/srctest/" in s or "/src/test/" in s or "/src/androidtest/" in s:return "tests"
+    if "shizuku" in s:return "shizuku"
+    if "/automation/" in s or "automate" in s or "macrodroid" in s or s.endswith(".flo"):return "automation"
+    if "/data/" in s or any(x in p.name.lower() for x in ("dao","database","migration","entity","record")) or p.suffix==".sql":return "database"
+    if "/ui/" in s or "activity" in p.name.lower() or "screen" in p.name.lower():return "ui"
+    if "/res/" in s or p.suffix==".xml":return "resources"
+    if p.suffix in {".kts",".gradle",".toml",".properties"} or s.startswith(("gradle/","buildsrc/","build-logic/")):return "gradle"
+    if p.suffix in {".kt",".java"}:return "application"
+    if s.startswith(".github/") or p.suffix in {".py",".sh",".yml",".yaml"}:return "ci-config"
+    return "resource"
+def declarations(path,src,rel):
+    rows=[]; seen=defaultdict(int); pm=PKG.search(src); pkg=pm.group(1) if pm else ""
+    for m in DECL.finditer(src):
+        kind,name=m.group(1),m.group(2); n=seen[(kind,name)];seen[(kind,name)]+=1
+        tail=re.sub(r"\s+"," ",src[m.end():m.end()+100].split("{",1)[0].split("=",1)[0]).strip()[:80]
+        q=(pkg+"." if pkg else "")+name+(f"#{n}" if n else "")+((":"+tail) if kind in ("fun","val","var") else "")
+        rows.append({"id":stable(rel,kind,q),"path":rel,"kind":kind,"name":q,
+                     "line":src.count("\n",0,m.start())+1,"independently_testable":False})
+    if path.suffix==".xml":
+        for tag in sorted(set(re.findall(r"<([A-Za-z_][\w:.-]*)(?:\s|>|/)",src))):
+            q=path.stem+":"+tag;rows.append({"id":stable(rel,"xml-element",q),"path":rel,"kind":"xml-element","name":q,"line":None,"independently_testable":False})
+    if path.suffix in (".kts",".gradle"):
+        for m in re.finditer(r"(?m)^\s*(plugins|dependencies|tasks|configurations|android|sourceSets)\b",src):
+            q=rel+":"+m.group(1);rows.append({"id":stable(rel,"gradle-block",q),"path":rel,"kind":"gradle-block","name":q,"line":src.count("\n",0,m.start())+1,"independently_testable":False})
+    return rows
+def inventory(root=ROOT):
+    files=[]; units=[]
+    for p in tracked(root):
+        if not p.is_file():continue
+        rel=p.relative_to(root).as_posix()
+        if p.suffix not in SUFFIXES and not rel.startswith((".github/","gradle/","buildSrc/","build-logic/")):continue
+        raw=p.read_bytes(); fp=digest(raw); cat=category(p)
+        row={"id":stable(rel,"file",rel),"path":rel,"kind":"file","category":cat,"fingerprint":fp,"size":len(raw)}
+        files.append(row);units.append(row)
+        if p.suffix in (".kt",".java",".xml",".kts",".gradle",".sql"):
+            src=raw.decode("utf-8","replace");units.extend({**d,"category":cat,"fingerprint":fp} for d in declarations(p,src,rel))
+            if "/src/test/" in rel or "/src/androidTest/" in rel:
+                pm=PKG.search(src); cm=re.search(r"\bclass\s+(\w+)",src); cls=(pm.group(1)+"." if pm else "")+(cm.group(1) if cm else p.stem)
+                for method in TEST.findall(src):
+                    q=cls+"#"+method;units.append({"id":stable(rel,"test-method",q),"path":rel,"kind":"test-method","name":q,"category":"tests","fingerprint":fp,"independently_testable":False})
+    bypkg=defaultdict(list); byname=defaultdict(list); main=[r["path"] for r in files if r["path"].startswith("app/src/main/") and Path(r["path"]).suffix in (".kt",".java")]
+    for r in files:
+        p=root/r["path"]
+        if p.suffix not in (".kt",".java"):continue
+        src=p.read_text(errors="replace"); m=PKG.search(src)
+        if m:bypkg[m.group(1)].append(r["path"])
+        byname[p.stem].append(r["path"])
+    edges=[]; uncertain=set()
+    for r in files:
+        p=root/r["path"]
+        if p.suffix not in (".kt",".java"):continue
+        src=p.read_text(errors="replace");m=PKG.search(src);deps=set(bypkg.get(m.group(1),[]) if m else [])
+        for imp in IMP.findall(src):
+            imp=imp.rstrip(".*")
+            if not imp.startswith("com.maino.evolve"):continue
+            matches=byname.get(imp.rsplit(".",1)[-1],[])
+            if len(matches)==1:deps.add(matches[0])
+            elif matches:deps.update(matches)
+            else:uncertain.add(r["path"])
+        deps.discard(r["path"])
+        if r["path"] in uncertain:deps.update(main)
+        edges.extend({"from":r["path"],"to":d,"reason":"import-package"} for d in deps)
+    for r in files:
+        p=r["path"]
+        if p.startswith((".github/","gradle/","buildSrc/","build-logic/")) or p.endswith(("AndroidManifest.xml",)) or "/src/main/res/" in p or p in ("app/build.gradle.kts","build.gradle.kts","settings.gradle.kts","gradle.properties"):
+            edges.extend({"from":s,"to":p,"reason":"shared-config-resource"} for s in main if s!=p)
+    edges=list({(e["from"],e["to"],e["reason"]):e for e in edges}.values())
+    edges.sort(key=lambda e:(e["from"],e["to"],e["reason"]))
+    return {"schema":SCHEMA,"file_count":len(files),"unit_count":len(units),"files":files,"units":units,"edges":edges,"uncertain_files":sorted(uncertain),"dependency_graph_sha256":digest(json.dumps(edges,sort_keys=True,separators=(",",":")).encode())}
+def impact(old,new):
+    a={x["path"]:x["fingerprint"] for x in old.get("files",[])};b={x["path"]:x["fingerprint"] for x in new.get("files",[])}
+    changed={p for p in a.keys()|b.keys() if a.get(p)!=b.get(p)}
+    reverse=defaultdict(set)
+    for e in old.get("edges",[])+new.get("edges",[]):reverse[e["to"]].add(e["from"])
+    affected=set(changed);q=deque(changed)
+    while q:
+        for parent in reverse[q.popleft()]:
+            if parent not in affected:affected.add(parent);q.append(parent)
+    return changed,affected
+def payload(r):return json.dumps({k:v for k,v in r.items() if k!="integrity_hmac_sha256"},sort_keys=True,separators=(",",":")).encode()
+def sign(r,key):
+    if not key:raise ValueError("AVL_HMAC_KEY required to sign verification evidence")
+    x=dict(r);x["integrity_hmac_sha256"]=hmac.new(key.encode(),payload(x),hashlib.sha256).hexdigest();return x
+def valid(r,key):
+    sig=r.get("integrity_hmac_sha256")
+    return bool(key and isinstance(sig,str) and hmac.compare_digest(sig,hmac.new(key.encode(),payload(r),hashlib.sha256).hexdigest()))
+def plan(current,baseline=None,key=""):
+    old=baseline or {"files":[],"edges":[],"evidence":[]};changed,affected=impact(old,current)
+    evidence={(e.get("test_id"),e.get("fingerprint")):e for e in old.get("evidence",[]) if valid(e,key) and e.get("outcome")=="success"}
+    tests=[u for u in current["units"] if u["kind"]=="test-method"];run=[];cached=[]
+    for t in tests:
+        ev=evidence.get((t["id"],t["fingerprint"])) if t["path"] not in affected else None
+        if ev:cached.append({"test_id":t["id"],"fingerprint":t["fingerprint"],"verification_state":"TESTED","execution_state":"CACHED"})
+        else:run.append({"test_id":t["id"],"path":t["path"],"fingerprint":t["fingerprint"],"selector":t["name"],"verification_state":"INVALIDATED" if t["path"] in affected else "UNTESTED","execution_state":"PENDING"})
+    if current["uncertain_files"]:
+        run=[{"test_id":t["id"],"path":t["path"],"fingerprint":t["fingerprint"],"selector":t["name"],"verification_state":"INVALIDATED","execution_state":"PENDING"} for t in tests];cached=[]
+    return {"changed_paths":sorted(changed),"affected_paths":sorted(affected),"selected_tests":run,"cached_tests":cached,"selection_mode":"full-fallback" if current["uncertain_files"] else "dependency-impact","warning":"Method selectors are planning metadata; runner isolation/selection must be proven before selective execution is enabled."}
+def main():
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument("--output",type=Path);ap.add_argument("--baseline",type=Path);ap.add_argument("--plan-output",type=Path);ap.add_argument("--key-env",default="AVL_HMAC_KEY");args=ap.parse_args()
+    cur=inventory();base=json.loads(args.baseline.read_text()) if args.baseline and args.baseline.exists() else None
+    pl=plan(cur,base,os.environ.get(args.key_env,""));obj={"inventory":cur,"plan":pl};data=json.dumps(obj,indent=2,sort_keys=True)+"\n"
+    if args.output:args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(data)
+    if args.plan_output:args.plan_output.parent.mkdir(parents=True,exist_ok=True);args.plan_output.write_text(json.dumps(pl,indent=2,sort_keys=True)+"\n")
+    print(json.dumps({"files":cur["file_count"],"units":cur["unit_count"],"edges":len(cur["edges"]),"selected":len(pl["selected_tests"]),"cached":len(pl["cached_tests"]),"uncertain":len(cur["uncertain_files"])}))
+if __name__=="__main__":raise SystemExit(main())
