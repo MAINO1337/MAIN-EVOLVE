@@ -216,7 +216,24 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
             cached = prior.get(classname)
             current_fingerprint = class_fingerprint(classname, methods, runtime, command)
             if cached and cached.get("fingerprint") == current_fingerprint:
-                records.append(cached)
+                carried = dict(cached)
+                carried["evidence_origin"] = cached.get("evidence_origin") or {
+                    "source_sha": cached.get("source_sha"),
+                    "workflow_run_id": cached.get("workflow_run_id"),
+                    "workflow_run_attempt": cached.get("workflow_run_attempt"),
+                    "execution_state": cached.get("execution_state", "EXECUTED"),
+                }
+                carried["carried_from"] = {
+                    "source_sha": cached.get("source_sha"),
+                    "workflow_run_id": cached.get("workflow_run_id"),
+                    "workflow_run_attempt": cached.get("workflow_run_attempt"),
+                }
+                carried["source_sha"] = source_sha
+                carried["workflow_run_id"] = int(run_id)
+                carried["workflow_run_attempt"] = int(run_attempt)
+                carried["execution_state"] = "CACHED"
+                carried["integrity_sha256"] = record_integrity(carried)
+                records.append(carried)
             continue
         by_method = defaultdict(list)
         for case in cases:
@@ -256,6 +273,13 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
             "runtime_sha256": runtime_hash,
             "command_sha256": command_hash,
             "outcome": outcome,
+            "execution_state": "EXECUTED",
+            "evidence_origin": {
+                "source_sha": source_sha,
+                "workflow_run_id": int(run_id),
+                "workflow_run_attempt": int(run_attempt),
+                "execution_state": "EXECUTED",
+            },
             "expected_methods": len(methods),
             "observed_cases": len(cases),
             "failures": failures,
@@ -286,6 +310,11 @@ def trusted_record_provenance(record, trusted_check):
     if record.get("integrity_sha256") != record_integrity(record):
         return False
     if record.get("outcome") != "success" or record.get("failures") or record.get("errors") or record.get("skipped"):
+        return False
+    execution_state = record.get("execution_state", "EXECUTED")
+    if execution_state not in ("EXECUTED", "CACHED"):
+        return False
+    if execution_state == "CACHED" and not isinstance(record.get("evidence_origin"), dict):
         return False
     method_results = record.get("method_results")
     if (not isinstance(method_results, list) or
