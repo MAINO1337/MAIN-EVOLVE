@@ -9,13 +9,14 @@ from pathlib import Path
 WATCHDOG = Path(__file__).with_name("gradle_inactivity_watchdog.py")
 
 
-def command(*args: str, inactivity: float = 5, per_test: float = 5, runtime: float = 10) -> list[str]:
+def command(*args: str, inactivity: float = 5, per_test: float = 5, runtime: float = 10, timer_interval: float = 60) -> list[str]:
     return [
         sys.executable, str(WATCHDOG),
         "--inactivity-seconds", str(inactivity),
         "--per-test-seconds", str(per_test),
         "--max-runtime-seconds", str(runtime),
         "--terminate-grace-seconds", "0.2",
+        "--timer-interval-seconds", str(timer_interval),
         "--", sys.executable, "-c", *args,
     ]
 
@@ -59,6 +60,23 @@ class GradleWatchdogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("TEST_PROGRESS: started sample.Test > longTest", result.stdout)
         self.assertIn("TEST_PROGRESS: passed sample.Test > longTest", result.stdout)
+
+
+    def test_active_test_emits_elapsed_and_deadline_countdown(self) -> None:
+        code = (
+            "import time; "
+            "print('sample.Test > timedTest STARTED', flush=True); "
+            "time.sleep(0.75); "
+            "print('sample.Test > timedTest PASSED', flush=True)"
+        )
+        result = subprocess.run(
+            command(code, inactivity=2, per_test=3, runtime=5, timer_interval=0.2),
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("TEST_TIMER: elapsed=", result.stdout)
+        self.assertIn("test_deadline_in=", result.stdout)
+        self.assertIn("shard_deadline_in=", result.stdout)
 
     def test_gradle_task_event_does_not_count_as_active_junit_test(self) -> None:
         code = "import time; print('> Task :app:compileDebugKotlin STARTED', flush=True); time.sleep(4)"

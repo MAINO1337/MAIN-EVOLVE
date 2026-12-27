@@ -12,6 +12,8 @@ class WorkflowRepository(
 ) {
     fun observeWorkflows(): Flow<List<WorkflowRecord>> = dao.observeAll()
 
+    suspend fun getById(id: String): WorkflowRecord? = dao.getById(id)
+
     suspend fun createStarterWorkflow() {
         saveDraft("Network recovery study",
             listOf("TRIGGER:NETWORK_LOST", "CHECK_NETWORK", "RECORD_EVENT", "END"))

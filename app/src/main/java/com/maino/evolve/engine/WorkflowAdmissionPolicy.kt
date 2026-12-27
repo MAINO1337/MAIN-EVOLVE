@@ -35,9 +35,11 @@ object WorkflowAdmissionPolicy {
         ) return deny(WorkflowAdmissionDecision.Code.INVALID_REQUEST,
             "Invalid workflow identity, clock, timing or concurrency input.")
 
-        if (request.lifecycleStatus != "APPROVED") return deny(
+        if (request.lifecycleStatus == "ARCHIVED" ||
+            (!request.manualInvocation && request.lifecycleStatus != "APPROVED")
+        ) return deny(
             WorkflowAdmissionDecision.Code.NOT_APPROVED,
-            "Workflow must complete review and approval before dispatch.")
+            "Archived workflows cannot run; automatic dispatch also requires approval.")
         if (!request.userApprovalCurrent) return deny(
             WorkflowAdmissionDecision.Code.APPROVAL_REQUIRED,
             "A current explicit user approval is required for this dispatch.")

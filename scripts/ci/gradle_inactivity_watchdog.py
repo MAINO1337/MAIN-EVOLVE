@@ -50,13 +50,14 @@ def main() -> int:
     parser.add_argument("--per-test-seconds", type=float, default=3000)
     parser.add_argument("--max-runtime-seconds", type=float, default=3600)
     parser.add_argument("--terminate-grace-seconds", type=float, default=10)
+    parser.add_argument("--timer-interval-seconds", type=float, default=60)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
 
     command = args.command[1:] if args.command and args.command[0] == "--" else args.command
     if not command:
         parser.error("a command is required after --")
-    if min(args.inactivity_seconds, args.per_test_seconds, args.max_runtime_seconds) <= 0:
+    if min(args.inactivity_seconds, args.per_test_seconds, args.max_runtime_seconds, args.timer_interval_seconds) <= 0:
         parser.error("timeout values must be positive")
 
     child = subprocess.Popen(
@@ -69,6 +70,7 @@ def main() -> int:
     started = time.monotonic()
     last_output = started
     next_warning = 60.0
+    next_timer = args.timer_interval_seconds
     active_tests: dict[str, float] = {}
     pending = b""
     received_signal: list[int] = []
@@ -133,6 +135,15 @@ def main() -> int:
         if active_tests:
             label, test_started = min(active_tests.items(), key=lambda item: item[1])
             test_runtime = now - test_started
+            if runtime >= next_timer:
+                print(
+                    "TEST_TIMER: elapsed={}s test_elapsed={}s test_deadline_in={}s shard_deadline_in={}s active={!r}".format(
+                        int(runtime), int(test_runtime), int(max(0, args.per_test_seconds - test_runtime)),
+                        int(max(0, args.max_runtime_seconds - runtime)), label
+                    ),
+                    flush=True,
+                )
+                next_timer += args.timer_interval_seconds
             if test_runtime >= args.per_test_seconds:
                 print(
                     f"::error::WATCHDOG_TEST_TIMEOUT: test {label!r} ran for {test_runtime:.0f}s (limit {args.per_test_seconds:.0f}s).",
@@ -147,7 +158,17 @@ def main() -> int:
                     flush=True,
                 )
                 next_warning += 60.0
-        elif silence >= args.inactivity_seconds:
+        elif runtime >= next_timer:
+            print(
+                "SHARD_TIMER: elapsed={}s shard_deadline_in={}s idle_deadline_in={}s".format(
+                    int(runtime), int(max(0, args.max_runtime_seconds - runtime)),
+                    int(max(0, args.inactivity_seconds - silence))
+                ),
+                flush=True,
+            )
+            next_timer += args.timer_interval_seconds
+
+        if not active_tests and silence >= args.inactivity_seconds:
             print(
                 f"::error::WATCHDOG_INACTIVITY_TIMEOUT: Gradle produced no output and no JUnit test is active for {silence:.0f}s (limit {args.inactivity_seconds:.0f}s).",
                 flush=True,
