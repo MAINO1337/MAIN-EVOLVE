@@ -98,9 +98,20 @@ adb shell monkey -p "$SHIZUKU_PACKAGE" -c android.intent.category.LAUNCHER 1 >/d
 
 echo "Starting Shizuku using the official v13.6.0 libshizuku.so ADB-shell command..."
 adb shell "set -e; pm_path=\$(pm path $SHIZUKU_PACKAGE | head -n 1); apk_path=\${pm_path#package:}; shizuku_bin=\$(find \"\$(dirname \"\$apk_path\")/lib\" -type f -name libshizuku.so | head -n 1); test -n \"\$shizuku_bin\"; nohup \"\$shizuku_bin\" >/data/local/tmp/shizuku-ci-server.log 2>&1 </dev/null &"
+# Shizuku delivers its client Binder through each app's
+# ${packageName}.shizuku ContentProvider; it is not a named Android
+# ServiceManager service. "service list | grep shizuku" is therefore not a
+# valid readiness check and can reject a healthy, running Shizuku server.
+# Require a live server process and a successful provider handoff to Manager.
+# EVOLVE's own Binder delivery is verified by the instrumentation test after
+# Gradle installs and launches the EVOLVE app.
 shizuku_ready=false
+shizuku_server_pid=""
+manager_binder_delivery=""
 for attempt in $(seq 1 60); do
-  if adb shell service list 2>/dev/null | tr -d '\r' | grep -qi shizuku; then
+  shizuku_server_pid="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\\r' | awk '{print $1}' || true)"
+  manager_binder_delivery="$(adb logcat -d -v brief -s Service:I 2>/dev/null | grep -F "send binder to user app $SHIZUKU_PACKAGE" | tail -n 1 || true)"
+  if [ -n "$shizuku_server_pid" ] && [ -n "$manager_binder_delivery" ]; then
     shizuku_ready=true
     break
   fi
@@ -111,13 +122,15 @@ adb shell ps -A > "$SHIZUKU_DIAGNOSTICS/android-processes.txt" 2>&1 || true
 adb logcat -d -v threadtime | grep -i shizuku > "$SHIZUKU_DIAGNOSTICS/shizuku-logcat.txt" || true
 if [ "$shizuku_ready" != "true" ]; then
   adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/server.log" 2>&1 || true
-  echo "::error::Shizuku Binder service did not register within 120 seconds."
+  adb logcat -d -v threadtime > "$SHIZUKU_DIAGNOSTICS/emulator-logcat-on-shizuku-startup-failure.txt" 2>&1 || true
+  adb shell dumpsys activity providers > "$SHIZUKU_DIAGNOSTICS/activity-providers.txt" 2>&1 || true
+  echo "::error::Shizuku server process and successful Manager Binder handoff were not both observed within 120 seconds."
   exit 1
 fi
 adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/server.log" 2>&1 || true
-printf 'manager_version=%s\nmanager_package=%s\nserver_service_registered=true\npermission_authorization=awaiting_real_manager_confirmation_ui\n' \
-  "$installed_version" "$SHIZUKU_PACKAGE" > "$SHIZUKU_DIAGNOSTICS/setup-state.txt"
-echo "Shizuku service is running. The instrumentation app must still obtain real user authorization through Shizuku Manager's confirmation UI."
+printf 'manager_version=%s\\nmanager_package=%s\\nserver_pid=%s\\nmanager_binder_delivery=confirmed\\npermission_authorization=awaiting_real_manager_confirmation_ui\\n' \\
+  "$installed_version" "$SHIZUKU_PACKAGE" "$shizuku_server_pid" > "$SHIZUKU_DIAGNOSTICS/setup-state.txt"
+echo "Shizuku server is running and its Manager Binder handoff is confirmed. The EVOLVE instrumentation test must still obtain real authorization through Shizuku Manager's confirmation UI."
 
 set +e
 gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.allowRadioToggle=true --stacktrace --console=plain)
