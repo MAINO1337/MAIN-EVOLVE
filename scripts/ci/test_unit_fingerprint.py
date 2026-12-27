@@ -41,6 +41,8 @@ def dependencies(test_file, files):
     for match in IMPORT_RE.finditer(source):
         name, wildcard = match.group(1), bool(match.group(2))
         if wildcard:
+            if not name.startswith("com.maino.evolve"):
+                continue
             matches = by_package.get(name.rstrip("."), [])
             if not matches: uncertain = True
             queue.extend(matches)
@@ -58,6 +60,7 @@ def dependencies(test_file, files):
         # Same-package Kotlin references need no import; include the full package.
         siblings = by_package.get(package_of(path), [])
         resolved.update(siblings)
+        queue.extend(siblings)
         for match in IMPORT_RE.finditer(path.read_text(encoding="utf-8")):
             name = match.group(1)
             if match.group(2): queue.extend(by_package.get(name.rstrip("."), []))
@@ -66,7 +69,7 @@ def dependencies(test_file, files):
                 exact = [p for p in candidates if package_of(p) == name.rpartition(".")[0]]
                 if len(exact) == 1: queue.extend(exact)
                 elif candidates: return set(prod)
-    return resolved
+    return resolved if resolved else set(prod)
 
 def units():
     files = tracked_files()
