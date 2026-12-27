@@ -97,7 +97,7 @@ fi
 adb shell monkey -p "$SHIZUKU_PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null
 
 echo "Starting Shizuku using the official v13.6.0 libshizuku.so ADB-shell command..."
-adb shell "set -e; pm_path=\$(pm path $SHIZUKU_PACKAGE | head -n 1); apk_path=\${pm_path#package:}; shizuku_bin=\$(find \"\$(dirname \"\$apk_path\")/lib\" -type f -name libshizuku.so | head -n 1); test -n \"\$shizuku_bin\"; chmod 755 \"\$shizuku_bin\"; nohup \"\$shizuku_bin\" >/data/local/tmp/shizuku-ci-server.log 2>&1 </dev/null &"
+adb shell "set -e; pm_path=\$(pm path $SHIZUKU_PACKAGE | head -n 1); apk_path=\${pm_path#package:}; shizuku_bin=\$(find \"\$(dirname \"\$apk_path\")/lib\" -type f -name libshizuku.so | head -n 1); test -n \"\$shizuku_bin\"; nohup \"\$shizuku_bin\" >/data/local/tmp/shizuku-ci-server.log 2>&1 </dev/null &"
 shizuku_ready=false
 for attempt in $(seq 1 60); do
   if adb shell service list 2>/dev/null | tr -d '\r' | grep -qi shizuku; then
