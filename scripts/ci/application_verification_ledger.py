@@ -9,7 +9,7 @@ import avl_runtime_evidence as avl_evidence
 
 ROOT=Path(__file__).resolve().parents[2]
 SCHEMA=1
-SUFFIXES={".kt",".java",".xml",".kts",".gradle",".sql",".toml",".properties",".json",".yaml",".yml",".sh",".py"}
+SUFFIXES={".kt",".java",".xml",".kts",".gradle",".sql",".toml",".properties",".json",".yaml",".yml",".sh",".py",".aidl",".proto",".flo"}
 PKG=re.compile(r"^\s*package\s+([\w.]+)",re.M)
 IMP=re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)",re.M)
 DECL=re.compile(r"(?m)^\s*(?:(?:public|protected|private|internal|open|final|abstract|override|suspend|inline|data|sealed|enum|annotation|external|operator|infix|tailrec|const)\s+)*(class|interface|object|fun|val|var|record)\s+([A-Za-z_$][\w$]*)")
@@ -89,6 +89,8 @@ def inventory(root=ROOT):
         p=root/r["path"]
         if p.suffix not in (".kt",".java"):continue
         src=p.read_text(errors="replace");m=PKG.search(src);deps=set(bypkg.get(m.group(1),[]) if m else [])
+        if re.search(r"Class\\.forName|ServiceLoader|loadClass|getDeclared(?:Method|Field|Constructor)|java\\.lang\\.reflect|kotlin\\.reflect|ClassLoader|resources\\.getIdentifier",src):
+            uncertain.add(r["path"])
         for imp in IMP.findall(src):
             imp=imp.rstrip(".*")
             if not imp.startswith("com.maino.evolve"):continue
@@ -99,10 +101,28 @@ def inventory(root=ROOT):
         deps.discard(r["path"])
         if r["path"] in uncertain:deps.update(main)
         edges.extend({"from":r["path"],"to":d,"reason":"import-package"} for d in deps)
+    shared_inputs=[]
+    test_resources=[]
     for r in files:
         p=r["path"]
-        if p.startswith((".github/","gradle/","buildSrc/","build-logic/")) or p.endswith(("AndroidManifest.xml",)) or "/src/main/res/" in p or p in ("app/build.gradle.kts","build.gradle.kts","settings.gradle.kts","gradle.properties"):
-            edges.extend({"from":s,"to":p,"reason":"shared-config-resource"} for s in main if s!=p)
+        is_global=(p.startswith((".github/","gradle/","buildSrc/","build-logic/")) or
+                   p in ("gradlew","gradlew.bat","app/build.gradle.kts","build.gradle.kts","settings.gradle.kts","gradle.properties") or
+                   p.startswith("app/schemas/"))
+        is_main_resource=(p.endswith("AndroidManifest.xml") or
+                          any(x in p for x in ("/src/main/res/","/src/main/assets/","/src/main/aidl/","/src/main/proto/")) or
+                          p.endswith(".sql"))
+        if is_global or is_main_resource: shared_inputs.append(p)
+        if p.startswith(("app/src/test/resources/","app/src/test/assets/","app/src/test/res/",
+                         "app/src/androidTest/resources/","app/src/androidTest/assets/","app/src/androidTest/res/")):
+            test_resources.append(p)
+    for source in main:
+        for dependency in shared_inputs:
+            if source != dependency: edges.append({"from":source,"to":dependency,"reason":"shared-config-schema-resource"})
+    for r in files:
+        p=r["path"]
+        if ("/src/test/" in p or "/src/androidTest/" in p) and Path(p).suffix in (".kt",".java"):
+            for dependency in shared_inputs + test_resources:
+                if p != dependency: edges.append({"from":p,"to":dependency,"reason":"test-config-fixture-resource"})
     edges=list({(e["from"],e["to"],e["reason"]):e for e in edges}.values())
     edges.sort(key=lambda e:(e["from"],e["to"],e["reason"]))
     # A test fingerprint includes its transitive dependency closure and every shared
