@@ -31,6 +31,87 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - name: Restore authenticated AVL evidence from trusted main runs
+        uses: actions/github-script@v7
+        env:
+          PASS_LEDGER_SHA: \${{ env.MAINO_PASS_LEDGER_SHA }}
+        with:
+          script: |
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const ledgerSha = process.env.PASS_LEDGER_SHA;
+            const current = await github.rest.actions.getWorkflowRun({
+              owner, repo, run_id: context.runId
+            });
+            const checks = await github.paginate(github.rest.checks.listForRef, {
+              owner, repo, ref: ledgerSha, per_page: 100
+            });
+            const baseline = { schema: 1, records: [] };
+            let accepted = 0;
+            for (const check of checks) {
+              if (!check.name?.startsWith('MAINO EVOLVE AVL Evidence v1 — ') ||
+                  check.head_sha !== ledgerSha ||
+                  check.conclusion !== 'success' ||
+                  check.output?.title !== 'AVL evidence manifest v1' ||
+                  check.app?.slug !== 'github-actions') continue;
+              const parts = (check.external_id || '').split(':');
+              if (parts.length !== 3) continue;
+              const [runId, attempt, sourceSha] = parts;
+              let source;
+              try {
+                source = (await github.rest.actions.getWorkflowRun({
+                  owner, repo, run_id: Number(runId)
+                })).data;
+              } catch (error) { continue; }
+              const started = Date.parse(source.run_started_at || source.created_at);
+              const checked = Date.parse(check.created_at);
+              const completed = Date.parse(check.completed_at);
+              const sourceUpdated = Date.parse(source.updated_at);
+              if (String(source.run_attempt) !== attempt ||
+                  source.head_sha !== sourceSha ||
+                  source.event !== 'push' || source.head_branch !== 'main' ||
+                  source.conclusion !== 'success' ||
+                  source.workflow_id !== current.data.workflow_id ||
+                  source.repository?.full_name !== owner + '/' + repo ||
+                  !Number.isFinite(started) || !Number.isFinite(checked) ||
+                  !Number.isFinite(completed) || !Number.isFinite(sourceUpdated) ||
+                  checked < started || completed > sourceUpdated) continue;
+              let envelope;
+              try { envelope = JSON.parse(check.output.summary); } catch (error) { continue; }
+              const canonical = envelope.canonical_manifest;
+              if (typeof canonical !== 'string' ||
+                  crypto.createHash('sha256').update(canonical, 'utf8').digest('hex') !== envelope.manifest_sha256 ||
+                  !check.name.endsWith(envelope.manifest_sha256)) continue;
+              let manifest;
+              try { manifest = JSON.parse(canonical); } catch (error) { continue; }
+              if (manifest.source_sha !== sourceSha ||
+                  String(manifest.workflow_run_id) !== runId ||
+                  String(manifest.workflow_run_attempt) !== attempt ||
+                  !Array.isArray(manifest.records) ||
+                  manifest.records.length === 0 ||
+                  manifest.records.some(record => record.outcome !== 'success')) continue;
+              const trusted_check = {
+                app_slug: check.app.slug,
+                check_conclusion: check.conclusion,
+                check_title: check.output.title,
+                workflow_event: source.event,
+                workflow_branch: source.head_branch,
+                workflow_conclusion: source.conclusion,
+                workflow_head_sha: source.head_sha,
+                workflow_id_matches: true,
+                manifest_integrity_valid: true,
+                check_run_id: check.id,
+                workflow_run_id: source.id
+              };
+              for (const record of manifest.records) baseline.records.push({ record, trusted_check });
+              accepted++;
+            }
+            fs.mkdirSync('app/build/ci-diagnostics', { recursive: true });
+            fs.writeFileSync('app/build/ci-diagnostics/avl-baseline.json',
+              JSON.stringify(baseline, null, 2) + '\n');
+            core.info('Restored ' + baseline.records.length + ' trusted class evidence records from ' + accepted + ' main-branch manifests.');
       - name: Compile CI Python tools
         run: python3 -m py_compile scripts/ci/*.py
       - name: Test CI fault detection and recovery policy
@@ -51,6 +132,7 @@ jobs:
             app/build/ci-diagnostics/test-unit-fingerprint-plan.json
             app/build/ci-diagnostics/application-verification-ledger.json
             app/build/ci-diagnostics/application-verification-plan.json
+            app/build/ci-diagnostics/avl-baseline.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -159,6 +241,21 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           gradle-version: "8.9"
+      - name: Download preflight AVL inventory and trusted evidence baseline
+        if: steps.pass-check.outputs.reused != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-preflight-${{ github.run_id }}
+          path: app/build/ci-diagnostics
+      - name: Build runtime- and command-bound class-atomic AVL plan
+        if: steps.pass-check.outputs.reused != 'true' && matrix.suite.id != 'gradle-check'
+        env:
+          AVL_SHARD: ${{ matrix.suite.id }}
+        run: |
+          python3 scripts/ci/application_verification_ledger.py \
+            --shard "$AVL_SHARD" \
+            --evidence-baseline app/build/ci-diagnostics/avl-baseline.json \
+            --class-plan-output app/build/ci-diagnostics/avl-class-plan.json
       - name: Validate JVM shard runner and recovery tools
         if: steps.pass-check.outputs.reused != 'true'
         run: |
@@ -167,7 +264,56 @@ jobs:
       - name: Run isolated JVM test shard
         id: jvm-tests
         if: steps.pass-check.outputs.reused != 'true'
+        env:
+          AVL_CLASS_PLAN_FILE: app/build/ci-diagnostics/avl-class-plan.json
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
+      - name: Generate class-atomic AVL evidence manifest
+        if: success() && steps.pass-check.outputs.reused != 'true' && steps.jvm-tests.outputs.executed != 'false' && matrix.suite.id != 'gradle-check'
+        env:
+          AVL_SHARD: ${{ matrix.suite.id }}
+        run: |
+          python3 scripts/ci/application_verification_ledger.py \
+            --shard "$AVL_SHARD" \
+            --junit-root app/build/test-results/testDebugUnitTest \
+            --evidence-output "app/build/ci-diagnostics/avl-evidence-$AVL_SHARD.json"
+      - name: Record authenticated durable AVL evidence on trusted main
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pass-check.outputs.reused != 'true' && steps.jvm-tests.outputs.executed != 'false' && matrix.suite.id != 'gradle-check'
+        uses: actions/github-script@v7
+        env:
+          AVL_EVIDENCE_FILE: app/build/ci-diagnostics/avl-evidence-${{ matrix.suite.id }}.json
+          AVL_SHARD: ${{ matrix.suite.id }}
+          AVL_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
+          AVL_SOURCE_SHA: ${{ github.sha }}
+          AVL_RUN_ATTEMPT: ${{ github.run_attempt }}
+        with:
+          script: |
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const canonical = fs.readFileSync(process.env.AVL_EVIDENCE_FILE, 'utf8').trim();
+            const manifest = JSON.parse(canonical);
+            const digest = crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
+            if (manifest.source_sha !== process.env.AVL_SOURCE_SHA ||
+                String(manifest.workflow_run_id) !== String(context.runId) ||
+                String(manifest.workflow_run_attempt) !== process.env.AVL_RUN_ATTEMPT ||
+                !manifest.records?.length ||
+                manifest.records.some(record => record.outcome !== 'success')) {
+              throw new Error('AVL evidence manifest is incomplete or does not match this successful run.');
+            }
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: 'MAINO EVOLVE AVL Evidence v1 — ' + process.env.AVL_SHARD + ' — ' + digest,
+              head_sha: process.env.AVL_LEDGER_SHA,
+              external_id: context.runId + ':' + process.env.AVL_RUN_ATTEMPT + ':' + process.env.AVL_SOURCE_SHA,
+              status: 'completed',
+              conclusion: 'success',
+              completed_at: new Date().toISOString(),
+              output: {
+                title: 'AVL evidence manifest v1',
+                summary: JSON.stringify({ canonical_manifest: canonical, manifest_sha256: digest })
+              }
+            });
+            core.info('Published ' + manifest.records.length + ' authenticated class-level AVL evidence records.');
       - name: Replay failed JUnit tests for diagnosis (original verdict remains failed)
         if: failure() && steps.jvm-tests.outputs.failure_category == 'unit_test_failure'
         continue-on-error: true
@@ -212,13 +358,13 @@ jobs:
               echo "JVM shard result: ${TEST_OUTCOME:-unknown} (${FAILURE_KIND:-no failure marker})." ;;
           esac
       - name: Record durable successful JVM + Gradle check
-        if: success() && steps.pass-check.outputs.reused != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: success() && steps.pass-check.outputs.reused != 'true' && steps.jvm-tests.outputs.avl_coverage == 'full' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/github-script@v7
         env:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          LEGACY_PASS_CHECK_NAME: "MAINO EVOLVE PASS v2 — JVM + Gradle — ${{ hashFiles('app/**', 'gradle/**', '*.gradle*', '*.properties', 'settings.gradle*') }}"
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v10 — JVM shard ${{ matrix.suite.id }} — ${{ steps.source-fingerprint.outputs.value }}"
+          PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — JVM shard ${{ matrix.suite.id }} — ${{ steps.source-fingerprint.outputs.value }}"
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         with:
           script: |
             try {
@@ -227,7 +373,7 @@ jobs:
                 repo: context.repo.repo,
                 name: process.env.PASS_CHECK_NAME,
                 head_sha: process.env.PASS_LEDGER_SHA,
-                external_id: context.runId + ':' + process.env.GITHUB_RUN_ATTEMPT + ':' + process.env.TARGET_SHA,
+                external_id: context.runId + ':' + process.env.RUN_ATTEMPT + ':' + process.env.TARGET_SHA,
                 status: 'completed',
                 conclusion: 'success',
                 completed_at: new Date().toISOString(),
