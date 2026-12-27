@@ -4,6 +4,20 @@ P=Path(__file__).with_name("application_verification_ledger.py")
 S=importlib.util.spec_from_file_location("avl",P); A=importlib.util.module_from_spec(S);S.loader.exec_module(A)
 class AVLTests(unittest.TestCase):
  def test_stable_id(self): self.assertEqual(A.stable("x.kt","class","A"),A.stable("x.kt","class","A"))
+ def test_dependency_change_cannot_reuse_test_fingerprint(self):
+  graph={"Test.kt":{"Service.kt"},"Service.kt":{"Contract.kt"},"Contract.kt":set()}
+  before={"Test.kt":"t","Service.kt":"s","Contract.kt":"v1"}
+  after={"Test.kt":"t","Service.kt":"s","Contract.kt":"v2"}
+  old,_=A.closure_fingerprint("Test.kt",graph,before)
+  new,_=A.closure_fingerprint("Test.kt",graph,after)
+  self.assertNotEqual(old,new)
+ def test_unrelated_source_change_preserves_fingerprint(self):
+  graph={"Test.kt":{"Service.kt"},"Service.kt":set(),"Other.kt":set()}
+  before={"Test.kt":"t","Service.kt":"s","Other.kt":"o1"}
+  after={"Test.kt":"t","Service.kt":"s","Other.kt":"o2"}
+  old,_=A.closure_fingerprint("Test.kt",graph,before)
+  new,_=A.closure_fingerprint("Test.kt",graph,after)
+  self.assertEqual(old,new)
  def test_direct_and_transitive_invalidation(self):
   old={"files":[{"path":p,"fingerprint":"a"} for p in ("contract","service","ui")],"edges":[{"from":"service","to":"contract"},{"from":"ui","to":"service"}]}
   new={"files":[{"path":"contract","fingerprint":"b"},{"path":"service","fingerprint":"a"},{"path":"ui","fingerprint":"a"}],"edges":old["edges"]}
