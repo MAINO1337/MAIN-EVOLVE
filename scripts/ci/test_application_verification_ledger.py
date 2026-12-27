@@ -29,6 +29,7 @@ class AVLTests(unittest.TestCase):
    self.assertIn("app/src/main/res/values/strings.xml",deps)
    self.assertIn("app/src/test/resources/fixture.json",deps)
    self.assertIn("app/src/main/aidl/com/maino/evolve/IDevice.aidl",deps)
+   self.assertNotIn("app/src/main/java/com/maino/evolve/Unused.kt",deps)
  def test_multiple_test_classes_in_one_file_require_package_fallback(self):
   import subprocess
   import avl_runtime_evidence as E
