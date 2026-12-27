@@ -170,6 +170,7 @@ PY
       set +e
       gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.class=$test_class" \
+        -Pandroid.testInstrumentationRunnerArguments.allowRadioToggle=true \
         --stacktrace --console=plain
       retry_result=$?
       set -e
@@ -189,6 +190,55 @@ PY
     echo "::error::Instrumentation failed without class-level JUnit failure reports; treating this as an infrastructure or setup failure."
   fi
 fi
+
+# A successful Gradle exit is not enough: the real Shizuku integration class
+# must be present in JUnit XML, and none of its seven tests may be skipped.
+if [ "$result" -eq 0 ]; then
+  if ! python3 - <<'PY'
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+root = pathlib.Path("app/build/outputs/androidTest-results")
+reports = list(root.rglob("*.xml")) if root.exists() else []
+cases = []
+for report in reports:
+    try:
+        tree = ET.parse(report)
+    except (ET.ParseError, OSError):
+        continue
+    cases.extend(
+        case for case in tree.iter("testcase")
+        if case.attrib.get("classname", "").endswith(".ShizukuDeviceControlDeviceTest")
+    )
+
+expected = 7
+if len(cases) != expected:
+    print(f"::error::Expected {expected} Shizuku integration test cases in JUnit XML, found {len(cases)}.")
+    sys.exit(1)
+skipped = [case.attrib.get("name", "?") for case in cases if case.find("skipped") is not None]
+failed = [case.attrib.get("name", "?") for case in cases if case.find("failure") is not None or case.find("error") is not None]
+if skipped or failed:
+    print(f"::error::Shizuku integration tests were skipped or failed. skipped={skipped}; failed={failed}")
+    sys.exit(1)
+required = "shizukuPermissionIsGrantedAndProductionUserServiceBindsThroughBinder"
+if not any(case.attrib.get("name") == required for case in cases):
+    print("::error::The real authorization + production Binder proof test is missing.")
+    sys.exit(1)
+print(f"Verified {len(cases)}/{expected} Shizuku integration tests passed with zero skips.")
+PY
+  then
+    result=1
+  else
+    sed -i 's/permission_authorization=.*/permission_authorization=granted_and_verified_by_instrumentation/' "$SHIZUKU_DIAGNOSTICS/setup-state.txt"
+  fi
+fi
+
+# Capture post-test state so the artifact records the actual authorization run.
+adb shell service list > "$SHIZUKU_DIAGNOSTICS/android-services-after-tests.txt" 2>&1 || true
+adb shell ps -A > "$SHIZUKU_DIAGNOSTICS/android-processes-after-tests.txt" 2>&1 || true
+adb logcat -d -v threadtime | grep -i shizuku > "$SHIZUKU_DIAGNOSTICS/shizuku-logcat-after-tests.txt" || true
+adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/server-after-tests.log" 2>&1 || true
 
 if [ "$result" -ne 0 ]; then
   mkdir -p app/build/reports/androidTests/connected/debug
