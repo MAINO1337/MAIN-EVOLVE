@@ -32,7 +32,21 @@ print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("cached_classes",[])
 PY
 )"
     total_count=$((selected_count + cached_count))
-    if (( total_count == 0 )); then
+    package_fallback="$(python3 - "${AVL_CLASS_PLAN_FILE}" <<'PY'
+import json,sys
+print("true" if json.load(open(sys.argv[1],encoding="utf-8")).get("requires_package_fallback") else "false")
+PY
+)"
+    if [[ "$package_fallback" == "true" ]]; then
+      echo "::warning::AVL found a multi-class test source file; executing the complete package shard instead of unsafe class selectors."
+      case "$shard" in
+        automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
+        data) filters=(--tests 'com.maino.evolve.data.*') ;;
+        engine) filters=(--tests 'com.maino.evolve.engine.*') ;;
+        observer-terminal) filters=(--tests 'com.maino.evolve.observer.*' --tests 'com.maino.evolve.terminal.*') ;;
+      esac
+      coverage=full
+    elif (( total_count == 0 )); then
       echo "::warning::AVL plan contains no class units for shard $shard; falling back to the full package suite."
       case "$shard" in
         automation) filters=(--tests 'com.maino.evolve.automation.*') ;;
@@ -49,7 +63,7 @@ PY
         echo "selected_classes=0" >> "$GITHUB_OUTPUT"
       fi
       exit 0
-    else
+    elif [[ "$package_fallback" != "true" ]]; then
       filters=()
       for selector in "${selected_classes[@]}"; do filters+=(--tests "$selector"); done
       if (( selected_count == total_count )); then coverage=full; else coverage=partial; fi
