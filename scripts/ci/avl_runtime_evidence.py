@@ -271,11 +271,12 @@ def verify_trusted_record(record, trusted_check, runtime, command):
             record.get("runtime_sha256") == sha256_json(runtime) and
             record.get("command_sha256") == sha256_json(command))
 
-def build_class_plan(test_units, shard, runtime, command, baseline=None, changed_paths=None, uncertain=False, uncertain_paths=None):
+def build_class_plan(test_units, shard, runtime, command, baseline=None, changed_paths=None, uncertain=False, uncertain_paths=None, ambiguous_test_files=None):
     groups = class_groups(test_units)
     cfg = SHARD_COMMANDS[shard]["package_filter"]
     changed_paths = set(changed_paths or [])
     uncertain_paths = set(uncertain_paths or [])
+    ambiguous_test_files = set(ambiguous_test_files or [])
     evidence = (baseline or {}).get("records", [])
     reusable = {}
     prior_verified = set()
@@ -287,11 +288,14 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
             if verify_trusted_record(record, trusted, runtime, command):
                 reusable[(record.get("class"), record.get("fingerprint"))] = record
     selected, cached = [], []
+    requires_package_fallback = False
     for classname, methods in sorted(groups.items()):
         package = classname.rpartition(".")[0]
         allowed = _matches_package(package, cfg)
         if not allowed:
             continue
+        if any(x["path"] in ambiguous_test_files for x in methods):
+            requires_package_fallback = True
         fingerprint = class_fingerprint(classname, methods, runtime, command)
         class_uncertain = uncertain or any(set(x.get("dependency_paths", [x["path"]])) & uncertain_paths for x in methods)
         record = reusable.get((classname, fingerprint)) if not class_uncertain and not any(x["path"] in changed_paths for x in methods) else None
@@ -304,7 +308,8 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
                              "execution_state": "PENDING"})
     return {"schema": SCHEMA, "shard": shard, "runtime": runtime, "command": command,
             "selected_classes": selected, "cached_classes": cached,
-            "selection_mode": "conservative-fallback" if uncertain else ("mixed-conservative" if uncertain_paths else "class-atomic-impact"),
+            "selection_mode": "package-fallback-ambiguous-class-file" if requires_package_fallback else ("conservative-fallback" if uncertain else ("mixed-conservative" if uncertain_paths else "class-atomic-impact")),
+            "requires_package_fallback": requires_package_fallback,
             "full_suite_safety": shard == "gradle-check"}
 
 def gradle_test_filters(plan):
