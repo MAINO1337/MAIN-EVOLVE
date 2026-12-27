@@ -66,6 +66,17 @@ class RuntimeEvidenceTests(unittest.TestCase):
    "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
   record["integrity_sha256"]=A.record_integrity(record)
   self.assertFalse(A.verify_trusted_record(record,self.trusted,self.runtime,self.command))
+ def test_corrupt_per_test_fingerprint_never_reuses_class(self):
+  methods=A.class_groups(self.units)["com.maino.evolve.engine.EngineTest"]
+  fp=A.class_fingerprint("com.maino.evolve.engine.EngineTest",methods,self.runtime,self.command)
+  record={"class":"com.maino.evolve.engine.EngineTest","fingerprint":fp,
+   "test_ids":[x["test_id"] for x in methods],"expected_methods":len(methods),
+   "method_results":successful_method_results(methods,self.runtime,self.command),"outcome":"success",
+   "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
+   "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
+  record["method_results"][0]["fingerprint"]="tampered"
+  record["integrity_sha256"]=A.record_integrity(record)
+  self.assertFalse(A.verify_class_record(record,self.trusted,self.runtime,self.command,methods))
  def test_failed_skipped_or_incomplete_records_never_reuse(self):
   for outcome in ("failure","skipped","incomplete"):
    record={"outcome":outcome,"failures":1 if outcome=="failure" else 0,
