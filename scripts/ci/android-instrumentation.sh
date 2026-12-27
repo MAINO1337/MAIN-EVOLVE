@@ -202,7 +202,7 @@ if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
     adb shell am instrument -w -e class "$test_selector" "$instrumentation_component" 2>&1 | tee "$output_file"
     probe_status=${PIPESTATUS[0]}
     set -e
-    if [ "$probe_status" -ne 0 ] || ! grep -Eq '^OK \([1-9][0-9]* tests?\) "$output_file"; then
+    if [ "$probe_status" -ne 0 ] || ! grep -Eq '^OK \([1-9][0-9]* tests?\)$' "$output_file"; then
       echo "::error::Android instrumentation probe did not report a passing JUnit result: $label (exit=$probe_status)."
       return 1
     fi
