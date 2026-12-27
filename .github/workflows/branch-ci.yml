@@ -39,6 +39,8 @@ jobs:
         run: python3 scripts/ci/ci_preflight.py --json-output app/build/ci-diagnostics/preflight.json
       - name: Build fail-closed method-level test fingerprint inventory
         run: python3 scripts/ci/test_unit_fingerprint.py --output app/build/ci-diagnostics/test-unit-fingerprint-plan.json
+      - name: Build whole-application AVL inventory and impact plan (cache reuse disabled without signed evidence)
+        run: python3 scripts/ci/application_verification_ledger.py --output app/build/ci-diagnostics/application-verification-ledger.json --plan-output app/build/ci-diagnostics/application-verification-plan.json
       - name: Upload preflight diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -47,6 +49,8 @@ jobs:
           path: |
             app/build/ci-diagnostics/preflight.json
             app/build/ci-diagnostics/test-unit-fingerprint-plan.json
+            app/build/ci-diagnostics/application-verification-ledger.json
+            app/build/ci-diagnostics/application-verification-plan.json
           if-no-files-found: ignore
           retention-days: 14
 
