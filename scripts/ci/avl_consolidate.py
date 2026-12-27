@@ -324,6 +324,7 @@ def build_android_evidence(inventory, junit_root, source_sha, run_id, run_attemp
     for relative in (
         ".github/workflows/pr-android-instrumentation.yml",
         "scripts/ci/android-instrumentation.sh",
+        "scripts/ci/revoke_shizuku_authorization.py",
         "scripts/ci/avl_android_evidence.py",
         "scripts/ci/avl_consolidate.py",
         "scripts/ci/application_verification_ledger.py",
@@ -336,6 +337,7 @@ def build_android_evidence(inventory, junit_root, source_sha, run_id, run_attemp
         "runner": "Gradle connectedDebugAndroidTest / AndroidJUnitRunner",
         "emulator_action": "reactivecircus/android-emulator-runner@v2",
         "task": ":app:connectedDebugAndroidTest",
+        "shizuku_authorization_protocol": "instrumented-grant; host-manager-revoke; fresh-process-post-revocation-probe",
         "scope": scope,
         "package_filter": env.get("INSTRUMENTATION_PACKAGE", ""),
         "api_level": runtime["android_api"],
