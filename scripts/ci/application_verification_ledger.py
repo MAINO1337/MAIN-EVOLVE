@@ -187,6 +187,22 @@ def impact(old,new):
         for parent in reverse[q.popleft()]:
             if parent not in affected:affected.add(parent);q.append(parent)
     return changed,affected
+def path_change_details(old,new):
+    before={x["path"]:x["fingerprint"] for x in old.get("files",[])}
+    after={x["path"]:x["fingerprint"] for x in new.get("files",[])}
+    removed=set(before)-set(after);added=set(after)-set(before)
+    added_by_hash=defaultdict(list)
+    for path in added: added_by_hash[after[path]].append(path)
+    renamed=[];renamed_old=set();renamed_new=set()
+    for old_path in sorted(removed):
+        candidates=sorted(added_by_hash.get(before[old_path],[]))
+        if candidates:
+            new_path=candidates[0]
+            renamed.append({"from":old_path,"to":new_path,"fingerprint":before[old_path]})
+            renamed_old.add(old_path);renamed_new.add(new_path)
+    deleted=sorted(removed-renamed_old)
+    return {"deleted_paths":deleted,"renamed_paths":renamed}
+
 def payload(r):return json.dumps({k:v for k,v in r.items() if k!="integrity_hmac_sha256"},sort_keys=True,separators=(",",":")).encode()
 def sign(r,key):
     if not key:raise ValueError("AVL_HMAC_KEY required to sign verification evidence")
@@ -197,6 +213,7 @@ def valid(r,key):
 def plan(current,baseline=None,key=""):
     has_baseline=baseline is not None
     old=baseline or {"files":[],"edges":[],"evidence":[]};changed,affected=impact(old,current)
+    path_details=path_change_details(old,current) if has_baseline else {"deleted_paths":[],"renamed_paths":[]}
     evidence={(e.get("test_id"),e.get("fingerprint")):e for e in old.get("evidence",[]) if valid(e,key) and e.get("outcome")=="success"}
     tests=[u for u in current["units"] if u["kind"]=="test-method"];run=[];cached=[]
     for t in tests:
@@ -209,7 +226,7 @@ def plan(current,baseline=None,key=""):
     for unit in current["units"]:
         unit["verification_state"]="INVALIDATED" if has_baseline and unit["path"] in affected else "UNTESTED"
         unit["execution_state"]="CACHED" if unit.get("kind")=="test-method" and unit["id"] in cached_by_id else "NOT_EXECUTED"
-    return {"changed_paths":sorted(changed),"affected_paths":sorted(affected),"selected_tests":run,"cached_tests":cached,"selection_mode":"full-fallback" if current["uncertain_files"] else ("dependency-impact" if has_baseline else "initial-full"),"warning":"Method selectors are planning metadata; runner isolation/selection must be proven before selective execution is enabled."}
+    return {"changed_paths":sorted(changed),"affected_paths":sorted(affected),"deleted_paths":path_details["deleted_paths"],"renamed_paths":path_details["renamed_paths"],"deleted_units":[{"unit_id":stable(path,"file",path),"path":path,"kind":"deleted-file","verification_state":"INVALIDATED","execution_state":"NOT_APPLICABLE"} for path in path_details["deleted_paths"]],"selection_mode":"full-fallback" if current["uncertain_files"] else ("dependency-impact" if has_baseline else "initial-full"),"selected_tests":run,"cached_tests":cached,"warning":"Declaration units are inventory labels; execution remains class-atomic and file-level conservative where needed."}
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--output",type=Path)
@@ -227,7 +244,8 @@ def main():
     ap.add_argument("--key-env",default="AVL_HMAC_KEY")
     args=ap.parse_args()
     cur=inventory()
-    base=json.loads(args.baseline.read_text()) if args.baseline and args.baseline.exists() else None
+    baseline_payload=json.loads(args.baseline.read_text()) if args.baseline and args.baseline.exists() else None
+    base=baseline_payload.get("inventory",baseline_payload) if isinstance(baseline_payload,dict) else baseline_payload
     pl=plan(cur,base,os.environ.get(args.key_env,""))
     obj={"inventory":cur,"plan":pl}
     if args.output:
