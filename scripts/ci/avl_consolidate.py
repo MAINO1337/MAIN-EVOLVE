@@ -262,16 +262,30 @@ def build_android_evidence(inventory, junit_root, source_sha, run_id, run_attemp
         "emulator_sdk": observed_sdk,
         "emulator_security_patch": adb_property("ro.build.version.security_patch"),
     })
+    runner_inputs = {}
+    for relative in (
+        ".github/workflows/pr-android-instrumentation.yml",
+        "scripts/ci/android-instrumentation.sh",
+        "scripts/ci/avl_android_evidence.py",
+        "scripts/ci/avl_consolidate.py",
+        "scripts/ci/application_verification_ledger.py",
+        "app/build.gradle.kts",
+    ):
+        path = Path(relative)
+        runner_inputs[relative] = digest(path.read_bytes()) if path.is_file() else "missing"
     command = {
         "schema": 1,
         "runner": "Gradle connectedDebugAndroidTest / AndroidJUnitRunner",
+        "emulator_action": "reactivecircus/android-emulator-runner@v2",
         "task": ":app:connectedDebugAndroidTest",
         "scope": scope,
         "package_filter": env.get("INSTRUMENTATION_PACKAGE", ""),
         "api_level": runtime["android_api"],
         "abi": runtime["android_abi"],
         "target": runtime["android_target"],
-        "flags": ["disable-animations", "no-snapshot", "no-window"],
+        "gradle_flags": ["--build-cache", "--parallel", "--max-workers=2", "--stacktrace", "--console=plain"],
+        "emulator_flags": ["-no-snapshot", "-no-window", "-gpu", "swiftshader_indirect", "-noaudio", "-no-boot-anim"],
+        "runner_inputs": runner_inputs,
     }
     rh, ch = E.sha256_json(runtime), E.sha256_json(command)
     records, states = [], {}
