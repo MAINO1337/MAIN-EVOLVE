@@ -59,6 +59,30 @@ class RuntimeEvidenceTests(unittest.TestCase):
   self.assertEqual(len(A.restore_baseline([{"manifest":manifest,"trusted_check":self.trusted}])["records"]),0)
   manifest["records"].append({"record":{"outcome":"success"}})
   self.assertEqual(len(A.restore_baseline([{"manifest":manifest,"trusted_check":self.trusted}])["records"]),0)
+ def test_verified_success_restores_as_cached(self):
+  methods=A.class_groups(self.units)["com.example.EngineTest"]
+  fp=A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command)
+  record={"class":"com.example.EngineTest","fingerprint":fp,"outcome":"success",
+   "runtime_sha256":A.sha256_json(self.runtime),"command_sha256":A.sha256_json(self.command),
+   "failures":0,"errors":0,"skipped":0,"source_sha":"abc123"}
+  record["integrity_sha256"]=A.record_integrity(record)
+  plan=A.build_class_plan(self.units,"engine",self.runtime,self.command,
+   {"records":[{"record":record,"trusted_check":self.trusted}]})
+  self.assertEqual(len(plan["cached_classes"]),1)
+  self.assertEqual(plan["cached_classes"][0]["verification_state"],"TESTED")
+  self.assertEqual(plan["cached_classes"][0]["execution_state"],"CACHED")
+ def test_missing_evidence_is_untested_and_changed_unit_invalidated(self):
+  plan=A.build_class_plan(self.units,"engine",self.runtime,self.command)
+  self.assertEqual(plan["selected_classes"][0]["verification_state"],"UNTESTED")
+  changed=A.build_class_plan(self.units,"engine",self.runtime,self.command,changed_paths=["EngineTest.kt"])
+  self.assertEqual(changed["selected_classes"][0]["verification_state"],"INVALIDATED")
+ def test_uncertain_dependency_invalidates_only_dependent_class(self):
+  units=self.units+[{"kind":"test-method","id":"id3","name":"com.example.OtherTest#works",
+    "fingerprint":"other","path":"OtherTest.kt","dependency_paths":["OtherTest.kt","Unresolved.kt"]}]
+  plan=A.build_class_plan(units,"engine",self.runtime,self.command,uncertain_paths=["Unresolved.kt"])
+  states={x["class"]:x["verification_state"] for x in plan["selected_classes"]}
+  self.assertEqual(states["com.example.OtherTest"],"INVALIDATED")
+  self.assertEqual(states["com.example.EngineTest"],"UNTESTED")
  def test_unrelated_runtime_or_command_never_matches_evidence(self):
   methods=A.class_groups(self.units)["com.example.EngineTest"]
   record={"class":"com.example.EngineTest","fingerprint":A.class_fingerprint("com.example.EngineTest",methods,self.runtime,self.command),
