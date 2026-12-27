@@ -1,31 +1,110 @@
 package com.maino.evolve.compat
 
+import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import com.maino.evolve.terminal.ShizukuState
 import com.maino.evolve.terminal.ShizukuTerminal
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
+import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
+import rikka.shizuku.Shizuku
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Real-device Shizuku integration tests.
  *
- * These tests bind the production client to the real Shizuku UserService. They are
- * intentionally skipped when Shizuku is absent/not authorised (normal CI emulator).
- * Radio mutation tests require the explicit instrumentation argument
- * allowRadioToggle=true and restore the original state in a finally block.
+ * CI installs the official pinned Shizuku Manager, starts its documented
+ * libshizuku.so ADB-shell service, then this class requests and accepts the
+ * real Shizuku permission confirmation UI. No pm grant, permission-state
+ * injection, fake Binder, or mocked UserService is used.
+ *
+ * Radio mutation tests are enabled only on the disposable CI emulator and
+ * restore the original state in a finally block.
  */
 @RunWith(AndroidJUnit4::class)
 class ShizukuDeviceControlDeviceTest {
+    companion object {
+        private const val REQUEST_CODE = 7401
+        private const val BINDER_TIMEOUT_MS = 30_000L
+        private const val PERMISSION_TIMEOUT_MS = 20_000L
+
+        @BeforeClass
+        @JvmStatic
+        fun authorizeRealShizukuPermissionThroughManagerUi() {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BINDER_TIMEOUT_MS)
+            while (!Shizuku.pingBinder() && System.nanoTime() < deadline) {
+                Thread.sleep(250)
+            }
+            assertTrue(
+                "Shizuku Binder did not become available. Check CI installation/startup diagnostics.",
+                Shizuku.pingBinder()
+            )
+
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                val result = AtomicInteger(PackageManager.PERMISSION_DENIED)
+                val callback = CountDownLatch(1)
+                val listener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+                    if (requestCode == REQUEST_CODE) {
+                        result.set(grantResult)
+                        callback.countDown()
+                    }
+                }
+                Shizuku.addRequestPermissionResultListener(listener)
+                try {
+                    Shizuku.requestPermission(REQUEST_CODE)
+                    val device = UiDevice.getInstance(instrumentation)
+                    val allow = device.wait(
+                        Until.findObject(By.textMatches("(?i)^allow$")),
+                        PERMISSION_TIMEOUT_MS
+                    )
+                    assertNotNull(
+                        "Shizuku's real permission confirmation UI did not expose an Allow action.",
+                        allow
+                    )
+                    allow!!.click()
+                    assertTrue(
+                        "Shizuku permission callback did not arrive after the UI consent action.",
+                        callback.await(PERMISSION_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    )
+                    assertEquals(
+                        "Shizuku Manager did not grant MAINO EVOLVE's requested permission.",
+                        PackageManager.PERMISSION_GRANTED,
+                        result.get()
+                    )
+                } finally {
+                    Shizuku.removeRequestPermissionResultListener(listener)
+                }
+            }
+
+            assertEquals(
+                "MAINO EVOLVE is not authorised by Shizuku after the real confirmation flow.",
+                PackageManager.PERMISSION_GRANTED,
+                Shizuku.checkSelfPermission()
+            )
+            assertEquals(
+                "CI must use the ADB-shell Shizuku backend, not root or a fabricated identity.",
+                2000,
+                Shizuku.getUid()
+            )
+        }
+    }
+
     private fun requireAuthorisedShizuku() {
-        assumeTrue(
-            "Install/start Shizuku and authorise MAINO EVOLVE to run device integration tests.",
-            ShizukuTerminal().state() == ShizukuState.READY
+        assertEquals(
+            "Shizuku must be running and MAINO EVOLVE must be explicitly authorised.",
+            ShizukuState.READY,
+            ShizukuTerminal().state()
         )
     }
 
@@ -37,12 +116,15 @@ class ShizukuDeviceControlDeviceTest {
     }
 
     @Test
-    fun productionClientBindsRealUserServiceAndReportsThisDevice() = runBlocking {
-        val engine = engine()
+    fun shizukuPermissionIsGrantedAndProductionUserServiceBindsThroughBinder() = runBlocking {
+        requireAuthorisedShizuku()
+        val engine = AndroidCompatibilityEngine(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
         try {
             val info = engine.runtimeInfo()
-            assertTrue("UserService UID must be reported", info.uid >= 0)
-            assertEquals("UserService must run on the target Android release", android.os.Build.VERSION.SDK_INT, info.sdk)
+            assertEquals("UserService must run as the ADB shell identity.", 2000, info.uid)
+            assertEquals("UserService must run on the target Android release.", android.os.Build.VERSION.SDK_INT, info.sdk)
             assertEquals(android.os.Build.VERSION.RELEASE, info.release)
             assertNotNull(info.manufacturer)
             assertTrue(info.manufacturer.isNotBlank())
@@ -88,8 +170,10 @@ class ShizukuDeviceControlDeviceTest {
         try {
             val original = engine.readSetting("global", "animator_duration_scale")
             val numeric = original.toFloatOrNull()
-            assumeTrue("Cannot safely preserve an unrecognised animation scale: $original",
-                numeric != null && numeric in 0f..10f)
+            assertTrue(
+                "Cannot safely preserve an unrecognised animation scale: $original",
+                numeric != null && numeric in 0f..10f
+            )
 
             val result = engine.writeSetting("global", "animator_duration_scale", original)
             assertTrue("Same-value settings write was not verified: ${result.message}", result.success)
@@ -114,15 +198,12 @@ class ShizukuDeviceControlDeviceTest {
     }
 
     @Test
-    fun wifiToggleRoundTripRestoresOriginalStateWhenExplicitlyEnabled() = runBlocking {
-        val args = InstrumentationRegistry.getArguments()
-        assumeTrue("Set instrumentation argument allowRadioToggle=true to permit temporary Wi-Fi changes.",
-            args.getString("allowRadioToggle") == "true")
+    fun wifiToggleRoundTripRestoresOriginalStateOnDisposableEmulator() = runBlocking {
         val engine = engine()
         var original: String? = null
         try {
             original = engine.getWifiState()
-            assumeTrue("Cannot safely restore an unknown initial Wi-Fi state.", original in setOf("ENABLED", "DISABLED"))
+            assertTrue("Cannot safely restore an unknown initial Wi-Fi state: $original", original in setOf("ENABLED", "DISABLED"))
             val targetEnabled = original != "ENABLED"
             val changed = engine.setWifiEnabled(targetEnabled)
             assertTrue("Wi-Fi change was not independently verified: ${changed.message}", changed.success)
@@ -144,15 +225,15 @@ class ShizukuDeviceControlDeviceTest {
     }
 
     @Test
-    fun bluetoothToggleRoundTripRestoresOriginalStateWhenExplicitlyEnabled() = runBlocking {
-        val args = InstrumentationRegistry.getArguments()
-        assumeTrue("Set instrumentation argument allowRadioToggle=true to permit temporary Bluetooth changes.",
-            args.getString("allowRadioToggle") == "true")
+    fun bluetoothToggleRoundTripRestoresOriginalStateOnDisposableEmulator() = runBlocking {
         val engine = engine()
         var original: String? = null
         try {
             original = engine.getBluetoothState()
-            assumeTrue("Cannot safely restore an unknown initial Bluetooth state.", original in setOf("ENABLED", "DISABLED"))
+            assertTrue(
+                "Cannot safely restore an unknown initial Bluetooth state: $original",
+                original in setOf("ENABLED", "DISABLED")
+            )
             val targetEnabled = original != "ENABLED"
             val changed = engine.setBluetoothEnabled(targetEnabled)
             assertTrue("Bluetooth change was not independently verified: ${changed.message}", changed.success)
