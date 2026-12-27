@@ -46,6 +46,7 @@ def load_inventory(path):
     inventory = data.get("inventory", data)
     if not isinstance(inventory, dict) or not isinstance(inventory.get("units"), list):
         raise ValueError("AVL inventory is missing its unit collection")
+    inventory["_plan"] = data.get("plan", {}) if isinstance(data, dict) else {}
     return inventory
 
 
@@ -57,7 +58,7 @@ def junit_cases(root):
         return cases, hashes
     for path in sorted(root.rglob("TEST-*.xml")):
         raw = path.read_bytes()
-        hashes.append({"path": path.as_posix(), "sha256": digest(raw)})
+        hashes.append({"path": path.relative_to(root).as_posix(), "sha256": digest(raw)})
         document = ET.fromstring(raw)
         suites = [document] if document.tag == "testsuite" else list(document.iter("testsuite"))
         for suite in suites:
@@ -156,7 +157,8 @@ def verify_jvm_record(record, manifest, classname, methods, source_sha, run_id, 
             "runtime_sha256": rh,
             "command_sha256": ch,
         })
-        if item.get("fingerprint") != expected or item.get("outcome") != "success":
+        if (item.get("fingerprint") != expected or item.get("outcome") != "success" or
+            item.get("observed_cases", 0) < 1):
             return False, "method-fingerprint-or-outcome-mismatch"
         if any(item.get(k, 0) for k in ("failures", "errors", "skipped")):
             return False, "method-has-failures-errors-or-skips"
@@ -406,10 +408,13 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
         manifest.get("shard") != "android-instrumentation" or
         manifest.get("scope") != scope):
         raise ValueError("Android AVL source/run/attempt/scope provenance mismatch")
-    cases, _ = junit_cases(junit_root)
+    cases, report_hashes = junit_cases(junit_root)
     summary = case_summary(cases)
     if digest_json(manifest.get("junit_summary")) != digest_json(summary):
         raise ValueError("Android AVL manifest JUnit summary does not match downloaded XML")
+    if (manifest.get("report_hashes") != report_hashes or
+        manifest.get("junit_sha256") != digest_json(report_hashes)):
+        raise ValueError("Android AVL JUnit report hashes do not match downloaded XML")
     groups = _test_groups(inventory["units"], android=True)
     if manifest.get("command", {}).get("package_filter", "") != package_filter:
         raise ValueError("Android command package selector does not match the workflow-selected scope")
@@ -482,6 +487,7 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
                 "command_sha256": ch,
             })
             if (item.get("fingerprint") != expected or item.get("outcome") != "success" or
+                item.get("observed_cases", 0) < 1 or
                 any(item.get(k, 0) for k in ("failures", "errors", "skipped"))):
                 raise ValueError(f"Android method fingerprint/outcome mismatch: {classname}#{method['method']}")
     state_list = manifest.get("unit_states", [])
@@ -606,6 +612,13 @@ def consolidate(args):
             "dependency_graph_sha256": inventory.get("dependency_graph_sha256"),
             "uncertain_files": inventory.get("uncertain_files", []),
             "ambiguous_test_files": inventory.get("ambiguous_test_files", []),
+            "selection_mode": inventory.get("_plan", {}).get("selection_mode"),
+            "changed_paths": inventory.get("_plan", {}).get("changed_paths", []),
+            "affected_paths": inventory.get("_plan", {}).get("affected_paths", []),
+            "deleted_paths": inventory.get("_plan", {}).get("deleted_paths", []),
+            "renamed_paths": inventory.get("_plan", {}).get("renamed_paths", []),
+            "deleted_units": inventory.get("_plan", {}).get("deleted_units", []),
+            "renamed_units": inventory.get("_plan", {}).get("renamed_units", []),
         },
         "jvm": {
             "debug": debug_summary,
