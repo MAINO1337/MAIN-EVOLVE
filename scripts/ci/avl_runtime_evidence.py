@@ -112,6 +112,16 @@ def command_descriptor(shard, root=None):
         "shard": shard,
     }
 
+def _matches_package(package, package_filter):
+    if package_filter == "*":
+        return True
+    filters = package_filter if isinstance(package_filter, tuple) else (package_filter,)
+    for item in filters:
+        prefix = item[:-2] if item.endswith(".*") else item
+        if package == prefix or package.startswith(prefix + "."):
+            return True
+    return False
+
 def class_groups(test_units):
     groups = defaultdict(list)
     for unit in test_units:
@@ -179,7 +189,7 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
     for classname, methods in sorted(groups.items()):
         package = classname.rpartition(".")[0]
         cfg = SHARD_COMMANDS[shard]["package_filter"]
-        allowed = cfg == "*" or (isinstance(cfg, tuple) and any(package.startswith(x[:-1]) for x in cfg)) or (isinstance(cfg, str) and package.startswith(cfg[:-1]))
+        allowed = _matches_package(package, cfg)
         if not allowed:
             continue
         cases = observed.get(classname, [])
@@ -273,7 +283,7 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
     selected, cached = [], []
     for classname, methods in sorted(groups.items()):
         package = classname.rpartition(".")[0]
-        allowed = cfg == "*" or (isinstance(cfg, tuple) and any(package.startswith(x[:-1]) for x in cfg)) or (isinstance(cfg, str) and package.startswith(cfg[:-1]))
+        allowed = _matches_package(package, cfg)
         if not allowed:
             continue
         fingerprint = class_fingerprint(classname, methods, runtime, command)
