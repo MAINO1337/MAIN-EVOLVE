@@ -29,6 +29,20 @@ class AVLTests(unittest.TestCase):
    self.assertIn("app/src/main/res/values/strings.xml",deps)
    self.assertIn("app/src/test/resources/fixture.json",deps)
    self.assertIn("app/src/main/aidl/com/maino/evolve/IDevice.aidl",deps)
+ def test_multiple_test_classes_in_one_file_require_package_fallback(self):
+  import subprocess
+  import avl_runtime_evidence as E
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);p=root/"app/src/test/java/com/maino/evolve/engine/MultiTest.kt"
+   p.parent.mkdir(parents=True)
+   p.write_text("package com.maino.evolve.engine\nclass FirstTest { @Test fun first() {} }\nclass SecondTest { @Test fun second() {} }\n")
+   subprocess.run(["git","init","-q"],cwd=root,check=True)
+   subprocess.run(["git","add","."],cwd=root,check=True)
+   inv=A.inventory(root)
+   self.assertEqual(inv["ambiguous_test_files"],["app/src/test/java/com/maino/evolve/engine/MultiTest.kt"])
+   plan=E.build_class_plan(inv["units"],"engine",E.runtime_descriptor("engine",{},root),
+    E.command_descriptor("engine",root),ambiguous_test_files=inv["ambiguous_test_files"])
+   self.assertTrue(plan["requires_package_fallback"])
  def test_java_junit_method_is_inventoried(self):
   self.assertEqual(A.JAVA_TEST.findall("@Test public void works() {}"),["works"])
  def test_kotlin_backtick_junit_method_is_inventoried(self):
