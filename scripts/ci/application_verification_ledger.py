@@ -15,6 +15,7 @@ IMP=re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)",re.M)
 DECL=re.compile(r"(?m)^\s*(?:(?:public|protected|private|internal|open|final|abstract|override|suspend|inline|data|sealed|enum|annotation|external|operator|infix|tailrec|const)\s+)*(class|interface|object|fun|val|var|record)\s+([A-Za-z_$][\w$]*)")
 TEST=re.compile(r"@(?:org\.junit\.)?Test(?:\([^)]*\))?\s+(?:@[A-Za-z_.]+\s+)*(?:suspend\s+)?fun\s+(`([^`]+)`|([A-Za-z_]\w*))\s*\(")
 JAVA_TEST=re.compile(r"@(?:org\.junit\.)?Test(?:\([^)]*\))?\s+(?:(?:public|protected|private|static|final|synchronized)\s+)*(?:void|[A-Za-z_$][\w$<>.?\[\]]*)\s+([A-Za-z_$][\w$]*)\s*\(")
+JAVA_METHOD=re.compile(r"(?m)^\s*(?:(?:public|protected|private|static|final|abstract|synchronized|native|default|strictfp)\s+)*(?:<[^>\n]+>\s+)?(void|[A-Za-z_$][\w$<>.?\[\]]*)\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*(?:throws\s+[^;{]+)?[;{]")
 
 def digest(b): return hashlib.sha256(b).hexdigest()
 def stable(path,kind,name): return kind+":"+digest((path+"\0"+kind+"\0"+name).encode())[:24]
@@ -43,6 +44,14 @@ def declarations(path,src,rel):
         q=(pkg+"." if pkg else "")+name+ordinal+signature
         rows.append({"id":stable(rel,kind,q),"path":rel,"kind":kind,"name":q,
                      "line":src.count("\n",0,m.start())+1,"independently_testable":False})
+    if path.suffix == ".java":
+        for m in JAVA_METHOD.finditer(src):
+            return_type, name, params = m.group(1), m.group(2), re.sub(r"\s+", " ", m.group(3)).strip()
+            preceding = list(re.finditer(r"\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)", src[:m.start()]))
+            owner = preceding[-1].group(1) if preceding else path.stem
+            q=(pkg+"." if pkg else "")+owner+"."+name+"("+params+")"
+            rows.append({"id":stable(rel,"java-method",q),"path":rel,"kind":"java-method","name":q,
+                         "line":src.count("\n",0,m.start())+1,"independently_testable":False})
     if path.suffix==".xml":
         for tag in sorted(set(re.findall(r"<([A-Za-z_][\w:.-]*)(?:\s|>|/)",src))):
             q=path.stem+":"+tag;rows.append({"id":stable(rel,"xml-element",q),"path":rel,"kind":"xml-element","name":q,"line":None,"independently_testable":False})
