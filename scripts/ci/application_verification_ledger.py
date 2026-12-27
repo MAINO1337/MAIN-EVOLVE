@@ -61,7 +61,7 @@ def inventory(root=ROOT):
     for p in tracked(root):
         if not p.is_file():continue
         rel=p.relative_to(root).as_posix()
-        if p.suffix not in SUFFIXES and not rel.startswith((".github/","gradle/","buildSrc/","build-logic/")):continue
+        if p.suffix not in SUFFIXES and not rel.startswith(("app/src/main/","app/src/test/","app/src/androidTest/","app/src/testFixtures/","app/src/main/aidl/","app/src/main/proto/","app/src/main/assets/","app/src/main/res/","app/src/androidTest/assets/","app/src/androidTest/res/","app/src/test/resources/","app/src/test/assets/","app/src/test/res/",".github/","gradle/","buildSrc/","build-logic/")):continue
         raw=p.read_bytes(); fp=digest(raw); cat=category(p)
         row={"id":stable(rel,"file",rel),"path":rel,"kind":"file","category":cat,"fingerprint":fp,"size":len(raw)}
         files.append(row);units.append(row)
@@ -135,6 +135,10 @@ def plan(current,baseline=None,key=""):
         else:run.append({"test_id":t["id"],"path":t["path"],"fingerprint":t["fingerprint"],"selector":t["name"],"verification_state":"INVALIDATED" if t["path"] in affected else "UNTESTED","execution_state":"PENDING"})
     if current["uncertain_files"]:
         run=[{"test_id":t["id"],"path":t["path"],"fingerprint":t["fingerprint"],"selector":t["name"],"verification_state":"INVALIDATED","execution_state":"PENDING"} for t in tests];cached=[]
+    cached_by_id={x["test_id"]:x for x in cached}
+    for unit in current["units"]:
+        unit["verification_state"]="INVALIDATED" if unit["path"] in affected else "UNTESTED"
+        unit["execution_state"]="CACHED" if unit.get("kind")=="test-method" and unit["id"] in cached_by_id else "NOT_EXECUTED"
     return {"changed_paths":sorted(changed),"affected_paths":sorted(affected),"selected_tests":run,"cached_tests":cached,"selection_mode":"full-fallback" if current["uncertain_files"] else "dependency-impact","warning":"Method selectors are planning metadata; runner isolation/selection must be proven before selective execution is enabled."}
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument("--output",type=Path);ap.add_argument("--baseline",type=Path);ap.add_argument("--plan-output",type=Path);ap.add_argument("--key-env",default="AVL_HMAC_KEY");args=ap.parse_args()
