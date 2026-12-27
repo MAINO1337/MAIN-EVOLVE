@@ -43,15 +43,22 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const ledgerSha = process.env.PASS_LEDGER_SHA;
-            const current = await github.rest.actions.getWorkflowRun({
-              owner, repo, run_id: context.runId
-            });
-            const checks = await github.paginate(github.rest.checks.listForRef, {
-              owner, repo, ref: ledgerSha, per_page: 100
-            });
+            let current = null;
+            let checks = [];
+            try {
+              current = await github.rest.actions.getWorkflowRun({
+                owner, repo, run_id: context.runId
+              });
+              checks = await github.paginate(github.rest.checks.listForRef, {
+                owner, repo, ref: ledgerSha, per_page: 100
+              });
+            } catch (error) {
+              core.warning('AVL baseline lookup unavailable; cache reuse is disabled for this run: ' + error.message);
+            }
             const baseline = { schema: 1, records: [] };
             let accepted = 0;
             for (const check of checks) {
+              if (!current) break;
               if (!check.name?.startsWith('MAINO EVOLVE AVL Evidence v1 — ') ||
                   check.head_sha !== ledgerSha ||
                   check.conclusion !== 'success' ||
