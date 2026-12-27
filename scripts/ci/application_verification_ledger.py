@@ -89,6 +89,22 @@ def inventory(root=ROOT):
             edges.extend({"from":s,"to":p,"reason":"shared-config-resource"} for s in main if s!=p)
     edges=list({(e["from"],e["to"],e["reason"]):e for e in edges}.values())
     edges.sort(key=lambda e:(e["from"],e["to"],e["reason"]))
+    # A test fingerprint includes its transitive dependency closure and every shared
+    # config/resource edge. This is the key anti-false-hit invariant.
+    outgoing=defaultdict(set)
+    for edge in edges: outgoing[edge["from"]].add(edge["to"])
+    hashes={r["path"]:r["fingerprint"] for r in files}
+    for unit in units:
+        if unit["kind"]!="test-method": continue
+        closure={unit["path"]}; queue=deque([unit["path"]])
+        while queue:
+            node=queue.popleft()
+            for dep in outgoing[node]:
+                if dep not in closure: closure.add(dep); queue.append(dep)
+        if unit["path"] in uncertain: closure.update(hashes)
+        material=[(p,hashes.get(p,"MISSING")) for p in sorted(closure)]
+        unit["dependency_paths"]=sorted(closure)
+        unit["fingerprint"]=digest(json.dumps(material,separators=(",",":")).encode())
     return {"schema":SCHEMA,"file_count":len(files),"unit_count":len(units),"files":files,"units":units,"edges":edges,"uncertain_files":sorted(uncertain),"dependency_graph_sha256":digest(json.dumps(edges,sort_keys=True,separators=(",",":")).encode())}
 def impact(old,new):
     a={x["path"]:x["fingerprint"] for x in old.get("files",[])};b={x["path"]:x["fingerprint"] for x in new.get("files",[])}
