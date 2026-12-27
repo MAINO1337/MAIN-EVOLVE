@@ -146,14 +146,16 @@ class AutomationFlowRuntimeAdversarialTest {
         )
         val branch = AutomationNode(type = AutomationBlockType.BRANCH, config = mapOf("expression" to "derived == true"))
         val yes = AutomationNode(type = AutomationBlockType.LOG_EVENT)
+        val yesEnd = AutomationNode(type = AutomationBlockType.END)
         val no = AutomationNode(type = AutomationBlockType.END)
         val graph = AutomationFlow(
             name = "Missing variable",
-            nodes = listOf(trigger, set, branch, yes, no),
+            nodes = listOf(trigger, set, branch, yes, yesEnd, no),
             connections = listOf(
                 AutomationConnection(trigger.id, toNodeId = set.id),
                 AutomationConnection(set.id, toNodeId = branch.id),
                 AutomationConnection(branch.id, "YES", yes.id),
+                AutomationConnection(yes.id, toNodeId = yesEnd.id),
                 AutomationConnection(branch.id, "NO", no.id)
             )
         )
