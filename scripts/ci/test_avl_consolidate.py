@@ -208,6 +208,20 @@ class AVLConsolidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "package selector"):
                 C.verify_android_manifest(manifest, self.inventory, "abc", 20, 1, "full", "com.maino.evolve.ui", junit)
 
+    def test_android_manifest_rejects_runner_input_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            junit = root / "android"
+            write_suite(junit, "com.maino.evolve.data.DbInstrumentedTest", "reads")
+            manifest = C.build_android_evidence(
+                self.inventory, junit, "abc", 20, 1, "full",
+                {"JAVA_VERSION": "17", "GRADLE_VERSION": "8.9"}
+            )
+            manifest["command"]["runner_inputs"]["scripts/ci/android-instrumentation.sh"] = "tampered"
+            manifest["integrity_sha256"] = C.digest_json(C.clean_integrity(manifest))
+            with self.assertRaisesRegex(ValueError, "command input fingerprint mismatch"):
+                C.verify_android_manifest(manifest, self.inventory, "abc", 20, 1, "full", "", junit)
+
     def test_android_manifest_rejects_forged_unit_state(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
