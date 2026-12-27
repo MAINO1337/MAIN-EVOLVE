@@ -572,7 +572,7 @@ def consolidate(args):
                 consumers[path].append(unit["id"])
     unit_states = []
     for unit in units:
-        uid, path, kind = unit.get("id"), unit.get("path"), unit.get("kind")
+        uid, path = unit.get("id"), unit.get("path")
         dependent = consumers.get(path, [])
         outcomes = [test_states.get(test_id, ("UNTESTED", "NOT_EXECUTED")) for test_id in dependent]
         if outcomes and all(x[0] == "TESTED" for x in outcomes):
@@ -584,32 +584,31 @@ def consolidate(args):
             dependency_state = "UNTESTED"
             dependency_execution = "NOT_COVERED" if not outcomes else "NOT_EXECUTED"
 
+        kind = unit.get("kind")
         if kind == "test-method":
             state, execution = test_states.get(uid, ("UNTESTED", "NOT_EXECUTED"))
-            basis, granularity = "CLASS_ATOMIC_TEST_METHOD_EVIDENCE", "CLASS_ATOMIC"
+            dependency_state, dependency_execution = state, execution
+            basis = "CLASS_ATOMIC_METHOD_EVIDENCE"
             independently_testable = False
-        elif kind == "file":
-            state, execution = dependency_state, dependency_execution
-            basis, granularity = "FILE_DEPENDENCY_CLOSURE", "DEPENDENCY_CLOSURE"
+        elif unit.get("independently_testable") is False:
+            # Declaration inventory is not proof that the declaration itself ran.
+            # Preserve dependent-test evidence separately instead of promoting
+            # classes/functions/properties/XML nodes to independently TESTED.
+            state, execution = "UNTESTED", "NOT_INDEPENDENTLY_TESTABLE"
+            basis = "DECLARATION_INVENTORY_ONLY"
             independently_testable = False
-        elif unit.get("independently_testable", False):
-            state, execution = dependency_state, dependency_execution
-            basis, granularity = "DECLARATION_WITH_DIRECT_TEST_EVIDENCE", "DECLARATION"
-            independently_testable = True
         else:
-            # File-level evidence is not proof that each declaration was exercised.
-            state = "INVALIDATED" if dependency_state == "INVALIDATED" else "UNTESTED"
-            execution = "NOT_INDEPENDENTLY_EXECUTABLE"
-            basis, granularity = "DECLARATION_INVENTORY_ONLY", "NONE"
-            independently_testable = False
-
+            state, execution = dependency_state, dependency_execution
+            basis = "DEPENDENCY_TEST_EVIDENCE" if outcomes else "NO_DEPENDENT_TEST_EVIDENCE"
+            independently_testable = unit.get("independently_testable")
         unit_states.append({
             "unit_id": uid, "path": path, "kind": kind,
             "category": unit.get("category"), "fingerprint": unit.get("fingerprint"),
-            "independently_testable": independently_testable,
             "verification_state": state, "execution_state": execution,
             "dependency_verification_state": dependency_state,
-            "verification_basis": basis, "execution_granularity": granularity,
+            "dependency_execution_state": dependency_execution,
+            "independently_testable": independently_testable,
+            "verification_basis": basis,
         })
     counts = defaultdict(int)
     execution_counts = defaultdict(int)
