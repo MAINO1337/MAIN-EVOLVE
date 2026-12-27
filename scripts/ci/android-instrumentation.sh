@@ -111,6 +111,13 @@ PY
     echo "::warning::Initial instrumentation run failed; retrying ${#failed_classes[@]} failed test class(es) without rebooting the emulator."
     retry_failed=0
     for test_class in "${failed_classes[@]}"; do
+      case "$test_class" in
+        com.maino.evolve.network.ShizukuRuntimeInstrumentedTest)
+          echo "::warning::Not retrying $test_class: it changes persistent Shizuku Manager authorization state; rerunning on the same emulator would not be an independent attempt."
+          retry_failed=1
+          continue
+          ;;
+      esac
       echo "::group::Targeted instrumentation retry: $test_class"
       adb shell pm clear com.maino.evolve >/dev/null 2>&1 || true
       set +e
