@@ -258,7 +258,8 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
     prior = {}
     for item in (baseline or {}).get("records", []):
         record, trusted = item.get("record", {}), item.get("trusted_check", {})
-        if verify_trusted_record(record, trusted, runtime, command):
+        methods = groups.get(record.get("class"), [])
+        if methods and verify_class_record(record, trusted, runtime, command, methods):
             prior[record.get("class")] = record
     records = []
     for classname, methods in sorted(groups.items()):
@@ -395,6 +396,23 @@ def trusted_record_provenance(record, trusted_check):
     }
     return all(trusted_check.get(k) == v for k, v in required.items())
 
+def verify_class_record(record, trusted_check, runtime, command, methods):
+    if not verify_trusted_record(record, trusted_check, runtime, command):
+        return False
+    results = {item.get("test_id"): item for item in record.get("method_results", [])}
+    runtime_hash, command_hash = sha256_json(runtime), sha256_json(command)
+    for method in methods:
+        result = results.get(method["test_id"])
+        expected = sha256_json({
+            "test_id": method["test_id"],
+            "source_fingerprint": method["source_fingerprint"],
+            "runtime_sha256": runtime_hash,
+            "command_sha256": command_hash,
+        })
+        if not result or result.get("fingerprint") != expected:
+            return False
+    return True
+
 def verify_trusted_record(record, trusted_check, runtime, command):
     return (trusted_record_provenance(record, trusted_check) and
             record.get("runtime_sha256") == sha256_json(runtime) and
@@ -451,7 +469,8 @@ def build_class_plan(test_units, shard, runtime, command, baseline=None, changed
         trusted = item.get("trusted_check", {})
         if trusted_record_provenance(record, trusted):
             prior_verified.add(record.get("class"))
-            if verify_trusted_record(record, trusted, runtime, command):
+            methods = groups.get(record.get("class"), [])
+            if methods and verify_class_record(record, trusted, runtime, command, methods):
                 reusable[(record.get("class"), record.get("fingerprint"))] = record
     selected, cached = [], []
     requires_package_fallback = False
