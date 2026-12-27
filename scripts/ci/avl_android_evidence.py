@@ -45,7 +45,6 @@ def main():
         expected = {
             x["id"] for x in inventory["units"]
             if x.get("kind") == "test-method" and "/src/androidTest/" in x.get("path", "")
-            and (not args.package or x.get("name", "").startswith(args.package + "."))
         }
         observed = {x["unit_id"] for x in manifest["unit_states"]}
         if expected != observed:
