@@ -53,10 +53,17 @@ case "$api_level" in
     exit 1
     ;;
 esac
-if [ "$api_level" -lt 21 ]; then
-  echo "::error::Unexpected Android emulator API level: $api_level"
+if [ "$api_level" -ne 34 ]; then
+  echo "::error::Live Shizuku verification requires the configured Android 14 (API 34) emulator; found API $api_level."
   exit 1
 fi
+# Start the official Shizuku server in ADB mode. The setup script never grants
+# API_V23 permission; instrumentation verifies the live Binder and denied fallback.
+bash scripts/setup_shizuku_emulator.sh
+adb shell ps -A | grep -Eiq "[s]hizuku(_server)?" || {
+  echo "::error::Shizuku server process disappeared before instrumentation."
+  exit 1
+}
 adb shell pm list packages >/dev/null
 set +e
 gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest --stacktrace --console=plain)
