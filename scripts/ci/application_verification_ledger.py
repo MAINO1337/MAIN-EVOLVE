@@ -46,6 +46,16 @@ def declarations(path,src,rel):
         for m in re.finditer(r"(?m)^\s*(plugins|dependencies|tasks|configurations|android|sourceSets)\b",src):
             q=rel+":"+m.group(1);rows.append({"id":stable(rel,"gradle-block",q),"path":rel,"kind":"gradle-block","name":q,"line":src.count("\n",0,m.start())+1,"independently_testable":False})
     return rows
+def closure_fingerprint(start, outgoing, hashes, conservative=False):
+    closure={start}; queue=deque([start])
+    while queue:
+        node=queue.popleft()
+        for dep in outgoing[node]:
+            if dep not in closure: closure.add(dep); queue.append(dep)
+    if conservative: closure.update(hashes)
+    material=[(p,hashes.get(p,"MISSING")) for p in sorted(closure)]
+    return digest(json.dumps(material,separators=(",",":")).encode()), sorted(closure)
+
 def inventory(root=ROOT):
     files=[]; units=[]
     for p in tracked(root):
@@ -96,15 +106,7 @@ def inventory(root=ROOT):
     hashes={r["path"]:r["fingerprint"] for r in files}
     for unit in units:
         if unit["kind"]!="test-method": continue
-        closure={unit["path"]}; queue=deque([unit["path"]])
-        while queue:
-            node=queue.popleft()
-            for dep in outgoing[node]:
-                if dep not in closure: closure.add(dep); queue.append(dep)
-        if unit["path"] in uncertain: closure.update(hashes)
-        material=[(p,hashes.get(p,"MISSING")) for p in sorted(closure)]
-        unit["dependency_paths"]=sorted(closure)
-        unit["fingerprint"]=digest(json.dumps(material,separators=(",",":")).encode())
+        unit["fingerprint"],unit["dependency_paths"]=closure_fingerprint(unit["path"],outgoing,hashes,unit["path"] in uncertain)
     return {"schema":SCHEMA,"file_count":len(files),"unit_count":len(units),"files":files,"units":units,"edges":edges,"uncertain_files":sorted(uncertain),"dependency_graph_sha256":digest(json.dumps(edges,sort_keys=True,separators=(",",":")).encode())}
 def impact(old,new):
     a={x["path"]:x["fingerprint"] for x in old.get("files",[])};b={x["path"]:x["fingerprint"] for x in new.get("files",[])}
