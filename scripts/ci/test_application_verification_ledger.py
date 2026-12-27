@@ -71,6 +71,14 @@ class AVLTests(unittest.TestCase):
   self.assertEqual(current["units"][0]["verification_state"],"INVALIDATED")
   self.assertEqual(result["selected_tests"][0]["verification_state"],"INVALIDATED")
  def test_stable_id(self): self.assertEqual(A.stable("x.kt","class","A"),A.stable("x.kt","class","A"))
+ def test_overloaded_function_identity_survives_new_sibling_overload(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/"Thing.kt"
+   before=A.declarations(p,"package x\nfun run(value: Int) {}","app/src/main/Thing.kt")
+   after=A.declarations(p,"package x\nfun extra() {}\nfun run(value: Int) {}","app/src/main/Thing.kt")
+   first=next(x["id"] for x in before if x["kind"]=="fun")
+   second=next(x["id"] for x in after if x["name"].endswith("run:(value: Int)"))
+   self.assertEqual(first,second)
  def test_dependency_change_cannot_reuse_test_fingerprint(self):
   graph={"Test.kt":{"Service.kt"},"Service.kt":{"Contract.kt"},"Contract.kt":set()}
   before={"Test.kt":"t","Service.kt":"s","Contract.kt":"v1"}
