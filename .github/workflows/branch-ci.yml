@@ -34,7 +34,7 @@ jobs:
       - name: Restore authenticated AVL evidence from trusted main runs
         uses: actions/github-script@v7
         env:
-          PASS_LEDGER_SHA: \${{ env.MAINO_PASS_LEDGER_SHA }}
+          PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
         with:
           script: |
             const fs = require('fs');
@@ -86,7 +86,10 @@ jobs:
                   !check.name.endsWith(envelope.manifest_sha256)) continue;
               let manifest;
               try { manifest = JSON.parse(canonical); } catch (error) { continue; }
-              if (manifest.source_sha !== sourceSha ||
+              const { integrity_sha256: manifestIntegrity, ...manifestBody } = manifest;
+              const internalIntegrity = crypto.createHash('sha256').update(JSON.stringify(manifestBody), 'utf8').digest('hex');
+              if (manifestIntegrity !== internalIntegrity ||
+                  manifest.source_sha !== sourceSha ||
                   String(manifest.workflow_run_id) !== runId ||
                   String(manifest.workflow_run_attempt) !== attempt ||
                   !Array.isArray(manifest.records) ||
