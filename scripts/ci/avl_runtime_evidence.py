@@ -140,15 +140,17 @@ def _matches_package(package, package_filter):
             return True
     return False
 
-def shard_for_test_unit(unit):
-    if "/src/androidTest/" in unit.get("path", ""):
-        return "android-instrumentation"
-    class_name = unit.get("name", "").split("#", 1)[0]
+def shard_for_classname(class_name):
     package = class_name.rpartition(".")[0]
     for shard, config in SHARD_COMMANDS.items():
         if shard != "gradle-check" and _matches_package(package, config["package_filter"]):
             return shard
     return "unassigned"
+
+def shard_for_test_unit(unit):
+    if "/src/androidTest/" in unit.get("path", ""):
+        return "android-instrumentation"
+    return shard_for_classname(unit.get("name", "").split("#", 1)[0])
 
 def class_groups(test_units):
     groups = defaultdict(list)
@@ -183,7 +185,7 @@ def record_integrity(record):
 
 def evidence_unit_states(all_units, shard, records):
     groups = {name: methods for name, methods in class_groups(all_units).items()
-              if shard_for_test_unit(methods[0]) == shard}
+              if shard_for_classname(name) == shard}
     by_class = {record.get("class"): record for record in records}
     test_states = {}
     path_consumers = defaultdict(list)
