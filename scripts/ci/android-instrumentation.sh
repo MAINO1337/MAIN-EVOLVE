@@ -202,35 +202,7 @@ if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
     adb shell am instrument -w -e class "$test_selector" "$instrumentation_component" 2>&1 | tee "$output_file"
     probe_status=${PIPESTATUS[0]}
     set -e
-    if [ "$probe_status" -ne 0 ] || ! grep -Eq '^OK \([1-9][0-9]* tests?\)
-
-if [ "$result" -ne 0 ]; then
-  mkdir -p app/build/reports/androidTests/connected/debug
-  adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true
-  adb shell getprop > app/build/reports/androidTests/connected/debug/emulator-properties.txt || true
-  adb shell service list > app/build/reports/androidTests/connected/debug/emulator-services.txt || true
-else
-  echo "Generating Android AVL evidence while the exact API 34 emulator is still online..."
-  mkdir -p app/build/ci-diagnostics
-  python3 scripts/ci/application_verification_ledger.py \
-    --output app/build/ci-diagnostics/application-verification-ledger.json \
-    --plan-output app/build/ci-diagnostics/application-verification-plan.json
-  python3 scripts/ci/avl_android_evidence.py \
-    --inventory app/build/ci-diagnostics/application-verification-ledger.json \
-    --junit-root app/build/outputs/androidTest-results/connected/debug \
-    --source-sha "${AVL_SOURCE_SHA:?AVL_SOURCE_SHA is required}" \
-    --pr-head-sha "${PR_HEAD_SHA:?PR_HEAD_SHA is required}" \
-    --run-id "${AVL_RUN_ID:?AVL_RUN_ID is required}" \
-    --run-attempt "${AVL_RUN_ATTEMPT:?AVL_RUN_ATTEMPT is required}" \
-    --scope "${AVL_SCOPE:?AVL_SCOPE is required}" \
-    --api-level "${ANDROID_API_LEVEL:-34}" \
-    --abi "${ANDROID_ABI:-x86_64}" \
-    --target "${ANDROID_TARGET:-default}" \
-    --package "${INSTRUMENTATION_PACKAGE:-}" \
-    --output app/build/ci-diagnostics/avl-android-evidence.json
-fi
-exit "$result"
- "$output_file"; then
+    if [ "$probe_status" -ne 0 ] || ! grep -Eq '^OK \\([1-9][0-9]* tests?\\)$' "$output_file"; then
       echo "::error::Android instrumentation probe did not report a passing JUnit result: $label (exit=$probe_status)."
       return 1
     fi
@@ -253,7 +225,7 @@ if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
     run_shizuku_probe \
       "com.maino.evolve.network.ShizukuRevocationPostCheckTest#actualManagerRevocationFallsBackAfterFreshProcessRestart" \
       "fresh-process post-revocation fallback" \
-      "app/build/reports/androidTests/connected/debug/shizuku-post-revocation-fallback.txt" || result=1
+      "$probe_results/shizuku-post-revocation-fallback.txt" || result=1
     if [ "$result" -eq 0 ]; then
       python3 scripts/ci/android_instrumentation_junit.py \
         --junit-root "$android_results" \
