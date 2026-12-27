@@ -596,6 +596,8 @@ def consolidate(args):
             "instrumentation_run_id": int(args.instrumentation_run_id),
             "instrumentation_run_attempt": int(args.instrumentation_run_attempt),
             "instrumentation_scope": args.instrumentation_scope,
+            "pr_head_sha": args.pr_head_sha or None,
+            "tested_commit_sha": args.source_sha,
         },
         "inventory": {
             "file_count": inventory.get("file_count"),
@@ -651,6 +653,7 @@ def main():
     parser.add_argument("--android-junit-root", required=True)
     parser.add_argument("--android-evidence", default="")
     parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--pr-head-sha", default="")
     parser.add_argument("--branch-run-id", required=True)
     parser.add_argument("--branch-run-attempt", required=True)
     parser.add_argument("--instrumentation-run-id", required=True)
