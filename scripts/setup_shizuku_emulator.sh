@@ -14,8 +14,11 @@ command -v curl >/dev/null || { echo "::error::curl is required"; exit 1; }
 command -v python3 >/dev/null || { echo "::error::python3 is required"; exit 1; }
 
 echo "Resolving the latest official RikkaApps/Shizuku release..."
-release_json="$(curl --fail --silent --show-error --location \
-  -H 'Accept: application/vnd.github+json' "$RELEASE_API")"
+release_headers=(-H 'Accept: application/vnd.github+json')
+if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+  release_headers+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
+release_json="$(curl --fail --silent --show-error --location "${release_headers[@]}" "$RELEASE_API")"
 asset_url="$(python3 -c '
 import json, sys
 release = json.load(sys.stdin)
