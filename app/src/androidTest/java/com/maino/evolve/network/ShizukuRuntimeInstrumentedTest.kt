@@ -1,8 +1,6 @@
 package com.maino.evolve.network
 
-import android.content.Context
 import android.content.pm.PackageManager
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -18,27 +16,32 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val SHIZUKU_REQUEST_CODE = 9201
+private const val SHIZUKU_UI_TIMEOUT_MS = 12_000L
+
+private fun awaitLiveShizukuBinder() {
+    val deadline = System.currentTimeMillis() + 20_000L
+    while (System.currentTimeMillis() < deadline) {
+        if (runCatching { Shizuku.pingBinder() }.getOrDefault(false)) return
+        Thread.sleep(250L)
+    }
+    throw AssertionError("Official Shizuku server Binder did not become available on Android 14.")
+}
+
+private fun actualShizukuPermissionGranted(): Boolean =
+    Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+
 @RunWith(AndroidJUnit4::class)
 class ShizukuRuntimeInstrumentedTest {
-    private fun awaitLiveBinder(): Context {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val deadline = System.currentTimeMillis() + 20_000L
-        while (System.currentTimeMillis() < deadline) {
-            if (runCatching { Shizuku.pingBinder() }.getOrDefault(false)) return context
-            Thread.sleep(250L)
-        }
-        throw AssertionError("Official Shizuku server Binder did not become available on Android 14.")
-    }
-
-    private fun actualPermissionGranted(): Boolean =
-        Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-
-    @Test fun officialEmulatorServerHasLiveBinderAndReportsRealAppAuthorization() {
-        awaitLiveBinder()
+    @Test fun officialEmulatorServerHasLiveBinderAndReportsActualAuthorizationState() {
+        awaitLiveShizukuBinder()
         val actual = ShizukuAccessGate.snapshot()
-        assertTrue("A live Binder must be reflected by the access gate.", actual.binderAlive)
-        assertEquals(actualPermissionGranted(), actual.permissionGranted)
-        assertEquals(actual.permissionGranted, ShizukuAccessGate.mayExecutePrivilegedOperation(actual))
+        assertTrue("Official Shizuku Binder must be live.", actual.binderAlive)
+        assertEquals(actualShizukuPermissionGranted(), actual.permissionGranted)
+        assertEquals(
+            actual.permissionGranted,
+            ShizukuAccessGate.mayExecutePrivilegedOperation(actual)
+        )
         val expectedTier = if (actual.permissionGranted) {
             WifiRecoveryTier.SHIZUKU
         } else {
@@ -47,37 +50,45 @@ class ShizukuRuntimeInstrumentedTest {
         assertEquals(expectedTier, ShizukuAccessGate.recoveryTier(actual, accessibilityEnabled = false))
     }
 
-    @Test fun officialManagerGrantAndRevocationAreObservedAgainstTheLiveBinder() {
-        val context = awaitLiveBinder()
-        assertFalse("Test requires a clean, initially unauthorized app.", actualPermissionGranted())
+    @Test fun officialManagerGrantIsObservedAgainstTheLiveBinder() {
+        awaitLiveShizukuBinder()
+        assertFalse(
+            "The disposable Android 14 emulator must start with MAINO EVOLVE unauthorized.",
+            actualShizukuPermissionGranted()
+        )
 
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val permissionResult = CountDownLatch(1)
         val permissionValue = AtomicInteger(PackageManager.PERMISSION_DENIED)
         val listener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-            if (requestCode == REQUEST_CODE) {
+            if (requestCode == SHIZUKU_REQUEST_CODE) {
                 permissionValue.set(grantResult)
                 permissionResult.countDown()
             }
         }
         Shizuku.addRequestPermissionResultListener(listener)
         try {
-            Shizuku.requestPermission(REQUEST_CODE)
-            val allow = device.wait(Until.findObject(By.text("Allow")), UI_TIMEOUT_MS)
-                ?: device.wait(Until.findObject(By.text("Allow all the time")), UI_TIMEOUT_MS)
-            assertTrue(
-                "Official Shizuku authorization confirmation UI did not appear.",
-                allow != null
+            Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
+            val allow = device.wait(
+                Until.findObject(By.text("Allow")),
+                SHIZUKU_UI_TIMEOUT_MS
+            ) ?: device.wait(
+                Until.findObject(By.text("Allow all the time")),
+                SHIZUKU_UI_TIMEOUT_MS
             )
+            assertTrue("Official Shizuku permission confirmation UI did not appear.", allow != null)
             allow!!.click()
-            assertTrue("Shizuku manager did not return a permission result.", permissionResult.await(15, TimeUnit.SECONDS))
+            assertTrue(
+                "Shizuku Manager did not return the permission result.",
+                permissionResult.await(15, TimeUnit.SECONDS)
+            )
             assertEquals(PackageManager.PERMISSION_GRANTED, permissionValue.get())
 
-            val grantDeadline = System.currentTimeMillis() + 10_000L
-            while (System.currentTimeMillis() < grantDeadline && !actualPermissionGranted()) {
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (System.currentTimeMillis() < deadline && !actualShizukuPermissionGranted()) {
                 Thread.sleep(200L)
             }
-            assertTrue("Actual Shizuku API_V23 authorization was not granted.", actualPermissionGranted())
+            assertTrue("Shizuku API_V23 authorization was not actually granted.", actualShizukuPermissionGranted())
             val granted = ShizukuAccessGate.snapshot()
             assertTrue(granted.binderAlive)
             assertTrue(granted.permissionGranted)
@@ -86,76 +97,36 @@ class ShizukuRuntimeInstrumentedTest {
                 WifiRecoveryTier.SHIZUKU,
                 ShizukuAccessGate.recoveryTier(granted, accessibilityEnabled = false)
             )
-
-            // Revoke through the official Shizuku Manager application list. This is
-            // intentionally not a local snapshot mutation or an Android app-op spoof.
-            val managerIntent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_MANAGER_PACKAGE)
-                ?: throw AssertionError("Official Shizuku Manager launcher activity is unavailable.")
-            device.pressHome()
-            device.executeShellCommand(
-                "monkey -p $SHIZUKU_MANAGER_PACKAGE -c android.intent.category.LAUNCHER 1"
-            )
-            device.waitForIdle()
-
-            val managementEntry = findAndClick(device, listOf(
-                "Apps", "Applications", "Manage applications", "Authorized applications"
-            ))
-            assertTrue("Could not navigate to Shizuku's application authorization list.", managementEntry)
-            val appRow = device.wait(
-                Until.findObject(By.text("MAINO EVOLVE")),
-                UI_TIMEOUT_MS
-            )
-            assertTrue("MAINO EVOLVE was not listed by the official Shizuku Manager.", appRow != null)
-            appRow!!.click()
-
-            val revokeDeadline = System.currentTimeMillis() + 15_000L
-            var revoked = false
-            while (System.currentTimeMillis() < revokeDeadline) {
-                val binder = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-                val permission = runCatching { actualPermissionGranted() }.getOrDefault(true)
-                if (binder && !permission) {
-                    revoked = true
-                    break
-                }
-                Thread.sleep(250L)
-            }
-            assertTrue("Official Shizuku Manager did not revoke API_V23 while Binder remained alive.", revoked)
-            val afterRevocation = ShizukuAccessGate.snapshot()
-            assertTrue("Binder must remain alive after authorization revocation.", afterRevocation.binderAlive)
-            assertFalse("Revoked authorization must be reflected by Shizuku.checkSelfPermission().", afterRevocation.permissionGranted)
-            assertFalse(ShizukuAccessGate.mayExecutePrivilegedOperation(afterRevocation))
-            assertEquals(
-                WifiRecoveryTier.SETTINGS_PANEL,
-                ShizukuAccessGate.recoveryTier(afterRevocation, accessibilityEnabled = false)
-            )
-            assertEquals(
-                WifiRecoveryTier.ACCESSIBILITY,
-                ShizukuAccessGate.recoveryTier(afterRevocation, accessibilityEnabled = true)
-            )
         } finally {
             Shizuku.removeRequestPermissionResultListener(listener)
         }
     }
+}
 
-    private fun findAndClick(device: UiDevice, labels: List<String>): Boolean {
-        val deadline = System.currentTimeMillis() + UI_TIMEOUT_MS
-        while (System.currentTimeMillis() < deadline) {
-            for (label in labels) {
-                val item = device.findObject(By.text(label))
-                    ?: device.findObject(By.desc(label))
-                if (item != null) {
-                    item.click()
-                    return true
-                }
-            }
-            Thread.sleep(250L)
-        }
-        return false
-    }
-
-    private companion object {
-        const val REQUEST_CODE = 9201
-        const val UI_TIMEOUT_MS = 12_000L
-        const val SHIZUKU_MANAGER_PACKAGE = "moe.shizuku.privileged.api"
+/**
+ * Run only after the host-side CI controller revokes MAINO EVOLVE in the official
+ * Shizuku Manager. It must be a separate instrumentation invocation because Shizuku
+ * force-stops an app when its authorization is revoked.
+ */
+@RunWith(AndroidJUnit4::class)
+class ShizukuRevocationPostCheckTest {
+    @Test fun actualManagerRevocationFallsBackAfterFreshProcessRestart() {
+        awaitLiveShizukuBinder()
+        assertFalse(
+            "Shizuku Manager revocation must be visible to a fresh MAINO EVOLVE process.",
+            actualShizukuPermissionGranted()
+        )
+        val revoked = ShizukuAccessGate.snapshot()
+        assertTrue("The Shizuku server Binder must remain alive after revocation.", revoked.binderAlive)
+        assertFalse("Revoked API_V23 authorization must fail closed.", revoked.permissionGranted)
+        assertFalse(ShizukuAccessGate.mayExecutePrivilegedOperation(revoked))
+        assertEquals(
+            WifiRecoveryTier.SETTINGS_PANEL,
+            ShizukuAccessGate.recoveryTier(revoked, accessibilityEnabled = false)
+        )
+        assertEquals(
+            WifiRecoveryTier.ACCESSIBILITY,
+            ShizukuAccessGate.recoveryTier(revoked, accessibilityEnabled = true)
+        )
     }
 }
