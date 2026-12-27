@@ -22,12 +22,12 @@ class UnitFingerprintTests(unittest.TestCase):
             prod = root / "main" / "com" / "example"
             test = root / "test" / "com" / "example"
             prod.mkdir(parents=True); test.mkdir(parents=True)
-            (prod / "Engine.kt").write_text("package com.example\\nimport com.example.util.Helper\\nclass Engine")
+            (prod / "Engine.kt").write_text("package com.example\nimport com.example.util.Helper\nclass Engine")
             helper_dir = root / "main" / "com" / "example" / "util"
             helper_dir.mkdir()
-            (helper_dir / "Helper.kt").write_text("package com.example.util\\nclass Helper")
+            (helper_dir / "Helper.kt").write_text("package com.example.util\nclass Helper")
             test_file = test / "EngineTest.kt"
-            test_file.write_text("package com.example\\nimport org.junit.Test\\nimport com.example.Engine\\nclass EngineTest")
+            test_file.write_text("package com.example\nimport org.junit.Test\nimport com.example.Engine\nclass EngineTest")
             original = MOD.PROD_ROOTS
             try:
                 MOD.PROD_ROOTS = (root / "main",)
