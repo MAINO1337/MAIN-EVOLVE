@@ -386,7 +386,7 @@ def verify_junit_set(cases, expected, label):
     return summary
 
 
-def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt, scope, junit_root):
+def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt, scope, package_filter, junit_root):
     if not valid_integrity(manifest):
         raise ValueError("Android AVL manifest integrity mismatch")
     if (manifest.get("source_sha") != source_sha or
@@ -400,7 +400,8 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
     if digest_json(manifest.get("junit_summary")) != digest_json(summary):
         raise ValueError("Android AVL manifest JUnit summary does not match downloaded XML")
     groups = _test_groups(inventory["units"], android=True)
-    package_filter = manifest.get("command", {}).get("package_filter", "")
+    if manifest.get("command", {}).get("package_filter", "") != package_filter:
+        raise ValueError("Android command package selector does not match the workflow-selected scope")
     selected = {
         name: methods for name, methods in groups.items()
         if not package_filter or name.startswith(package_filter + ".")
@@ -422,13 +423,23 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
     runtime, command = manifest.get("runtime"), manifest.get("command")
     if not isinstance(runtime, dict) or not isinstance(command, dict):
         raise ValueError("Android evidence runtime or command descriptor missing")
+    if str(runtime.get("android_api")) != "34" or str(runtime.get("android_abi")) != "x86_64":
+        raise ValueError("Android evidence runtime does not match the required API 34 x86_64 emulator")
+    if runtime.get("emulator_sdk") not in ("34", "unavailable"):
+        raise ValueError("Observed emulator SDK differs from the required Android API 34")
+    if runtime.get("emulator_arch") not in ("x86_64", "unavailable"):
+        raise ValueError("Observed emulator ABI differs from the required x86_64 ABI")
     rh, ch = E.sha256_json(runtime), E.sha256_json(command)
+    cases_by_class = defaultdict(list)
+    for case in cases:
+        cases_by_class[case["class"]].append(case)
     for classname, methods in selected.items():
         record = records[classname]
         if record.get("integrity_sha256") != E.record_integrity(record):
             raise ValueError(f"Android class evidence integrity mismatch: {classname}")
         if (record.get("outcome") != "success" or record.get("execution_state") != "EXECUTED" or
             record.get("expected_methods") != len(methods) or
+            record.get("observed_cases") != len(cases_by_class.get(classname, [])) or
             len(record.get("test_ids", [])) != len(methods) or
             set(record.get("test_ids", [])) != {x["test_id"] for x in methods} or
             any(record.get(k, 0) for k in ("failures", "errors", "skipped")) or
@@ -457,7 +468,10 @@ def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt
             if (item.get("fingerprint") != expected or item.get("outcome") != "success" or
                 any(item.get(k, 0) for k in ("failures", "errors", "skipped"))):
                 raise ValueError(f"Android method fingerprint/outcome mismatch: {classname}#{method['method']}")
-    state_map = {x.get("unit_id"): x for x in manifest.get("unit_states", [])}
+    state_list = manifest.get("unit_states", [])
+    state_map = {x.get("unit_id"): x for x in state_list}
+    if len(state_map) != len(state_list):
+        raise ValueError("Android manifest contains duplicate unit-state entries")
     for classname, methods in groups.items():
         is_selected = classname in selected
         for method in methods:
@@ -497,7 +511,7 @@ def consolidate(args):
         android_manifest = json.loads(android_evidence_path.read_text(encoding="utf-8"))
         android_summary = verify_android_manifest(
             android_manifest, inventory, args.source_sha, args.instrumentation_run_id,
-            args.instrumentation_run_attempt, args.instrumentation_scope, args.android_junit_root
+            args.instrumentation_run_attempt, args.instrumentation_scope, args.instrumentation_package, args.android_junit_root
         )
     elif android_required:
         raise ValueError("Android instrumentation was required but its runtime-bound evidence artifact is missing")
