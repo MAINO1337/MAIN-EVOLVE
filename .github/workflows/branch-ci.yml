@@ -346,8 +346,23 @@ jobs:
           script: |
             const fs = require('fs');
             const crypto = require('crypto');
-            const canonical = fs.readFileSync(process.env.AVL_EVIDENCE_FILE, 'utf8').trim();
-            const manifest = JSON.parse(canonical);
+            const fullManifest = JSON.parse(fs.readFileSync(process.env.AVL_EVIDENCE_FILE, 'utf8'));
+            const manifest = {};
+            for (const key of ['schema', 'shard', 'source_sha', 'workflow_run_id',
+                               'workflow_run_attempt', 'runtime', 'command', 'records']) {
+              manifest[key] = fullManifest[key];
+            }
+            const canonicalize = value => {
+              if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
+              if (value && typeof value === 'object') {
+                return '{' + Object.keys(value).sort().map(key =>
+                  JSON.stringify(key) + ':' + canonicalize(value[key])).join(',') + '}';
+              }
+              return JSON.stringify(value);
+            };
+            manifest.integrity_sha256 = crypto.createHash('sha256')
+              .update(canonicalize(manifest), 'utf8').digest('hex');
+            const canonical = canonicalize(manifest);
             const digest = crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
             if (manifest.source_sha !== process.env.AVL_SOURCE_SHA ||
                 String(manifest.workflow_run_id) !== String(context.runId) ||
