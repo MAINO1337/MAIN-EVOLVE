@@ -171,6 +171,51 @@ def record_integrity(record):
     clean = {k: v for k, v in record.items() if k != "integrity_sha256"}
     return sha256_json(clean)
 
+def evidence_unit_states(all_units, shard, records):
+    groups = class_groups(all_units)
+    by_class = {record.get("class"): record for record in records}
+    test_states = {}
+    path_consumers = defaultdict(list)
+    for classname, methods in groups.items():
+        record = by_class.get(classname)
+        if record and record.get("outcome") == "success":
+            state = "TESTED"
+            execution = record.get("execution_state", "EXECUTED")
+        elif record:
+            state, execution = "INVALIDATED", "FAILED"
+        else:
+            state, execution = "UNTESTED", "NOT_EXECUTED"
+        for method in methods:
+            test_states[method["test_id"]] = (state, execution)
+            for path in method.get("dependency_paths", [method["path"]]):
+                path_consumers[path].append((state, execution, classname))
+    result = []
+    for unit in all_units:
+        path = unit.get("path")
+        if unit.get("kind") == "test-method":
+            if "/src/androidTest/" in (path or ""):
+                state, execution, scope = "UNTESTED", "NOT_EXECUTED", "android-instrumentation"
+            else:
+                state, execution = test_states.get(unit["id"], ("UNTESTED", "NOT_EXECUTED"))
+                scope = shard
+        else:
+            consumers = path_consumers.get(path, [])
+            if consumers and all(item[0] == "TESTED" for item in consumers):
+                state = "TESTED"
+                execution = "CACHED" if all(item[1] == "CACHED" for item in consumers) else "EXECUTED"
+            elif any(item[0] == "INVALIDATED" for item in consumers):
+                state = "INVALIDATED"
+                execution = "FAILED"
+            elif consumers:
+                state, execution = "UNTESTED", "NOT_EXECUTED"
+            else:
+                state, execution = "UNTESTED", "NOT_COVERED"
+            scope = shard
+        result.append({"unit_id": unit.get("id"), "path": path, "kind": unit.get("kind"),
+                       "verification_state": state, "execution_state": execution,
+                       "coverage_scope": scope})
+    return result
+
 def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, run_id, run_attempt, baseline=None):
     groups = class_groups(test_units)
     report_files = sorted(Path(junit_root).rglob("TEST-*.xml"))
@@ -302,6 +347,7 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
         "runtime": runtime,
         "command": command,
         "records": records,
+        "unit_states": evidence_unit_states(test_units, shard, records),
     }
     manifest["integrity_sha256"] = sha256_json(manifest)
     return manifest
