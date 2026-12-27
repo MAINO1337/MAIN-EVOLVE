@@ -31,6 +31,9 @@ class AVLTests(unittest.TestCase):
    self.assertIn("app/src/main/aidl/com/maino/evolve/IDevice.aidl",deps)
  def test_java_junit_method_is_inventoried(self):
   self.assertEqual(A.JAVA_TEST.findall("@Test public void works() {}"),["works"])
+ def test_kotlin_backtick_junit_method_is_inventoried(self):
+  match=next(A.TEST.finditer("@Test fun `does work`() {}"))
+  self.assertEqual(match.group(2),"does work")
  def test_initial_inventory_is_untested_not_invalidated(self):
   current={"files":[{"path":"A.kt","fingerprint":"a"}],
    "units":[{"id":"file:A","path":"A.kt","kind":"file","fingerprint":"a","category":"application"},
