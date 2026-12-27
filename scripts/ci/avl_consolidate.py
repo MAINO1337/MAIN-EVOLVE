@@ -232,9 +232,7 @@ def verify_jvm_shards(jvm_root, inventory, source_sha, run_id, run_attempt):
         if not valid_integrity(manifest):
             problems.append(f"{shard}: manifest integrity mismatch")
             continue
-        if pr_head_sha and manifest.get("pr_head_sha") != pr_head_sha:
-        raise ValueError("Android AVL PR-head provenance mismatch")
-    if (manifest.get("source_sha") != source_sha or
+        if (manifest.get("source_sha") != source_sha or
             str(manifest.get("workflow_run_id")) != str(run_id) or
             str(manifest.get("workflow_run_attempt")) != str(run_attempt) or
             manifest.get("shard") != shard):
@@ -452,6 +450,8 @@ def verify_junit_set(cases, expected, label):
 def verify_android_manifest(manifest, inventory, source_sha, run_id, run_attempt, scope, package_filter, junit_root, pr_head_sha=None):
     if not valid_integrity(manifest):
         raise ValueError("Android AVL manifest integrity mismatch")
+    if pr_head_sha and manifest.get("pr_head_sha") != pr_head_sha:
+        raise ValueError("Android AVL PR-head provenance mismatch")
     if (manifest.get("source_sha") != source_sha or
         str(manifest.get("workflow_run_id")) != str(run_id) or
         str(manifest.get("workflow_run_attempt")) != str(run_attempt) or
