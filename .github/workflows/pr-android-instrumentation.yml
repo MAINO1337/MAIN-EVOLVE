@@ -183,6 +183,10 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Validate Shizuku emulator setup script syntax
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash -n scripts/ci/android-instrumentation.sh
+
       - name: Enable KVM when the hosted runner exposes it
         if: steps.pass-check.outputs.reused != 'true'
         run: |
