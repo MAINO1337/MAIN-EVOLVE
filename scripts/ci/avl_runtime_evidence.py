@@ -88,7 +88,8 @@ def runtime_descriptor(shard, env=None, root=None):
         "shard": shard,
     }
 
-def command_descriptor(shard):
+def command_descriptor(shard, root=None):
+    root = Path(root) if root else Path(__file__).resolve().parents[2]
     if shard not in SHARD_COMMANDS:
         raise ValueError("Unknown AVL shard: " + str(shard))
     config = SHARD_COMMANDS[shard]
@@ -99,6 +100,15 @@ def command_descriptor(shard):
         "filter_mode": config["mode"],
         "package_filter": config["package_filter"],
         "flags": ["--build-cache", "--parallel", "--max-workers=2", "--stacktrace", "--console=plain"],
+        "runner_inputs": {
+            path: sha256_bytes((root / path).read_bytes()) if (root / path).is_file() else "missing"
+            for path in (
+                "scripts/ci/run-jvm-test-shard.sh",
+                "scripts/ci/run_gradle_with_recovery.py",
+                "scripts/ci/validate-jvm-test-shards.sh",
+                ".github/workflows/branch-ci.yml",
+            )
+        },
         "shard": shard,
     }
 
@@ -133,7 +143,7 @@ def record_integrity(record):
     clean = {k: v for k, v in record.items() if k != "integrity_sha256"}
     return sha256_json(clean)
 
-def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, run_id, run_attempt):
+def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, run_id, run_attempt, baseline=None):
     groups = class_groups(test_units)
     report_files = sorted(Path(junit_root).rglob("TEST-*.xml"))
     if not report_files:
@@ -160,6 +170,11 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
                     "error": errored,
                 })
     runtime_hash, command_hash = sha256_json(runtime), sha256_json(command)
+    prior = {}
+    for item in (baseline or {}).get("records", []):
+        record, trusted = item.get("record", {}), item.get("trusted_check", {})
+        if verify_trusted_record(record, trusted, runtime, command):
+            prior[record.get("class")] = record
     records = []
     for classname, methods in sorted(groups.items()):
         package = classname.rpartition(".")[0]
@@ -168,10 +183,14 @@ def build_evidence(test_units, junit_root, shard, runtime, command, source_sha, 
         if not allowed:
             continue
         cases = observed.get(classname, [])
-        if not cases:
-            continue
         expected = {x["method"] for x in methods}
         actual = {re.sub(r"\[\d+\]$", "", x["name"]) for x in cases}
+        if not cases:
+            cached = prior.get(classname)
+            current_fingerprint = class_fingerprint(classname, methods, runtime, command)
+            if cached and cached.get("fingerprint") == current_fingerprint:
+                records.append(cached)
+            continue
         all_expected_seen = expected.issubset(actual)
         failures = sum(x["failure"] for x in cases)
         errors = sum(x["error"] for x in cases)
