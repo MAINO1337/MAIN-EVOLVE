@@ -153,11 +153,16 @@ class RuntimeEvidenceTests(unittest.TestCase):
   self.assertEqual(len(plan["cached_classes"]),1)
   self.assertEqual(plan["cached_classes"][0]["verification_state"],"TESTED")
   self.assertEqual(plan["cached_classes"][0]["execution_state"],"CACHED")
+  states={x["unit_id"]:x for x in plan["unit_states"]}
+  self.assertEqual(states["id1"]["verification_state"],"TESTED")
+  self.assertEqual(states["id1"]["execution_state"],"CACHED")
  def test_missing_evidence_is_untested_and_changed_unit_invalidated(self):
   plan=A.build_class_plan(self.units,"engine",self.runtime,self.command)
   self.assertEqual(plan["selected_classes"][0]["verification_state"],"UNTESTED")
+  self.assertTrue(all(x["verification_state"]=="UNTESTED" for x in plan["unit_states"]))
   changed=A.build_class_plan(self.units,"engine",self.runtime,self.command,changed_paths=["EngineTest.kt"])
   self.assertEqual(changed["selected_classes"][0]["verification_state"],"INVALIDATED")
+  self.assertTrue(all(x["verification_state"]=="INVALIDATED" for x in changed["unit_states"]))
  def test_uncertain_dependency_invalidates_only_dependent_class(self):
   units=self.units+[{"kind":"test-method","id":"id3","name":"com.maino.evolve.engine.OtherTest#works",
     "fingerprint":"other","path":"OtherTest.kt","dependency_paths":["OtherTest.kt","Unresolved.kt"]}]
