@@ -275,12 +275,15 @@ jobs:
           gradle-version: "8.9"
       - name: Download preflight AVL inventory and trusted evidence baseline
         if: steps.pass-check.outputs.reused != 'true'
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: ci-preflight-${{ github.run_id }}
           path: app/build/ci-diagnostics
       - name: Build runtime- and command-bound class-atomic AVL plan
+        id: avl-plan
         if: steps.pass-check.outputs.reused != 'true' && matrix.suite.id != 'gradle-check'
+        continue-on-error: true
         env:
           AVL_SHARD: ${{ matrix.suite.id }}
         run: |
@@ -300,7 +303,9 @@ jobs:
           AVL_CLASS_PLAN_FILE: app/build/ci-diagnostics/avl-class-plan.json
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
       - name: Generate class-atomic AVL evidence manifest
+        id: avl-evidence
         if: success() && steps.pass-check.outputs.reused != 'true' && steps.jvm-tests.outputs.executed != 'false' && matrix.suite.id != 'gradle-check'
+        continue-on-error: true
         env:
           AVL_SHARD: ${{ matrix.suite.id }}
         run: |
@@ -310,7 +315,8 @@ jobs:
             --junit-root app/build/test-results/testDebugUnitTest \
             --evidence-output "app/build/ci-diagnostics/avl-evidence-$AVL_SHARD.json"
       - name: Record authenticated durable AVL evidence on trusted main
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pass-check.outputs.reused != 'true' && steps.jvm-tests.outputs.executed != 'false' && matrix.suite.id != 'gradle-check'
+        if: success() && steps.avl-evidence.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pass-check.outputs.reused != 'true' && steps.jvm-tests.outputs.executed != 'false' && matrix.suite.id != 'gradle-check'
+        continue-on-error: true
         uses: actions/github-script@v7
         env:
           AVL_EVIDENCE_FILE: app/build/ci-diagnostics/avl-evidence-${{ matrix.suite.id }}.json
@@ -330,24 +336,29 @@ jobs:
                 String(manifest.workflow_run_attempt) !== process.env.AVL_RUN_ATTEMPT ||
                 !manifest.records?.length ||
                 manifest.records.some(record => record.outcome !== 'success')) {
-              throw new Error('AVL evidence manifest is incomplete or does not match this successful run.');
+              core.warning('AVL evidence manifest incomplete; no reusable cache evidence was published.');
+              return;
             }
-            await github.rest.checks.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              name: 'MAINO EVOLVE AVL Evidence v1 — ' + process.env.AVL_SHARD,
-              head_sha: process.env.AVL_LEDGER_SHA,
-              details_url: 'https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
-              external_id: context.runId + ':' + process.env.AVL_RUN_ATTEMPT + ':' + process.env.AVL_SOURCE_SHA,
-              status: 'completed',
-              conclusion: 'success',
-              completed_at: new Date().toISOString(),
-              output: {
-                title: 'AVL evidence manifest v1',
-                summary: JSON.stringify({ canonical_manifest: canonical, manifest_sha256: digest })
-              }
-            });
-            core.info('Published ' + manifest.records.length + ' authenticated class-level AVL evidence records.');
+            try {
+              await github.rest.checks.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: 'MAINO EVOLVE AVL Evidence v1 — ' + process.env.AVL_SHARD,
+                head_sha: process.env.AVL_LEDGER_SHA,
+                details_url: 'https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
+                external_id: context.runId + ':' + process.env.AVL_RUN_ATTEMPT + ':' + process.env.AVL_SOURCE_SHA,
+                status: 'completed',
+                conclusion: 'success',
+                completed_at: new Date().toISOString(),
+                output: {
+                  title: 'AVL evidence manifest v1',
+                  summary: JSON.stringify({ canonical_manifest: canonical, manifest_sha256: digest })
+                }
+              });
+              core.info('Published ' + manifest.records.length + ' authenticated class-level AVL evidence records.');
+            } catch (error) {
+              core.warning('Tests passed, but AVL evidence could not be persisted; future runs will execute uncached tests: ' + error.message);
+            }
       - name: Replay failed JUnit tests for diagnosis (original verdict remains failed)
         if: failure() && steps.jvm-tests.outputs.failure_category == 'unit_test_failure'
         continue-on-error: true
