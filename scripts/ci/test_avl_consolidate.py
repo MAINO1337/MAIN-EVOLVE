@@ -110,6 +110,8 @@ class AVLConsolidationTests(unittest.TestCase):
         android = C.build_android_evidence(
             self.inventory, android_root, "abc", 20, 1, "full", env
         )
+        android["pr_head_sha"] = "head-abc"
+        android["integrity_sha256"] = C.digest_json(C.clean_integrity(android))
         android_path = root / "android-evidence.json"
         android_path.write_text(json.dumps(android), encoding="utf-8")
         inventory_path = root / "inventory.json"
@@ -336,6 +338,17 @@ class AVLConsolidationTests(unittest.TestCase):
             self.assertFalse(states["engine-declaration"]["independently_testable"])
             self.assertEqual(states["engine-declaration"]["verification_basis"], "DECLARATION_INVENTORY_ONLY")
             self.assertTrue(C.valid_integrity(ledger))
+
+    def test_android_manifest_rejects_pr_head_mismatch(self):
+        with tempfile.TemporaryDirectory() as d:
+            args = self._build_full_fixture(d)
+            manifest_path = Path(args.android_evidence)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["pr_head_sha"] = "wrong-head"
+            manifest["integrity_sha256"] = C.digest_json(C.clean_integrity(manifest))
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "PR-head provenance mismatch"):
+                C.consolidate(args)
 
     def test_android_junit_bytes_are_bound_to_the_evidence_manifest(self):
         with tempfile.TemporaryDirectory() as d:
