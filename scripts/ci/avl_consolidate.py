@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -232,11 +233,30 @@ def build_android_evidence(inventory, junit_root, source_sha, run_id, run_attemp
         observed[case["class"]].append(case)
     env = dict(env or {})
     runtime = E.runtime_descriptor("android-instrumentation", env)
+    def adb_property(name):
+        try:
+            result = subprocess.run(
+                ["adb", "shell", "getprop", name], capture_output=True,
+                text=True, timeout=8, check=False
+            )
+            return result.stdout.strip() or "unavailable"
+        except (OSError, subprocess.TimeoutExpired):
+            return "unavailable"
+    observed_sdk = adb_property("ro.build.version.sdk")
+    requested_sdk = str(env.get("ANDROID_API_LEVEL", "34"))
+    if observed_sdk not in ("unavailable", requested_sdk):
+        raise ValueError(f"Android emulator API mismatch: requested {requested_sdk}, observed {observed_sdk}")
     runtime.update({
-        "android_api": env.get("ANDROID_API_LEVEL", "34"),
+        "android_api": requested_sdk,
         "android_abi": env.get("ANDROID_ABI", "x86_64"),
         "android_target": env.get("ANDROID_TARGET", "default"),
-        "emulator_arch": env.get("ANDROID_ABI", "x86_64"),
+        "emulator_arch": adb_property("ro.product.cpu.abi"),
+        "emulator_build_fingerprint": adb_property("ro.build.fingerprint"),
+        "emulator_device": adb_property("ro.product.device"),
+        "emulator_model": adb_property("ro.product.model"),
+        "emulator_release": adb_property("ro.build.version.release"),
+        "emulator_sdk": observed_sdk,
+        "emulator_security_patch": adb_property("ro.build.version.security_patch"),
     })
     command = {
         "schema": 1,
