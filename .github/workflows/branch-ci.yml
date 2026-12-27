@@ -57,7 +57,15 @@ jobs:
             }
             const baseline = { schema: 1, records: [] };
             let accepted = 0;
+            const latestByShard = new Map();
             for (const check of checks) {
+              if (!check.name?.startsWith('MAINO EVOLVE AVL Evidence v1 — ')) continue;
+              const shard = check.name.split(' — ')[1];
+              if (!['automation', 'data', 'engine', 'observer-terminal'].includes(shard)) continue;
+              const previous = latestByShard.get(shard);
+              if (!previous || Date.parse(check.created_at) > Date.parse(previous.created_at)) latestByShard.set(shard, check);
+            }
+            for (const check of latestByShard.values()) {
               if (!current) break;
               if (!check.name?.startsWith('MAINO EVOLVE AVL Evidence v1 — ') ||
                   check.head_sha !== ledgerSha ||
@@ -204,12 +212,18 @@ jobs:
         env:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
+          SHARD: ${{ matrix.suite.id }}
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — JVM shard ${{ matrix.suite.id }} — ${{ steps.source-fingerprint.outputs.value }}"
         with:
           script: |
             const name = process.env.PASS_CHECK_NAME;
             const ledgerSha = process.env.PASS_LEDGER_SHA;
             let passed = false;
+            if (process.env.SHARD === 'gradle-check') {
+              core.setOutput('reused', 'false');
+              core.info('Release full-suite safety shard always executes; no cached skip is permitted.');
+              return;
+            }
             try {
               const checks = await github.paginate(github.rest.checks.listForRef, {
                 owner: context.repo.owner, repo: context.repo.repo,
@@ -285,6 +299,7 @@ jobs:
         run: |
           python3 scripts/ci/application_verification_ledger.py \
             --shard "$AVL_SHARD" \
+            --evidence-baseline app/build/ci-diagnostics/avl-baseline.json \
             --junit-root app/build/test-results/testDebugUnitTest \
             --evidence-output "app/build/ci-diagnostics/avl-evidence-$AVL_SHARD.json"
       - name: Record authenticated durable AVL evidence on trusted main
