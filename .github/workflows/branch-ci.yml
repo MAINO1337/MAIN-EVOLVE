@@ -45,29 +45,27 @@ jobs:
             const ledgerSha = process.env.PASS_LEDGER_SHA;
             let current = null;
             let checks = [];
+            const shardNames = ['automation', 'data', 'engine', 'observer-terminal'];
             try {
               current = await github.rest.actions.getWorkflowRun({
                 owner, repo, run_id: context.runId
               });
-              checks = await github.paginate(github.rest.checks.listForRef, {
-                owner, repo, ref: ledgerSha, per_page: 100
-              });
+              const results = await Promise.all(shardNames.map(shard =>
+                github.rest.checks.listForRef({
+                  owner, repo, ref: ledgerSha,
+                  check_name: 'MAINO EVOLVE AVL Evidence v1 — ' + shard,
+                  per_page: 1, page: 1
+                })
+              ));
+              checks = results.flatMap(result => result.data.check_runs || []);
             } catch (error) {
               core.warning('AVL baseline lookup unavailable; cache reuse is disabled for this run: ' + error.message);
             }
             const baseline = { schema: 1, records: [] };
             let accepted = 0;
-            const latestByShard = new Map();
             for (const check of checks) {
-              if (!check.name?.startsWith('MAINO EVOLVE AVL Evidence v1 — ')) continue;
-              const shard = check.name.split(' — ')[1];
-              if (!['automation', 'data', 'engine', 'observer-terminal'].includes(shard)) continue;
-              const previous = latestByShard.get(shard);
-              if (!previous || Date.parse(check.created_at) > Date.parse(previous.created_at)) latestByShard.set(shard, check);
-            }
-            for (const check of latestByShard.values()) {
               if (!current) break;
-              if (!check.name?.startsWith('MAINO EVOLVE AVL Evidence v1 — ') ||
+              if (!shardNames.some(shard => check.name === 'MAINO EVOLVE AVL Evidence v1 — ' + shard) ||
                   check.head_sha !== ledgerSha ||
                   check.conclusion !== 'success' ||
                   check.output?.title !== 'AVL evidence manifest v1' ||
@@ -98,8 +96,7 @@ jobs:
               try { envelope = JSON.parse(check.output.summary); } catch (error) { continue; }
               const canonical = envelope.canonical_manifest;
               if (typeof canonical !== 'string' ||
-                  crypto.createHash('sha256').update(canonical, 'utf8').digest('hex') !== envelope.manifest_sha256 ||
-                  !check.name.endsWith(envelope.manifest_sha256)) continue;
+                  crypto.createHash('sha256').update(canonical, 'utf8').digest('hex') !== envelope.manifest_sha256) continue;
               let manifest;
               try { manifest = JSON.parse(canonical); } catch (error) { continue; }
               const { integrity_sha256: manifestIntegrity, ...manifestBody } = manifest;
@@ -328,7 +325,7 @@ jobs:
             await github.rest.checks.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              name: 'MAINO EVOLVE AVL Evidence v1 — ' + process.env.AVL_SHARD + ' — ' + digest,
+              name: 'MAINO EVOLVE AVL Evidence v1 — ' + process.env.AVL_SHARD,
               head_sha: process.env.AVL_LEDGER_SHA,
               external_id: context.runId + ':' + process.env.AVL_RUN_ATTEMPT + ':' + process.env.AVL_SOURCE_SHA,
               status: 'completed',
