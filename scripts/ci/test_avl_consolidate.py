@@ -181,6 +181,47 @@ class AVLConsolidationTests(unittest.TestCase):
             self.assertEqual(state["verification_state"], "INVALIDATED")
             self.assertEqual(manifest["records"][0]["outcome"], "incomplete")
 
+    def test_android_manifest_rejects_changed_emulator_runtime(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            junit = root / "android"
+            write_suite(junit, "com.maino.evolve.data.DbInstrumentedTest", "reads")
+            manifest = C.build_android_evidence(
+                self.inventory, junit, "abc", 20, 1, "full",
+                {"JAVA_VERSION": "17", "GRADLE_VERSION": "8.9",
+                 "ANDROID_API_LEVEL": "34", "ANDROID_ABI": "x86_64"}
+            )
+            manifest["runtime"]["android_api"] = "35"
+            manifest["integrity_sha256"] = C.digest_json(C.clean_integrity(manifest))
+            with self.assertRaisesRegex(ValueError, "required API 34"):
+                C.verify_android_manifest(manifest, self.inventory, "abc", 20, 1, "full", "", junit)
+
+    def test_android_manifest_rejects_command_scope_mismatch(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            junit = root / "android"
+            write_suite(junit, "com.maino.evolve.data.DbInstrumentedTest", "reads")
+            manifest = C.build_android_evidence(
+                self.inventory, junit, "abc", 20, 1, "full",
+                {"JAVA_VERSION": "17", "GRADLE_VERSION": "8.9"}
+            )
+            with self.assertRaisesRegex(ValueError, "package selector"):
+                C.verify_android_manifest(manifest, self.inventory, "abc", 20, 1, "full", "com.maino.evolve.ui", junit)
+
+    def test_android_manifest_rejects_forged_unit_state(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            junit = root / "android"
+            write_suite(junit, "com.maino.evolve.data.DbInstrumentedTest", "reads")
+            manifest = C.build_android_evidence(
+                self.inventory, junit, "abc", 20, 1, "full",
+                {"JAVA_VERSION": "17", "GRADLE_VERSION": "8.9"}
+            )
+            manifest["unit_states"][0]["verification_state"] = "UNTESTED"
+            manifest["integrity_sha256"] = C.digest_json(C.clean_integrity(manifest))
+            with self.assertRaisesRegex(ValueError, "unit state mismatch"):
+                C.verify_android_manifest(manifest, self.inventory, "abc", 20, 1, "full", "", junit)
+
     def test_junit_set_rejects_missing_and_duplicate_cases(self):
         expected = {("x.Test", "one"), ("x.Test", "two")}
         one = [{"class": "x.Test", "method": "one", "failure": False, "error": False, "skipped": False}]
