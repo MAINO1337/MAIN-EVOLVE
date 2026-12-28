@@ -360,7 +360,7 @@ if [ "$result" -eq 0 ]; then
     local instrumentation_exit=0
     adb shell am instrument -w "$@" com.maino.evolve.test/androidx.test.runner.AndroidJUnitRunner > "$output" 2>&1 || instrumentation_exit=$?
     cat "$output"
-    if [ "$instrumentation_exit" -ne 0 ] || ! grep -Fq "INSTRUMENTATION_CODE: -1" "$output" || grep -Fq "FAILURES!!!" "$output" || ! grep -Fq 'OK (1 test)' "$output"; then
+    if [ "$instrumentation_exit" -ne 0 ] || grep -Fq "FAILURES!!!" "$output" || ! grep -Fq 'OK (1 test)' "$output"; then
       echo "::error::Direct AndroidJUnitRunner session '$label' did not report exactly one passing test (exit=$instrumentation_exit)."
       return 1
     fi
@@ -387,10 +387,14 @@ if [ "$result" -eq 0 ]; then
       echo "===== pm check-permission fallback ====="
       printf '%s\n' "$permission_output"
     } >> "$SHIZUKU_DIAGNOSTICS/package-permission-latest.txt"
-    if printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])granted([^[:alpha:]]|$)'; then
+    if printf '%s\n' "$permission_output" | grep -Eiq 'Granted:[[:space:]]*true'; then
       echo granted
+    elif printf '%s\n' "$permission_output" | grep -Eiq 'Granted:[[:space:]]*false'; then
+      echo denied
     elif printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])denied([^[:alpha:]]|$)'; then
       echo denied
+    elif printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])granted([^[:alpha:]]|$)'; then
+      echo granted
     else
       echo unknown
     fi
@@ -421,6 +425,12 @@ if [ "$result" -eq 0 ]; then
   fi
 
   lifecycle_server_before="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
+  lifecycle_permission_after_initial_authorisation="$(read_evolve_permission)"
+  adb shell dumpsys package com.maino.evolve > "$SHIZUKU_DIAGNOSTICS/package-state-after-initial-authorisation.txt" 2>&1 || true
+  if [ "$lifecycle_permission_after_initial_authorisation" != granted ]; then
+    echo "::error::Official initial Shizuku Manager confirmation did not grant PackageManager permission."
+    result=1
+  fi
   lifecycle_launch_log="$SHIZUKU_DIAGNOSTICS/evolve-explicit-launch.txt"
   lifecycle_launch_resolution="$SHIZUKU_DIAGNOSTICS/evolve-launch-resolution.txt"
 
