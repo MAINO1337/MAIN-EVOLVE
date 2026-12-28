@@ -118,11 +118,11 @@ PY
       fi
     done
     if [ "$retry_failed" -eq 0 ]; then
-      echo "::notice::All initially failing instrumentation classes passed their targeted retry."
-      result=0
+      echo "::warning::All initially failing instrumentation classes passed their targeted retry, but the original instrumentation verdict remains failed. Treat this as a flaky test and repair the underlying race instead of recording a false green."
+      # Keep the first full-suite failure authoritative, matching JVM JUnit
+      # replay policy. Targeted retries are diagnostic evidence only.
     else
-      echo "::error::At least one targeted instrumentation retry still failed."
-      result=1
+      echo "::error::At least one targeted instrumentation retry still failed; original failure remains authoritative."
     fi
   else
     echo "::error::Instrumentation failed without class-level JUnit failure reports; treating this as an infrastructure or setup failure."
