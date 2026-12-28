@@ -28,6 +28,7 @@ concurrency:
 permissions:
   contents: read
   checks: write
+  actions: read
 
 env:
   MAINO_PASS_LEDGER_SHA: "70400796677efcde1635868d0f0e99a5bae9e448"
@@ -120,71 +121,20 @@ jobs:
       - name: Checkout exact commit under verification
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Compute stable tracked source/config fingerprint
-        id: source-fingerprint
-        shell: bash
-        run: |
-          if [[ -f scripts/ci/source-config-fingerprint.sh ]]; then
-            value="$(bash scripts/ci/source-config-fingerprint.sh)"
-          else
-            # Older release branches may not contain the helper yet; use the
-            # same tracked-file algorithm inline against that exact branch tip.
-            value="$(git ls-files -z -- \
-              'app/**' 'gradle/**' 'gradlew*' '*.gradle*' '*.properties' \
-              'settings.gradle*' 'buildSrc/**' 'build-logic/**' 'scripts/**' \
-              '.github/workflows/android-ci.yml' '.github/workflows/branch-ci.yml' \
-              '.github/workflows/pr-android-instrumentation.yml' '.github/actions/**' \
-              | xargs -0 -r sha256sum | sha256sum | awk '{print $1}')"
-          fi
-          echo "value=$value" >> "$GITHUB_OUTPUT"
-      - name: Check for an exact reusable instrumentation pass for this scope
-        id: pass-check
-        uses: actions/github-script@v7
-        env:
-          PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ steps.source-fingerprint.outputs.value }}"
-        with:
-          script: |
-            const name = process.env.PASS_CHECK_NAME;
-            try {
-              const checks = await github.paginate(github.rest.checks.listForRef, {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                ref: process.env.PASS_LEDGER_SHA,
-                check_name: name,
-                per_page: 100
-              });
-              const passed = checks.some(check =>
-                check.name === name &&
-                check.conclusion === 'success' &&
-                check.output?.title === 'Reusable test pass'
-              );
-              core.setOutput('reused', passed ? 'true' : 'false');
-              core.info(passed
-                ? 'REUSED exact instrumentation pass for identical source/config and test scope.'
-                : 'No exact reusable pass; running the selected instrumentation scope.');
-            } catch (error) {
-              core.warning('Pass-ledger lookup failed; executing instrumentation: ' + error.message);
-              core.setOutput('reused', 'false');
-            }
+          ref: ${{ github.sha }}
 
       - name: Set up Java 17
-        if: steps.pass-check.outputs.reused != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 8.9
-        if: steps.pass-check.outputs.reused != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
       - name: Enable KVM when the hosted runner exposes it
-        if: steps.pass-check.outputs.reused != 'true'
         run: |
           if [ -e /dev/kvm ]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -196,11 +146,19 @@ jobs:
           fi
 
       - name: Run selected Android instrumentation scope
-        if: steps.pass-check.outputs.reused != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          GITHUB_TOKEN: ${{ github.token }}
           INSTRUMENTATION_PACKAGE: ${{ needs.instrumentation-plan.outputs.package }}
+          AVL_SOURCE_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          AVL_RUN_ID: ${{ github.run_id }}
+          AVL_RUN_ATTEMPT: ${{ github.run_attempt }}
+          AVL_SCOPE: ${{ needs.instrumentation-plan.outputs.scope }}
+          ANDROID_API_LEVEL: "34"
+          ANDROID_ABI: "x86_64"
+          ANDROID_TARGET: "default"
         with:
           api-level: 34
           target: default
@@ -211,35 +169,6 @@ jobs:
           channel: stable
           script: bash scripts/ci/android-instrumentation.sh
 
-      - name: Record reusable instrumentation pass for this scope
-        if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@v7
-        env:
-          PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
-          PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ steps.source-fingerprint.outputs.value }}"
-          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
-        with:
-          script: |
-            try {
-              await github.rest.checks.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                name: process.env.PASS_CHECK_NAME,
-                head_sha: process.env.PASS_LEDGER_SHA,
-                status: 'completed',
-                conclusion: 'success',
-                completed_at: new Date().toISOString(),
-                output: {
-                  title: 'Reusable test pass',
-                  summary: 'Exact Android instrumentation pass. Scope: ' + process.env.PASS_CHECK_NAME + '. Branch: ' + process.env.TARGET_BRANCH + '; source commit: ' + process.env.TARGET_SHA
-                }
-              });
-              core.info('Recorded reusable instrumentation pass for the exact scope.');
-            } catch (error) {
-              core.warning('Instrumentation passed, but pass-ledger recording failed: ' + error.message);
-            }
-
       - name: Upload instrumentation reports and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -248,31 +177,161 @@ jobs:
           path: |
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
+            app/build/ci-diagnostics/avl-android-evidence.json
+            app/build/ci-diagnostics/application-verification-ledger.json
           if-no-files-found: ignore
           retention-days: 14
 
   android-instrumentation:
-    name: Android 14 emulator instrumentation
+    name: Android 14 emulator instrumentation + consolidated AVL
     if: always()
     needs: [instrumentation-plan, android-instrumentation-run]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Enforce scoped instrumentation verdict
+      - name: Checkout exact commit under verification
+        if: needs.instrumentation-plan.result == 'success' && (needs.android-instrumentation-run.result == 'success' || needs.instrumentation-plan.outputs.scope == 'none')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Find completed successful exact-head Branch CI run
+        id: branch-ci
+        if: needs.instrumentation-plan.result == 'success' && (needs.android-instrumentation-run.result == 'success' || needs.instrumentation-plan.outputs.scope == 'none')
+        uses: actions/github-script@v7
+        env:
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        with:
+          script: |
+            const target = process.env.TARGET_SHA;
+            let latest = null;
+            for (let attempt = 1; attempt <= 45; attempt++) {
+              const response = await github.rest.actions.listWorkflowRuns({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: 'branch-ci.yml',
+                head_sha: target,
+                per_page: 20
+              });
+              const matches = response.data.workflow_runs
+                .filter(run => run.head_sha === target &&
+                  (run.event === 'pull_request' || run.event === 'push'))
+                .sort((a, b) => b.run_number - a.run_number);
+              latest = matches[0] || null;
+              if (latest && latest.status === 'completed') {
+                if (latest.conclusion !== 'success') {
+                  core.setFailed('Exact-head Branch CI run ' + latest.id +
+                    ' completed with conclusion ' + latest.conclusion + '.');
+                  return;
+                }
+                core.setOutput('run-id', String(latest.id));
+                core.setOutput('run-attempt', String(latest.run_attempt));
+                core.info('Using exact-head successful Branch CI run ' + latest.id +
+                  ' attempt ' + latest.run_attempt + '.');
+                return;
+              }
+              core.info('Waiting for exact-head Branch CI; poll ' + attempt + '/45.');
+              await new Promise(resolve => setTimeout(resolve, 20000));
+            }
+            core.setFailed('No completed successful Branch CI run found for exact head ' + target +
+              ' within the 15-minute consolidation window. Latest status: ' +
+              (latest ? latest.status + '/' + latest.conclusion : 'not found'));
+
+      - name: Download exact-head Branch CI preflight inventory
+        if: steps.branch-ci.outcome == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-preflight-${{ steps.branch-ci.outputs.run-id }}
+          run-id: ${{ steps.branch-ci.outputs.run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/preflight
+
+      - name: Download all exact-head JVM shard reports and evidence
+        if: steps.branch-ci.outcome == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: branch-jvm-reports-*-${{ steps.branch-ci.outputs.run-id }}
+          run-id: ${{ steps.branch-ci.outputs.run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-multiple: true
+          path: artifacts/jvm
+
+      - name: Download Android instrumentation evidence and JUnit XML
+        if: needs.android-instrumentation-run.result == 'success' && needs.instrumentation-plan.outputs.scope != 'none'
+        uses: actions/download-artifact@v4
+        with:
+          name: android-instrumentation-${{ github.event.pull_request.number || github.run_id }}
+          path: artifacts/android
+
+      - name: Build and validate consolidated cross-shard AVL ledger
+        id: avl-consolidation
+        if: steps.branch-ci.outcome == 'success' && (needs.android-instrumentation-run.result == 'success' || needs.instrumentation-plan.outputs.scope == 'none')
+        env:
+          TARGET_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH_RUN_ID: ${{ steps.branch-ci.outputs.run-id }}
+          BRANCH_RUN_ATTEMPT: ${{ steps.branch-ci.outputs.run-attempt }}
+          INSTRUMENTATION_RUN_ID: ${{ github.run_id }}
+          INSTRUMENTATION_RUN_ATTEMPT: ${{ github.run_attempt }}
+          INSTRUMENTATION_SCOPE: ${{ needs.instrumentation-plan.outputs.scope }}
+          INSTRUMENTATION_PACKAGE: ${{ needs.instrumentation-plan.outputs.package }}
+        run: |
+          set -euo pipefail
+          android_root="artifacts/android/outputs/androidTest-results/connected/debug"
+          android_evidence="artifacts/android/ci-diagnostics/avl-android-evidence.json"
+          if [[ "$INSTRUMENTATION_SCOPE" == "none" ]]; then
+            android_root="artifacts/no-android-tests"
+            android_evidence=""
+          fi
+          python3 -m py_compile scripts/ci/*.py
+          python3 scripts/ci/avl_consolidate.py \
+            --inventory artifacts/preflight/application-verification-ledger.json \
+            --jvm-root artifacts/jvm \
+            --release-junit-root artifacts/jvm/test-results/testReleaseUnitTest \
+            --android-junit-root "$android_root" \
+            --android-evidence "$android_evidence" \
+            --source-sha "$TARGET_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --branch-run-id "$BRANCH_RUN_ID" \
+            --branch-run-attempt "$BRANCH_RUN_ATTEMPT" \
+            --instrumentation-run-id "$INSTRUMENTATION_RUN_ID" \
+            --instrumentation-run-attempt "$INSTRUMENTATION_RUN_ATTEMPT" \
+            --instrumentation-scope "$INSTRUMENTATION_SCOPE" \
+            --instrumentation-package "$INSTRUMENTATION_PACKAGE" \
+            --output app/build/ci-diagnostics/consolidated-application-verification-ledger.json
+
+      - name: Upload consolidated AVL ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: avl-consolidated-${{ github.event.pull_request.number || github.run_id }}
+          path: app/build/ci-diagnostics/consolidated-application-verification-ledger.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Enforce instrumentation and consolidated AVL verdict
+        if: always()
         env:
           PLAN_RESULT: ${{ needs.instrumentation-plan.result }}
           SCOPE: ${{ needs.instrumentation-plan.outputs.scope }}
           RUN_RESULT: ${{ needs.android-instrumentation-run.result }}
+          BRANCH_CI_RESULT: ${{ steps.branch-ci.outcome }}
+          AVL_RESULT: ${{ steps.avl-consolidation.outcome }}
         run: |
           if [[ "$PLAN_RESULT" != "success" ]]; then
             echo "::error::Instrumentation scope selection failed."
             exit 1
           fi
-          if [[ "$SCOPE" == "none" ]]; then
-            echo "No Android instrumentation surface changed. JVM shards and lint remain mandatory; full instrumentation runs on main."
-            exit 0
-          fi
-          if [[ "$RUN_RESULT" != "success" ]]; then
+          if [[ "$SCOPE" != "none" && "$RUN_RESULT" != "success" ]]; then
             echo "::error::Required $SCOPE Android instrumentation did not pass."
             exit 1
           fi
-          echo "Android instrumentation passed for scope: $SCOPE"
+          if [[ "$BRANCH_CI_RESULT" != "success" ]]; then
+            echo "::error::Exact-head Branch CI artifacts were not authenticated and downloaded."
+            exit 1
+          fi
+          if [[ "$AVL_RESULT" != "success" ]]; then
+            echo "::error::Cross-shard AVL consolidation failed validation."
+            exit 1
+          fi
+          echo "Android instrumentation and exact-head cross-shard AVL ledger passed."

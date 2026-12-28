@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portal_accessibility_service_label">MAINO EVOLVE Wi-Fi portal assistance</string>
+    <string name="portal_accessibility_service_description">Finds supported Wi-Fi sign-in navigation controls and asks for approval before each individual button activation. It does not accept terms, enter credentials or submit forms automatically.</string>
+</resources>

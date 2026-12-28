@@ -44,6 +44,7 @@ import com.maino.evolve.data.WorkflowRepository
 import com.maino.evolve.data.WorkflowRunJournal
 import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.observer.DeviceObservationService
+import com.maino.evolve.network.PortalAccessibilityService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
@@ -57,6 +58,8 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var observationEnabled by mutableStateOf(false)
+    private var wifiPersistenceEnabled by mutableStateOf(false)
+    private var portalAssistEnabled by mutableStateOf(false)
     private var appActivityObservationEnabled by mutableStateOf(false)
     private var usageAccessGranted by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
@@ -64,7 +67,7 @@ class MainActivity : ComponentActivity() {
     private var rishOutput by mutableStateOf("Rish is not configured.")
     private var rishReady by mutableStateOf(false)
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (observationEnabled) {
+        if (observationEnabled || wifiPersistenceEnabled) {
             if (!granted) Toast.makeText(this, "Notifications are disabled. Observation can still be stopped from the app switch.", Toast.LENGTH_LONG).show()
             startObservationService()
         }
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val settingsPreferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
         observationEnabled = settingsPreferences.getBoolean("observation_enabled", false)
+        wifiPersistenceEnabled = settingsPreferences.getBoolean("wifi_persistence_enabled", false)
         appActivityObservationEnabled = settingsPreferences.getBoolean("app_activity_observation_enabled", false)
         usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
         val database = EvolveDatabase.getInstance(applicationContext)
@@ -326,10 +330,14 @@ class MainActivity : ComponentActivity() {
                     onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
                     observationEnabled = observationEnabled,
                     onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                    wifiPersistenceEnabled = wifiPersistenceEnabled,
+                    onWifiPersistenceToggle = { enabled -> updateWifiPersistenceEnabled(enabled) },
                     appActivityObservationEnabled = appActivityObservationEnabled,
                     usageAccessGranted = usageAccessGranted,
                     onAppActivityObservationToggle = { enabled -> updateAppActivityObservation(enabled) },
                     onRequestUsageAccess = { requestUsageAccess() },
+                    portalAssistEnabled = portalAssistEnabled,
+                    onConfigurePortalAssist = { openPortalAccessibilitySettings() },
                     onCreateWorkflow = {
                         lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
                     },
@@ -476,9 +484,11 @@ class MainActivity : ComponentActivity() {
         rishReady = RishBridge.isReady(this)
         val preferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
         observationEnabled = preferences.getBoolean("observation_enabled", false)
+        wifiPersistenceEnabled = preferences.getBoolean("wifi_persistence_enabled", false)
         appActivityObservationEnabled = preferences.getBoolean("app_activity_observation_enabled", false)
         usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
-        if (observationEnabled) requestNotificationPermissionAndStart()
+        portalAssistEnabled = PortalAccessibilityService.isEnabled(this)
+        if (observationEnabled || wifiPersistenceEnabled) requestNotificationPermissionAndStart()
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
@@ -486,6 +496,16 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
             .putBoolean("observation_enabled", enabled).apply()
         if (enabled) requestNotificationPermissionAndStart()
+        else if (wifiPersistenceEnabled) startObservationService()
+        else stopService(Intent(this, DeviceObservationService::class.java))
+    }
+
+    private fun updateWifiPersistenceEnabled(enabled: Boolean) {
+        wifiPersistenceEnabled = enabled
+        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
+            .putBoolean("wifi_persistence_enabled", enabled).apply()
+        if (enabled) requestNotificationPermissionAndStart()
+        else if (observationEnabled) startObservationService()
         else stopService(Intent(this, DeviceObservationService::class.java))
     }
 
@@ -504,6 +524,11 @@ class MainActivity : ComponentActivity() {
     private fun requestUsageAccess() {
         runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
             .onFailure { Toast.makeText(this, "Unable to open Usage Access settings: " + it.message, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun openPortalAccessibilitySettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .onFailure { Toast.makeText(this, "Unable to open Accessibility settings: " + it.message, Toast.LENGTH_LONG).show() }
     }
 
     private fun requestNotificationPermissionAndStart() {

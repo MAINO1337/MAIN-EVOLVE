@@ -64,7 +64,8 @@ class DatabaseFullMigrationChainTest {
                 EvolveDatabase.MIGRATION_2_3,
                 EvolveDatabase.MIGRATION_3_4,
                 EvolveDatabase.MIGRATION_4_5,
-                EvolveDatabase.MIGRATION_5_6
+                EvolveDatabase.MIGRATION_5_6,
+                EvolveDatabase.MIGRATION_6_7
             )
             .build()
 
@@ -73,7 +74,7 @@ class DatabaseFullMigrationChainTest {
                 assertTrue(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-            assertEquals(6, version)
+            assertEquals(7, version)
 
             val events = migrated.eventDao().observeRecent().first()
             val restored = events.single { it.id == "legacy-event" }

@@ -53,10 +53,14 @@ fun EvolveDashboard(
     onEvolve: () -> Unit,
     observationEnabled: Boolean,
     onObservationToggle: (Boolean) -> Unit,
+    wifiPersistenceEnabled: Boolean,
+    onWifiPersistenceToggle: (Boolean) -> Unit,
     appActivityObservationEnabled: Boolean,
     usageAccessGranted: Boolean,
     onAppActivityObservationToggle: (Boolean) -> Unit,
     onRequestUsageAccess: () -> Unit,
+    portalAssistEnabled: Boolean,
+    onConfigurePortalAssist: () -> Unit,
     onCreateWorkflow: () -> Unit,
     onSaveOpportunity: (String, List<String>, String) -> Unit,
     onUpdateInferredDraft: (String, String, List<String>, String) -> Unit,
@@ -160,6 +164,26 @@ fun EvolveDashboard(
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
         Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("WEAK-SIGNAL WI-FI PERSISTENCE", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text("Opt-in foreground monitoring for saved-network reconnects and network-bound health checks. Android retains control of association and roaming; no privileged shell commands or global settings are used.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (wifiPersistenceEnabled) "Wi-Fi recovery monitor enabled" else "Wi-Fi recovery monitor disabled", color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                    Switch(checked = wifiPersistenceEnabled, onCheckedChange = onWifiPersistenceToggle)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("CAPTIVE-PORTAL ASSISTANCE", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text(if (portalAssistEnabled) "Accessibility assistance enabled by Android settings." else "Accessibility assistance is not enabled.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text("The service watches supported sign-in screens. Allow notifications for one-step approvals. It never reads editable form values, ticks terms boxes, enters credentials or submits forms automatically. Each navigation button requires your explicit approval. With Wi-Fi persistence enabled, each approved action triggers an immediate Wi-Fi-bound 204 probe; a validated session closes the approved portal page.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                OutlinedButton(onClick = onConfigurePortalAssist, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (portalAssistEnabled) "REVIEW ACCESSIBILITY SETTINGS" else "ENABLE PORTAL ASSISTANCE")
+                }
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("OPTIONAL APP ACTIVITY CONTEXT", color = Color(0xFF39D5C8), fontSize = 11.sp)

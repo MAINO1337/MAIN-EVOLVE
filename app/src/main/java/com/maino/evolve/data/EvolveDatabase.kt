@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class, WorkflowRunRecord::class],
-    version = 6,
+    entities = [DeviceEvent::class, WorkflowRecord::class, GenomeRecord::class, WorkflowRunRecord::class, WifiSessionRecord::class],
+    version = 7,
     exportSchema = true
 )
 abstract class EvolveDatabase : RoomDatabase() {
@@ -17,6 +17,7 @@ abstract class EvolveDatabase : RoomDatabase() {
     abstract fun workflowDao(): WorkflowDao
     abstract fun genomeDao(): GenomeDao
     abstract fun workflowRunDao(): WorkflowRunDao
+    abstract fun wifiSessionDao(): WifiSessionDao
 
     companion object {
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -78,13 +79,21 @@ abstract class EvolveDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS wifi_session_records (id TEXT NOT NULL, startedAt INTEGER NOT NULL, lastValidatedAt INTEGER NOT NULL, endedAt INTEGER, endReason TEXT NOT NULL, PRIMARY KEY(id))")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_wifi_session_records_startedAt ON wifi_session_records(startedAt)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_wifi_session_records_endedAt ON wifi_session_records(endedAt)")
+            }
+        }
+
         @Volatile private var instance: EvolveDatabase? = null
         fun getInstance(context: Context): EvolveDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 EvolveDatabase::class.java,
                 "maino_evolve.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
         }
     }
 }
