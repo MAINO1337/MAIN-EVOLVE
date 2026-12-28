@@ -1,5 +1,26 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
+## 2026-12-28 — Remediation baseline locked (Phase 0 in progress)
+
+- Verified repository `MAINO1337/MAIN-EVOLVE`; main remains `4478561047520dc1aaa75de2518c05c6cbc09fe7`.
+- PR #83 remains open/unmerged on `port/shizuku-device-control-main-20261226`, exact HEAD `8dacbdd45ca13441ffc28c2962f7cd068ff6d5a1`; 72 commits ahead, 0 behind; 31 changed files (2,027 additions / 11 deletions).
+- Open pull request inventory: 59 open PRs at the baseline query time. This is a backlog count, not an assertion that all are ready to merge.
+- Main exact-head Branch CI run 52074286357: completed/success. Main exact-head Android instrumentation run 52074286345: completed/success.
+- PR #83 exact-head Branch CI run 52375153449: completed/success. PR #83 exact-head Android instrumentation run 52375153438: completed/failure (job 162001282908).
+- Downloaded and inspected instrumentation artifact 18081569546 (SHA-256 `242fc05439605e0f51480b424574f6bd203bfb357d03177e8a33c7afd77fd161`). JUnit XML records 28 tests, 0 failures, 0 errors and 0 skipped; all seven Shizuku integration tests passed.
+- The workflow fails after Gradle reports BUILD SUCCESSFUL and the seven-test assertion passes. The next host-side EVOLVE launcher command uses `adb shell monkey -p com.maino.evolve -c android.intent.category.LAUNCHER 1` and returns exit 252. The command's stdout is redirected to `/dev/null`; `set -e` terminates the script before lifecycle execution and generic failure diagnostics. This run therefore does NOT prove official Manager revocation/re-grant, fresh-process fallback or Binder recovery.
+- The artifact's post-test process snapshot contains the Shizuku server and EVOLVE UserService process, but no EVOLVE main process. This is a clue, not yet a proven root cause for Monkey's exit status. Preserve and investigate; do not mask or retry the failure.
+- Baseline build: Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, KSP 2.0.21-1.0.28, Room 2.7.2, Compose BOM 2024.12.01, Java 17. Application ID `com.maino.evolve`, minSdk 29, compile/target SDK 35.
+- Room is version 6 with migrations 1→2→3→4→5→6. Schema export is configured, but no checked-in `app/schemas/**` snapshot files exist in the audited tree.
+- Manifest declares INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS, PACKAGE_USAGE_STATS and Shizuku API_V23. Backup is disabled; the Shizuku provider is exported behind INTERACT_ACROSS_USERS_FULL; observation service is non-exported.
+- MainActivity remains a large stateful coordinator; architectural refactoring is not started. No dependency versions, app permissions, Room version, Shizuku capability policy or user features changed in this baseline pass.
+- Phase 0 documentation: `docs/REMEDIATION_PLAN.md` created. Phase 0 remains open until this register is refreshed, documentation commits are pushed, and Branch CI is green on the exact resulting HEAD.
+- PR #83 has NOT been merged. No active CI jobs were cancelled or overwritten. Physical HONOR GFY-LX2 validation remains unproven.
+
+---
+
+# MAINO EVOLVE — Persistent Engineering Progress Register
+
 Last verified: 2026-12-27 03:38 SAST — Branch CI run 52018875255 and Android 14 instrumentation run 52018875138 on `e8c0b8b7026fb6f0799cf61ff2ee7651bf953336` (both completed / success)
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
