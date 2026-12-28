@@ -126,7 +126,7 @@ class ShizukuPermissionLifecycleDeviceTest {
         )
         assertTrue(
             "Fresh EVOLVE process did not report its Shizuku permission-required fallback.",
-            waitForAppLog(device, "appPid=$newAppPid state=PERMISSION_REQUIRED")
+            waitForAppState(context, "PERMISSION_REQUIRED", newAppPid)
         )
         assertNotNull(
             "The app must expose its user-mediated AUTHORISE fallback after revocation.",
@@ -154,11 +154,11 @@ class ShizukuPermissionLifecycleDeviceTest {
         val restoredAppPid = waitForPid(device, APP_PACKAGE)
         assertTrue(
             "Production EVOLVE process did not report READY after Manager re-grant.",
-            waitForAppLog(device, "appPid=$restoredAppPid state=READY")
+            waitForAppState(context, "READY", restoredAppPid)
         )
         assertTrue(
             "Production UserService Binder did not recover with ADB-shell UID 2000.",
-            waitForAppLog(device, "appPid=$restoredAppPid serviceUid=2000")
+            waitForServiceUid(context, restoredAppPid, 2000)
         )
         assertEquals(
             "Manager re-grant must leave the production app package authorized.",
@@ -180,7 +180,7 @@ class ShizukuPermissionLifecycleDeviceTest {
         if (packagePermission(context) != PackageManager.PERMISSION_GRANTED) {
             assertTrue(
                 "MainActivity did not report Shizuku permission required after Binder delivery.",
-                waitForAppLog(device, "appPid=$appPid state=PERMISSION_REQUIRED")
+                waitForAppState(context, "PERMISSION_REQUIRED", appPid)
             )
             val authorize = findText(device, "AUTHORISE")
             assertNotNull("MainActivity did not expose its AUTHORISE control.", authorize)
@@ -201,11 +201,11 @@ class ShizukuPermissionLifecycleDeviceTest {
         )
         assertTrue(
             "Production EVOLVE process did not report Shizuku READY after authorization.",
-            waitForAppLog(device, "appPid=$appPid state=READY")
+            waitForAppState(context, "READY", appPid)
         )
         assertTrue(
             "Production UserService did not report shell UID 2000 after initial authorization.",
-            waitForAppLog(device, "appPid=$appPid serviceUid=2000")
+            waitForServiceUid(context, appPid, 2000)
         )
     }
 
@@ -256,14 +256,32 @@ class ShizukuPermissionLifecycleDeviceTest {
         return device.findObject(selector)
     }
 
-    private fun waitForAppLog(device: UiDevice, marker: String): Boolean {
+    private fun waitForAppState(context: Context, expected: String, appPid: Int): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROCESS_TIMEOUT_MS)
         while (System.nanoTime() < deadline) {
-            val appLogs = device.executeShellCommand("logcat -d -v brief -s EvolveShizuku:I")
-            if (appLogs.contains(marker)) return true
-            Thread.sleep(250)
+            if (prefs.getString("app_state", null) == expected &&
+                prefs.getInt("app_pid", -1) == appPid &&
+                prefs.getInt("app_uid", -1) == context.applicationInfo.uid
+            ) return true
+            Thread.sleep(200)
         }
-        return device.executeShellCommand("logcat -d -v brief -s EvolveShizuku:I").contains(marker)
+        return prefs.getString("app_state", null) == expected &&
+            prefs.getInt("app_pid", -1) == appPid &&
+            prefs.getInt("app_uid", -1) == context.applicationInfo.uid
+    }
+
+    private fun waitForServiceUid(context: Context, appPid: Int, expectedUid: Int): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROCESS_TIMEOUT_MS)
+        while (System.nanoTime() < deadline) {
+            if (prefs.getInt("service_uid", -1) == expectedUid &&
+                prefs.getInt("service_app_pid", -1) == appPid
+            ) return true
+            Thread.sleep(200)
+        }
+        return prefs.getInt("service_uid", -1) == expectedUid &&
+            prefs.getInt("service_app_pid", -1) == appPid
     }
 
     private fun packagePermission(context: Context): Int =

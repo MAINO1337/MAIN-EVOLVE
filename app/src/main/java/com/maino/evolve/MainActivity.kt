@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
         Log.i("EvolveShizuku", "SHIZUKU_PERMISSION_RESULT appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} grantResult=$grantResult state=$shizukuState")
+        recordShizukuLifecycleState()
         if (::compatibilityEngine.isInitialized) {
             compatibilityEngine.activateRuntimePatchSession()
             if (shizukuState == "READY") refreshDeviceState()
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
         runOnUiThread {
             shizukuState = ShizukuTerminal().state().name
             Log.i("EvolveShizuku", "SHIZUKU_BINDER_RECEIVED appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} state=$shizukuState")
+            recordShizukuLifecycleState()
             compatibilityEngine.activateRuntimePatchSession()
             if (shizukuState == "READY") refreshDeviceState()
         }
@@ -96,6 +98,7 @@ class MainActivity : ComponentActivity() {
     private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
         runOnUiThread {
             shizukuState = ShizukuTerminal().state().name
+            recordShizukuLifecycleState()
             compatibilityEngine.deactivateRuntimePatchSession()
             wifiState = "UNKNOWN"
             bluetoothState = "UNKNOWN"
@@ -552,10 +555,21 @@ class MainActivity : ComponentActivity() {
         if (observationEnabled) requestNotificationPermissionAndStart()
     }
 
+    private fun recordShizukuLifecycleState() {
+        if (!BuildConfig.DEBUG) return
+        getSharedPreferences("shizuku_lifecycle_ci", MODE_PRIVATE).edit()
+            .putString("app_state", shizukuState)
+            .putInt("app_pid", android.os.Process.myPid())
+            .putInt("app_uid", android.os.Process.myUid())
+            .remove("service_uid")
+            .apply()
+    }
+
     private fun refreshShizukuState() {
         if (!::compatibilityEngine.isInitialized) return
         shizukuState = ShizukuTerminal().state().name
         Log.i("EvolveShizuku", "SHIZUKU_STATE appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} state=$shizukuState")
+        recordShizukuLifecycleState()
         if (shizukuState == "READY") {
             compatibilityEngine.activateRuntimePatchSession()
             refreshDeviceState()
@@ -574,12 +588,14 @@ class MainActivity : ComponentActivity() {
             runCatchingCancellable {
                 val info = compatibilityEngine.runtimeInfo()
                 Log.i("EvolveShizuku", "USER_SERVICE_BOUND appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} serviceUid=${info.uid} sdk=${info.sdk}")
+                if (BuildConfig.DEBUG) getSharedPreferences("shizuku_lifecycle_ci", MODE_PRIVATE).edit().putInt("service_uid", info.uid).putInt("service_app_pid", android.os.Process.myPid()).apply()
                 wifiState = compatibilityEngine.getWifiState()
                 bluetoothState = compatibilityEngine.getBluetoothState()
                 screenBrightness = compatibilityEngine.readSetting("system", "screen_brightness")
                 deviceControlOutput = "UID ${info.uid} • Android ${info.release} (API ${info.sdk}) • ${info.manufacturer} ${info.model} • SELinux ${info.selinuxContext}"
             }.onFailure {
                 Log.e("EvolveShizuku", "USER_SERVICE_FAILED appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} error=${it.message}", it)
+                if (BuildConfig.DEBUG) getSharedPreferences("shizuku_lifecycle_ci", MODE_PRIVATE).edit().putInt("service_uid", -1).putInt("service_app_pid", android.os.Process.myPid()).apply()
                 deviceControlOutput = "DEVICE CHECK FAILED: ${it.message}"
             }
         }
