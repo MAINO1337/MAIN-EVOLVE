@@ -66,9 +66,8 @@ class ShizukuPermissionLifecycleDeviceTest {
         )
 
         val dashboard = launchMainActivity(instrumentation, context)
-        authorizeProductionAppThroughItsOwnUi(device, context)
-
         val appPid = waitForPid(device, APP_PACKAGE)
+        authorizeProductionAppThroughItsOwnUi(device, context, appPid)
         val serverPid = readPid(device, "shizuku_server")
         assertTrue("EVOLVE process did not remain alive after authorization.", appPid > 0)
         assertTrue("Shizuku shell server is not running.", serverPid > 0)
@@ -125,9 +124,9 @@ class ShizukuPermissionLifecycleDeviceTest {
             PackageManager.PERMISSION_DENIED,
             packagePermission(context)
         )
-        assertNotNull(
-            "Fresh EVOLVE process did not expose its Shizuku permission-required fallback.",
-            waitForText(device, By.text("SHIZUKU: PERMISSION_REQUIRED"), PROCESS_TIMEOUT_MS)
+        assertTrue(
+            "Fresh EVOLVE process did not report its Shizuku permission-required fallback.",
+            waitForAppLog(device, "appPid=$newAppPid state=PERMISSION_REQUIRED")
         )
         assertNotNull(
             "The app must expose its user-mediated AUTHORISE fallback after revocation.",
@@ -152,13 +151,14 @@ class ShizukuPermissionLifecycleDeviceTest {
         if (ready == null) {
             findText(device, "CHECK AGAIN")?.click()
         }
-        assertNotNull(
-            "Production EVOLVE process did not recover Shizuku Binder authorization.",
-            waitForText(device, By.text("SHIZUKU: READY"), PROCESS_TIMEOUT_MS)
+        val restoredAppPid = waitForPid(device, APP_PACKAGE)
+        assertTrue(
+            "Production EVOLVE process did not report READY after Manager re-grant.",
+            waitForAppLog(device, "appPid=$restoredAppPid state=READY")
         )
-        assertNotNull(
+        assertTrue(
             "Production UserService Binder did not recover with ADB-shell UID 2000.",
-            waitForText(device, By.textContains("UID 2000"), PROCESS_TIMEOUT_MS)
+            waitForAppLog(device, "appPid=$restoredAppPid serviceUid=2000")
         )
         assertEquals(
             "Manager re-grant must leave the production app package authorized.",
@@ -170,18 +170,17 @@ class ShizukuPermissionLifecycleDeviceTest {
             oldServerPid,
             readPid(device, "shizuku_server")
         )
-        val restoredAppPid = waitForPid(device, APP_PACKAGE)
         assertTrue("EVOLVE process disappeared after re-grant.", restoredAppPid > 0)
         prefs.edit().remove(PREF_APP_PID).remove(PREF_SERVER_PID).commit()
         Log.i(TAG, "OFFICIAL_MANAGER_REGRANT_CONFIRMED appPid=$restoredAppPid serverPid=$oldServerPid uid=2000 permission=granted")
         dashboard.finish()
     }
 
-    private fun authorizeProductionAppThroughItsOwnUi(device: UiDevice, context: Context) {
+    private fun authorizeProductionAppThroughItsOwnUi(device: UiDevice, context: Context, appPid: Int) {
         if (packagePermission(context) != PackageManager.PERMISSION_GRANTED) {
-            assertNotNull(
+            assertTrue(
                 "MainActivity did not report Shizuku permission required after Binder delivery.",
-                waitForText(device, By.text("SHIZUKU: PERMISSION_REQUIRED"), PROCESS_TIMEOUT_MS)
+                waitForAppLog(device, "appPid=$appPid state=PERMISSION_REQUIRED")
             )
             val authorize = findText(device, "AUTHORISE")
             assertNotNull("MainActivity did not expose its AUTHORISE control.", authorize)
@@ -200,15 +199,13 @@ class ShizukuPermissionLifecycleDeviceTest {
             "Shizuku Manager did not grant API_V23 to the production EVOLVE package.",
             waitForPackagePermission(context, PackageManager.PERMISSION_GRANTED)
         )
-        var ready = waitForText(device, By.text("SHIZUKU: READY"), PROCESS_TIMEOUT_MS)
-        if (ready == null) {
-            findText(device, "CHECK AGAIN")?.click()
-            ready = waitForText(device, By.text("SHIZUKU: READY"), PROCESS_TIMEOUT_MS)
-        }
-        assertNotNull("Production EVOLVE process did not become Shizuku READY.", ready)
-        assertNotNull(
+        assertTrue(
+            "Production EVOLVE process did not report Shizuku READY after authorization.",
+            waitForAppLog(device, "appPid=$appPid state=READY")
+        )
+        assertTrue(
             "Production UserService did not report shell UID 2000 after initial authorization.",
-            waitForText(device, By.textContains("UID 2000"), PROCESS_TIMEOUT_MS)
+            waitForAppLog(device, "appPid=$appPid serviceUid=2000")
         )
     }
 
@@ -257,6 +254,16 @@ class ShizukuPermissionLifecycleDeviceTest {
             Thread.sleep(200)
         }
         return device.findObject(selector)
+    }
+
+    private fun waitForAppLog(device: UiDevice, marker: String): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROCESS_TIMEOUT_MS)
+        while (System.nanoTime() < deadline) {
+            val appLogs = device.executeShellCommand("logcat -d -v brief -s EvolveShizuku:I")
+            if (appLogs.contains(marker)) return true
+            Thread.sleep(250)
+        }
+        return device.executeShellCommand("logcat -d -v brief -s EvolveShizuku:I").contains(marker)
     }
 
     private fun packagePermission(context: Context): Int =

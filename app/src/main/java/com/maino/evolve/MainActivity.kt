@@ -1,6 +1,7 @@
 package com.maino.evolve
 
 import android.os.Bundle
+import android.util.Log
 import android.Manifest
 import android.os.Build
 import android.content.Intent
@@ -552,6 +553,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshShizukuState() {
         if (!::compatibilityEngine.isInitialized) return
         shizukuState = ShizukuTerminal().state().name
+        Log.i("EvolveShizuku", "SHIZUKU_STATE appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} state=$shizukuState")
         if (shizukuState == "READY") {
             compatibilityEngine.activateRuntimePatchSession()
             refreshDeviceState()
@@ -569,11 +571,13 @@ class MainActivity : ComponentActivity() {
             deviceControlOutput = "Reading device capabilities through Shizuku UserService..."
             runCatchingCancellable {
                 val info = compatibilityEngine.runtimeInfo()
+                Log.i("EvolveShizuku", "USER_SERVICE_BOUND appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} serviceUid=${info.uid} sdk=${info.sdk}")
                 wifiState = compatibilityEngine.getWifiState()
                 bluetoothState = compatibilityEngine.getBluetoothState()
                 screenBrightness = compatibilityEngine.readSetting("system", "screen_brightness")
                 deviceControlOutput = "UID ${info.uid} • Android ${info.release} (API ${info.sdk}) • ${info.manufacturer} ${info.model} • SELinux ${info.selinuxContext}"
             }.onFailure {
+                Log.e("EvolveShizuku", "USER_SERVICE_FAILED appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} error=${it.message}", it)
                 deviceControlOutput = "DEVICE CHECK FAILED: ${it.message}"
             }
         }
