@@ -387,13 +387,12 @@ if [ "$result" -eq 0 ]; then
       echo "===== dumpsys package check-permission ====="
       printf '%s\n' "$permission_output"
     } >> "$SHIZUKU_DIAGNOSTICS/package-permission-latest.txt"
-    if printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])granted([^[:alpha:]]|$)'; then
-      echo granted
-    elif printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])denied([^[:alpha:]]|$)'; then
-      echo denied
-    else
-      echo unknown
-    fi
+    permission_result="$(printf '%s\n' "$permission_output" | tr -d '\r' | tail -n 1 | tr -d '[:space:]')"
+    case "$permission_result" in
+      0|granted|GRANTED) echo granted ;;
+      -1|denied|DENIED) echo denied ;;
+      *) echo unknown ;;
+    esac
   }
 
   # UTP uninstalls both APKs after each connected test session. Reinstall
