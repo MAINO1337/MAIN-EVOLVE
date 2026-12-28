@@ -270,6 +270,45 @@ adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/serv
 # Host-controlled official Manager revocation/re-grant. Host ADB survives EVOLVE force-stop.
 if [ "$result" -eq 0 ]; then
   lifecycle_class="com.maino.evolve.compat.ShizukuPermissionLifecycleDeviceTest"
+  evolve_apk="app/build/outputs/apk/debug/app-debug.apk"
+
+  # UTP uninstalls both APKs after each connected test session. Reinstall
+  # EVOLVE before host-driven lifecycle checks; otherwise Activity Manager
+  # correctly reports Error type 3 because the target package no longer exists.
+  if [ ! -s "$evolve_apk" ]; then
+    echo "::error::The debug EVOLVE APK is missing after the instrumentation build: $evolve_apk"
+    result=1
+  else
+    adb install -r "$evolve_apk"
+    installed_evolve_path="$(adb shell pm path com.maino.evolve 2>&1 | tr -d '\r')"
+    if ! printf '%s\n' "$installed_evolve_path" | grep -Fq "package:"; then
+      echo "::error::EVOLVE APK installation did not produce a PackageManager package path."
+      result=1
+    fi
+  fi
+
+  # UTP cleanup removes EVOLVE's Shizuku grant. Restore it only through the
+  # official Manager UI; never mutate the permission using pm grant/revoke.
+  if [ "$result" -eq 0 ]; then
+    permission_after_test_install="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+    if [ "$permission_after_test_install" != granted ]; then
+      set +e
+      python3 scripts/ci/shizuku_manager_ui.py regrant --package com.maino.evolve --diagnostics "$SHIZUKU_DIAGNOSTICS" > "$SHIZUKU_DIAGNOSTICS/manager-initial-regrant-after-utp.log" 2>&1
+      initial_regrant_exit=$?
+      set -e
+      cat "$SHIZUKU_DIAGNOSTICS/manager-initial-regrant-after-utp.log"
+      for attempt in $(seq 1 45); do
+        permission_after_test_install="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+        [ "$permission_after_test_install" = granted ] && break
+        sleep 1
+      done
+      if [ "$initial_regrant_exit" -ne 0 ] || [ "$permission_after_test_install" != granted ]; then
+        echo "::error::Official Shizuku Manager could not restore EVOLVE authorization after UTP cleanup."
+        result=1
+      fi
+    fi
+  fi
+
   lifecycle_server_before="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
   lifecycle_launch_log="$SHIZUKU_DIAGNOSTICS/evolve-explicit-launch.txt"
   lifecycle_launch_resolution="$SHIZUKU_DIAGNOSTICS/evolve-launch-resolution.txt"
@@ -347,10 +386,39 @@ if [ "$result" -eq 0 ]; then
         "-Pandroid.testInstrumentationRunnerArguments.expectedServerPid=$lifecycle_server_before" --stacktrace --console=plain
       lifecycle_fallback_exit=$?
       set -e
+
+      # UTP uninstalls the target APK after this session as well. Reinstall
+      # and launch EVOLVE to independently verify a new denied-permission
+      # process and its fail-closed dashboard state from the host.
+      if [ -s "$evolve_apk" ]; then
+        adb install -r "$evolve_apk"
+      else
+        echo "::error::EVOLVE APK disappeared before fresh-process host verification."
+        result=1
+      fi
       lifecycle_permission_after_fallback="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+      lifecycle_fallback_host_launch="$SHIZUKU_DIAGNOSTICS/evolve-host-launch-after-fallback.txt"
+      set +e
+      adb shell am start -W -n com.maino.evolve/.MainActivity > "$lifecycle_fallback_host_launch" 2>&1
+      lifecycle_fallback_host_launch_exit=$?
+      set -e
+      cat "$lifecycle_fallback_host_launch"
+      lifecycle_fallback_host_status="$(grep -E '^Status: ' "$lifecycle_fallback_host_launch" | tail -n 1 | tr -d '\r' || true)"
+      lifecycle_app_after_fallback=""
+      for attempt in $(seq 1 30); do
+        lifecycle_app_after_fallback="$(adb shell pidof com.maino.evolve 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
+        [ -n "$lifecycle_app_after_fallback" ] && break
+        sleep 1
+      done
+      lifecycle_fallback_app_state="$SHIZUKU_DIAGNOSTICS/evolve-state-after-fallback-reinstall.txt"
+      lifecycle_fallback_preferences="$(adb shell run-as com.maino.evolve cat shared_prefs/shizuku_lifecycle_ci.xml 2>&1 || true)"
+      printf '%s\n' "$lifecycle_fallback_preferences" > "$lifecycle_fallback_app_state"
       lifecycle_server_after_fallback="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
-      lifecycle_app_after_fallback="$(adb shell pidof com.maino.evolve 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
       lifecycle_fallback_marker="$(adb logcat -d -v threadtime | grep -F 'FRESH_PROCESS_FALLBACK_CONFIRMED' | tail -n 1 || true)"
+      if [ "$lifecycle_fallback_host_launch_exit" -ne 0 ] || [ "$lifecycle_fallback_host_status" != "Status: ok" ] || [ -z "$lifecycle_app_after_fallback" ] || [ "$lifecycle_app_after_fallback" = "$lifecycle_app_before" ] || [ "$lifecycle_permission_after_fallback" != denied ] || ! grep -Fq 'PERMISSION_REQUIRED' "$lifecycle_fallback_app_state" || ! grep -Fq "value=\\"$lifecycle_app_after_fallback\\" " "$lifecycle_fallback_app_state"; then
+        echo "::error::Host-side fresh EVOLVE launch did not independently prove a new denied-permission process in PERMISSION_REQUIRED."
+        result=1
+      fi
       if [ "$lifecycle_fallback_exit" -ne 0 ] || [ "$lifecycle_permission_after_fallback" != denied ] || [ "$lifecycle_server_after_fallback" != "$lifecycle_server_before" ] || [ -z "$lifecycle_app_after_fallback" ] || [ -z "$lifecycle_fallback_marker" ]; then
         echo "::error::Fresh-process fail-closed fallback failed instrumentation or independent host assertions."
         result=1
@@ -386,7 +454,13 @@ if [ "$result" -eq 0 ]; then
       lifecycle_server_after_regrant="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
       lifecycle_app_after_regrant="$(adb shell pidof com.maino.evolve 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
       lifecycle_binder_marker="$(adb logcat -d -v threadtime | grep -F 'OFFICIAL_MANAGER_REGRANT_CONFIRMED' | tail -n 1 || true)"
-      if [ "$lifecycle_binder_recovery_exit" -ne 0 ] || [ "$lifecycle_server_after_regrant" != "$lifecycle_server_before" ] || [ -z "$lifecycle_app_after_regrant" ] || [ -z "$lifecycle_binder_marker" ]; then
+      # UTP uninstalls the target package after this session too. The
+      # instrumentation assertions and durable log marker are the app-process
+      # proof; host-side PID presence is not expected after runner cleanup.
+      if [ -z "$lifecycle_app_after_regrant" ]; then
+        lifecycle_app_after_regrant="uninstalled_by_android_test_runner"
+      fi
+      if [ "$lifecycle_binder_recovery_exit" -ne 0 ] || [ "$lifecycle_server_after_regrant" != "$lifecycle_server_before" ] || [ -z "$lifecycle_binder_marker" ]; then
         echo "::error::Production Binder recovery after Manager re-grant failed."
         result=1
       fi
