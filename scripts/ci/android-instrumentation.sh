@@ -326,9 +326,32 @@ if [ "$result" -eq 0 ]; then
   }
 
   read_evolve_permission() {
-    local permission_output
+    local package_dump permission_output
+    package_dump="$(adb shell dumpsys package com.maino.evolve 2>&1 || true)"
+    {
+      echo "===== PackageManager permission snapshot ====="
+      printf '%s\n' "$package_dump"
+    } > "$SHIZUKU_DIAGNOSTICS/package-permission-latest.txt"
+    if printf '%s\n' "$package_dump" | grep -Eq 'moe\.shizuku\.manager\.permission\.API_V23:[[:space:]]*granted=true'; then
+      echo granted
+      return 0
+    fi
+    if printf '%s\n' "$package_dump" | grep -Eq 'moe\.shizuku\.manager\.permission\.API_V23:[[:space:]]*granted=false'; then
+      echo denied
+      return 0
+    fi
     permission_output="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 || true)"
-    printf '%s\n' "$permission_output" | tr -d '\r' | tail -n 1
+    {
+      echo "===== pm check-permission fallback ====="
+      printf '%s\n' "$permission_output"
+    } >> "$SHIZUKU_DIAGNOSTICS/package-permission-latest.txt"
+    if printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])granted([^[:alpha:]]|$)'; then
+      echo granted
+    elif printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])denied([^[:alpha:]]|$)'; then
+      echo denied
+    else
+      echo unknown
+    fi
   }
 
   # UTP uninstalls both APKs after each connected test session. Reinstall
@@ -345,6 +368,7 @@ if [ "$result" -eq 0 ]; then
   # official Manager UI; never mutate the permission using pm grant/revoke.
   if [ "$result" -eq 0 ]; then
     permission_after_test_install="$(read_evolve_permission)"
+    adb shell dumpsys package com.maino.evolve > "$SHIZUKU_DIAGNOSTICS/package-state-after-initial-regrant.txt" 2>&1 || true
     if [ "$permission_after_test_install" != granted ]; then
       set +e
       python3 scripts/ci/shizuku_manager_ui.py regrant --package com.maino.evolve --diagnostics "$SHIZUKU_DIAGNOSTICS" > "$SHIZUKU_DIAGNOSTICS/manager-initial-regrant-after-utp.log" 2>&1
@@ -449,6 +473,7 @@ if [ "$result" -eq 0 ]; then
         result=1
       fi
       lifecycle_permission_after_fallback="$(read_evolve_permission)"
+      adb shell dumpsys package com.maino.evolve > "$SHIZUKU_DIAGNOSTICS/package-state-after-fallback-reinstall.txt" 2>&1 || true
       lifecycle_fallback_host_launch="$SHIZUKU_DIAGNOSTICS/evolve-host-launch-after-fallback.txt"
       set +e
       adb shell am start -W -n com.maino.evolve/.MainActivity > "$lifecycle_fallback_host_launch" 2>&1
@@ -500,6 +525,7 @@ if [ "$result" -eq 0 ]; then
     else
       lifecycle_permission_after_regrant="$lifecycle_permission_current"
     fi
+    adb shell dumpsys package com.maino.evolve > "$SHIZUKU_DIAGNOSTICS/package-state-after-manager-regrant.txt" 2>&1 || true
     lifecycle_server_after_regrant="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
     if [ "$lifecycle_permission_after_regrant" != granted ] || { [ "$lifecycle_permission_current" = denied ] && [ "$lifecycle_regrant_ui_exit" -ne 0 ]; }; then
       echo "::error::Official Manager re-grant did not restore PackageManager permission."

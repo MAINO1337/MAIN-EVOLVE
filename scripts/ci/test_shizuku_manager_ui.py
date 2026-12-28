@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import unittest
-from shizuku_manager_ui import _bounds_center, find_click_point
+from shizuku_manager_ui import _bounds_center, find_click_point, find_package_switch_state
 
 
 class ShizukuManagerUiTests(unittest.TestCase):
@@ -19,6 +19,22 @@ class ShizukuManagerUiTests(unittest.TestCase):
     def test_ignores_invisible_nodes(self):
         xml = '''<hierarchy><node text="com.maino.evolve" visible-to-user="false" clickable="true" bounds="[0,0][100,100]"/></hierarchy>'''
         self.assertIsNone(find_click_point(xml, "com.maino.evolve"))
+
+    def test_reads_exact_package_switch_as_granted(self):
+        xml = '''<hierarchy><node class="android.widget.LinearLayout"><node text="com.maino.evolve"/><node class="android.widget.Switch" checked="true"/></node></hierarchy>'''
+        self.assertIs(find_package_switch_state(xml, "com.maino.evolve"), True)
+
+    def test_reads_exact_package_switch_as_revoked(self):
+        xml = '''<hierarchy><node class="android.widget.LinearLayout"><node text="com.maino.evolve"/><node class="android.widget.Switch" checked="false"/></node></hierarchy>'''
+        self.assertIs(find_package_switch_state(xml, "com.maino.evolve"), False)
+
+    def test_does_not_confuse_neighbor_package_switch(self):
+        xml = '''<hierarchy><node class="android.widget.LinearLayout"><node text="com.other.app"/><node class="android.widget.Switch" checked="true"/></node><node class="android.widget.LinearLayout"><node text="com.maino.evolve"/><node class="android.widget.Switch" checked="false"/></node></hierarchy>'''
+        self.assertIs(find_package_switch_state(xml, "com.maino.evolve"), False)
+
+    def test_returns_none_when_package_switch_is_missing(self):
+        xml = '''<hierarchy><node class="android.widget.LinearLayout"><node text="com.maino.evolve"/></node></hierarchy>'''
+        self.assertIsNone(find_package_switch_state(xml, "com.maino.evolve"))
 
     def test_rejects_invalid_or_empty_bounds(self):
         self.assertIsNone(_bounds_center("not-bounds"))

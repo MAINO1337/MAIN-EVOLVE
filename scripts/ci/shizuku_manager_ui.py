@@ -41,6 +41,37 @@ def find_click_point(xml_text: str, target: str):
     return visit(root, [])
 
 
+def find_package_switch_state(xml_text: str, package: str):
+    """Return the official Manager switch state for one exact package row."""
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return None
+
+    def visit(node):
+        descendants = list(node.iter())
+        if any(
+            item.attrib.get("text", "").strip() == package
+            or item.attrib.get("content-desc", "").strip() == package
+            for item in descendants
+        ):
+            switches = [
+                item for item in descendants
+                if item.attrib.get("class") == "android.widget.Switch"
+            ]
+            if len(switches) == 1:
+                checked = switches[0].attrib.get("checked", "").strip().lower()
+                if checked in ("true", "false"):
+                    return checked == "true"
+        for child in list(node):
+            found = visit(child)
+            if found is not None:
+                return found
+        return None
+
+    return visit(root)
+
+
 def _adb(*args, timeout=20, check=True):
     result = subprocess.run(["adb", *args], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout, check=False)
     if check and result.returncode:
@@ -111,8 +142,16 @@ class ManagerUi:
         self.tap_text(MANAGE_APPS_LABEL, f"{action}-open-app-list")
         self.wait_text(self.package, f"{action}-app-list")
         self.tap_text(self.package, f"{action}-tap-package")
-        self.snapshot(f"{action}-after-package-tap")
-        print(f"SHIZUKU_MANAGER_UI_ACTION action={action} package={self.package}", flush=True)
+        final_snapshot = self.snapshot(f"{action}-after-package-tap")
+        switch_state = find_package_switch_state(final_snapshot, self.package)
+        expected_state = action == "regrant"
+        if switch_state is None:
+            raise RuntimeError(f"Manager did not expose an exact permission switch for {self.package}")
+        if switch_state != expected_state:
+            expected = "granted" if expected_state else "revoked"
+            actual = "granted" if switch_state else "revoked"
+            raise RuntimeError(f"Manager switch did not reach {expected} state for {self.package}; actual={actual}")
+        print(f"SHIZUKU_MANAGER_UI_ACTION action={action} package={self.package} switch={'granted' if switch_state else 'revoked'}", flush=True)
 
 
 def main():
