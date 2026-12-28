@@ -84,13 +84,20 @@ def inventory(root=ROOT):
                 pm=PKG.search(src); class_names=re.findall(r"\bclass\s+(\w+)",src)
                 if "/src/test/" in rel and len(class_names) != 1:
                     ambiguous_test_files.append(rel)
-                cls=(pm.group(1)+"." if pm else "")+(class_names[0] if class_names else p.stem)
-                methods=[m.group(2) or m.group(3) for m in TEST.finditer(src)] if p.suffix==".kt" else JAVA_TEST.findall(src)
+                fallback_class=class_names[0] if class_names else p.stem
+                class_declarations=list(re.finditer(r"\bclass\s+([A-Za-z_$][\w$]*)",src))
+                method_matches=list(TEST.finditer(src)) if p.suffix==".kt" else list(JAVA_TEST.finditer(src))
                 annotation_count=len(re.findall(r"@(?:org\.junit\.)?Test\b",src))
-                if annotation_count != len(methods):
-                    raise ValueError(f"Fail-closed AVL test discovery: {annotation_count} @Test annotations but {len(methods)} recognised methods in {rel}")
-                for method in methods:
-                    q=cls+"#"+method;units.append({"id":stable(rel,"test-method",q),"path":rel,"kind":"test-method","name":q,"category":"tests","fingerprint":fp,"independently_testable":False})
+                if annotation_count != len(method_matches):
+                    raise ValueError(f"Fail-closed AVL test discovery: {annotation_count} @Test annotations but {len(method_matches)} recognised methods in {rel}")
+                for method_match in method_matches:
+                    # Attribute each test to its nearest preceding class declaration.
+                    # Multi-class test files otherwise assign later methods to class 1.
+                    preceding=[decl for decl in class_declarations if decl.start()<method_match.start()]
+                    owner=preceding[-1].group(1) if preceding else fallback_class
+                    method=(method_match.group(2) or method_match.group(3)) if p.suffix==".kt" else method_match.group(1)
+                    q=(pm.group(1)+"." if pm else "")+owner+"#"+method
+                    units.append({"id":stable(rel,"test-method",q),"path":rel,"kind":"test-method","name":q,"category":"tests","fingerprint":fp,"independently_testable":False})
     bypkg=defaultdict(list); byname=defaultdict(list); main=[r["path"] for r in files if r["path"].startswith("app/src/main/") and Path(r["path"]).suffix in (".kt",".java")]
     symbols_by_path={}
     source_text={}

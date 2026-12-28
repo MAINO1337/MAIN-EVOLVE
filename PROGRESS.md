@@ -325,3 +325,13 @@ Previous verified integration milestones and historical workflow failures remain
 - Bumped the JVM pass-ledger contract from v9 to v10 so previous runner/runtime passes cannot be reused as verification of the new strategy.
 - CI/process reliability only; verified product score remains **52/100**. Exact-head Branch CI run 51929155154 and Android 14 instrumentation run 51929155153 both passed for commit fc976b5241cc0e3a7a4bace6fcdb157d62784c0f; PR #75 was squash-merged as 78a1b4f0db528f7ece01b7a5004a90dd5e249f61.
 - No active PR #69 job was modified, cancelled or rerun.
+
+
+## 2026-12-28 — PR #92: repair multi-class Android JUnit attribution
+
+- Latest exact-head Branch CI [52214462874](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52214462874) passed on \`eda1aca3ca2ff78fcc6659d8948eaffccff28356\`; all JVM shards, lint, release R8/APK audit and branch verdict completed successfully. Preflight regression suite and method-level fingerprint inventory passed.
+- Android 14 run [52214462903](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52214462903) reached the live Shizuku grant/revocation/fresh-process checks successfully. Both direct probes reconciled to JUnit; the run failed only when Android AVL rejected one selected method.
+- Artifact [18016384567](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52214462903/artifacts/18016384567) showed the exact cause: inventory assigned \`actualManagerRevocationFallsBackAfterFreshProcessRestart\` to \`ShizukuRuntimeInstrumentedTest\`, while JUnit correctly reported its actual declaring class, \`ShizukuRevocationPostCheckTest\`. The inventory parser incorrectly attributed every test in a multi-class Kotlin source file to its first class.
+- Repair: resolve each test method against its nearest preceding class declaration for Kotlin and Java; add regression coverage for two-class Kotlin and Java Android test files. The existing conservative JVM multi-class fallback remains intact.
+- This is CI/evidence correctness work, not integrated product functionality. Verified product score remains **54/100**: Core/DB 12/20, Engine/Flow 15/25, AI/Observe 10/20, Interop 6/15, UI/UX 6/10, CI/Tests/APK 5/10. No product points awarded.
+- New commit exact-head Branch CI and Android 14 verification are pending. PR #92 remains open, draft and unmerged; no active jobs were cancelled or overwritten.

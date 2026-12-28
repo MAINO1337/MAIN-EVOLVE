@@ -48,6 +48,24 @@ class AVLTests(unittest.TestCase):
    plan=E.build_class_plan(inv["units"],"engine",E.runtime_descriptor("engine",{},root),
     E.command_descriptor("engine",root),ambiguous_test_files=inv["ambiguous_test_files"])
    self.assertTrue(plan["requires_package_fallback"])
+ def test_multiple_android_test_classes_are_attributed_to_their_declaring_class(self):
+  import subprocess
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)
+   files={
+    "app/src/androidTest/java/x/MultiKotlinTest.kt":"package x\nclass FirstKotlinTest { @Test fun first() {} }\nclass SecondKotlinTest { @Test fun second() {} }\n",
+    "app/src/androidTest/java/x/MultiJavaTest.java":"package x;\nclass FirstJavaTest { @Test public void first() {} }\nclass SecondJavaTest { @Test public void second() {} }\n",
+   }
+   for name,value in files.items():
+    path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(value)
+   subprocess.run(["git","init","-q"],cwd=root,check=True)
+   subprocess.run(["git","add","."],cwd=root,check=True)
+   inv=A.inventory(root)
+   names={x["name"] for x in inv["units"] if x["kind"]=="test-method"}
+   self.assertEqual(names,{
+    "x.FirstKotlinTest#first","x.SecondKotlinTest#second",
+    "x.FirstJavaTest#first","x.SecondJavaTest#second",
+   })
  def test_java_method_declarations_are_stably_labelled(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/"Foo.java"
