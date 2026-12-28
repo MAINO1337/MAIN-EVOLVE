@@ -29,7 +29,7 @@
 - [x] Record dependency/tool versions, manifest permissions, Room version and migrations.
 - [x] Record the current absence of checked-in Room schema snapshots (Room schema export is configured; no `app/schemas/**` files exist at the audited tree).
 - [x] Create this remediation plan.
-- [ ] Refresh `PROGRESS.md` with this verified baseline.
+- [x] Refresh `PROGRESS.md` with this verified baseline.
 - [ ] Phase 0 gate: documentation commits pushed and Branch CI green on the resulting exact HEAD.
 
 ### Phase 1 — Repair PR #83 and obtain exact-head green
