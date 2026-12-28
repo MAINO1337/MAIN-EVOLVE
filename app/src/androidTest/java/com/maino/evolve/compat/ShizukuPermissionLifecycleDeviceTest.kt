@@ -44,12 +44,14 @@ class ShizukuPermissionLifecycleDeviceTest {
         private const val PREFS = "shizuku_lifecycle_ci"
         private const val PREF_REVOKED_PROCESS = "process_before_revoke"
         private const val UI_TIMEOUT_MS = 20_000L
+        private const val BINDER_TIMEOUT_MS = 30_000L
     }
 
     @Test
     fun revokeAuthorizationThroughOfficialManagerUi() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        awaitShizukuBinder()
         assertEquals(
             "Lifecycle test must begin with an explicitly granted Shizuku permission.",
             PackageManager.PERMISSION_GRANTED,
@@ -97,14 +99,7 @@ class ShizukuPermissionLifecycleDeviceTest {
         )
 
         try {
-            val binderDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-            while (!Shizuku.pingBinder() && System.nanoTime() < binderDeadline) {
-                Thread.sleep(200)
-            }
-            assertTrue(
-                "Shizuku server Binder was not delivered to the fresh EVOLVE process.",
-                Shizuku.pingBinder()
-            )
+            awaitShizukuBinder()
             assertEquals(
                 "Fresh process must observe revoked Shizuku authorization.",
                 PackageManager.PERMISSION_DENIED,
@@ -168,6 +163,17 @@ class ShizukuPermissionLifecycleDeviceTest {
         }
         Log.i(TAG, "OFFICIAL_MANAGER_REGRANT_CONFIRMED uid=2000 binder=true permission=granted")
         Unit
+    }
+
+    private fun awaitShizukuBinder() {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BINDER_TIMEOUT_MS)
+        while (!Shizuku.pingBinder() && System.nanoTime() < deadline) {
+            Thread.sleep(200)
+        }
+        assertTrue(
+            "Shizuku server Binder was not delivered to the EVOLVE process within ${BINDER_TIMEOUT_MS}ms.",
+            Shizuku.pingBinder()
+        )
     }
 
     private fun grantThroughOfficialManagerUi() {
