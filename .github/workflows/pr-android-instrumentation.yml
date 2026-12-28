@@ -187,6 +187,12 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         run: bash -n scripts/ci/android-instrumentation.sh
 
+      - name: Validate host-controlled Shizuku Manager UI driver
+        if: steps.pass-check.outputs.reused != 'true'
+        run: |
+          python3 -m py_compile scripts/ci/shizuku_manager_ui.py
+          python3 scripts/ci/test_shizuku_manager_ui.py
+
       - name: Enable KVM when the hosted runner exposes it
         if: steps.pass-check.outputs.reused != 'true'
         run: |
