@@ -52,6 +52,12 @@ class ShizukuPermissionLifecycleDeviceTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         awaitShizukuBinder()
+        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(API_PERMISSION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.i(TAG, "PRE_REVOKE_PERMISSION_NOT_GRANTED; obtaining an explicit grant through Shizuku Manager UI")
+            grantThroughOfficialManagerUi()
+        }
         assertEquals(
             "Lifecycle test must begin with an explicitly granted Shizuku permission.",
             PackageManager.PERMISSION_GRANTED,
@@ -178,24 +184,34 @@ class ShizukuPermissionLifecycleDeviceTest {
 
     private fun grantThroughOfficialManagerUi() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val needsGrant = Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(API_PERMISSION) != PackageManager.PERMISSION_GRANTED
+        if (needsGrant) {
             openManagerApplicationList()
             val row = device.wait(Until.findObject(By.text(APP_PACKAGE)), UI_TIMEOUT_MS)
-            assertNotNull("MAINO EVOLVE is missing from Manager's app list during re-grant.", row)
+            assertNotNull("MAINO EVOLVE is missing from Manager's app list during grant.", row)
             row!!.click()
         }
 
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
-        while (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED &&
+        while ((Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(API_PERMISSION) != PackageManager.PERMISSION_GRANTED) &&
             System.nanoTime() < deadline
         ) {
             Thread.sleep(200)
         }
         assertEquals(
-            "Tapping MAINO EVOLVE in Shizuku Manager did not restore authorization.",
+            "Tapping MAINO EVOLVE in Shizuku Manager did not restore Shizuku authorization.",
             PackageManager.PERMISSION_GRANTED,
             Shizuku.checkSelfPermission()
         )
+        assertEquals(
+            "Shizuku Manager did not restore the PackageManager API_V23 grant.",
+            PackageManager.PERMISSION_GRANTED,
+            context.checkSelfPermission(API_PERMISSION)
+        )
+        device.pressBack()
     }
 
     private fun openManagerApplicationList() {
