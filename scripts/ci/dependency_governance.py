@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Fail-fast checks for MAINO EVOLVE dependency and workflow integrity policy."""
+
+from __future__ import annotations
+
+import re
+import sys
+import tomllib
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ACTION_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+DYNAMIC_VERSION = re.compile(r"(?:\+|SNAPSHOT|\[|\])", re.IGNORECASE)
+INLINE_COORDINATE = re.compile(
+    r"""(?:implementation|api|runtimeOnly|testImplementation|androidTestImplementation|debugImplementation|ksp)\s*\(\s*["'][^"']+:[^"']+:[0-9]"""
+)
+BOM_MANAGED_MODULES = {
+    "androidx.compose.ui:ui",
+    "androidx.compose.ui:ui-tooling-preview",
+    "androidx.compose.material3:material3",
+    "androidx.compose.ui:ui-tooling",
+    "androidx.compose.ui:ui-test-junit4",
+    "androidx.compose.ui:ui-test-manifest",
+}
+REQUIRED_MODULES = {
+    "androidx.core:core-ktx:1.15.0",
+    "androidx.activity:activity-compose:1.9.3",
+    "androidx.room:room-runtime:2.7.2",
+    "dev.rikka.shizuku:api:13.1.5",
+    "dev.rikka.shizuku:provider:13.1.5",
+}
+
+
+def action_ref_is_pinned(reference: str) -> bool:
+    """Accept immutable 40-character Git refs and repository-local actions."""
+    return reference.startswith("./") or bool(ACTION_REF.fullmatch(reference))
+
+
+def lockfile_has_dynamic_versions(text: str) -> bool:
+    for line in text.splitlines():
+        if not line or line.startswith("#") or line.startswith("empty="):
+            continue
+        coordinate = line.split("=", 1)[0]
+        version = coordinate.rsplit(":", 1)[-1]
+        if DYNAMIC_VERSION.search(version):
+            return True
+    return False
+
+
+def verification_checksum_counts(xml_text: str) -> tuple[int, int]:
+    root = ET.fromstring(xml_text)
+    namespace = {"g": "https://schema.gradle.org/dependency-verification"}
+    artifacts = root.findall(".//g:component/g:artifact", namespace)
+    missing = sum(
+        1 for artifact in artifacts
+        if artifact.find("g:sha256", namespace) is None
+    )
+    return len(artifacts), missing
+
+
+def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
+    errors: list[str] = []
+    summary: dict[str, int] = {}
+
+    catalog_path = root / "gradle/libs.versions.toml"
+    try:
+        catalog = tomllib.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        return {}, [f"version catalog is missing or invalid: {error}"]
+
+    versions = catalog.get("versions", {})
+    plugins = catalog.get("plugins", {})
+    libraries = catalog.get("libraries", {})
+    if not versions or not plugins or not libraries:
+        errors.append("version catalog must define non-empty versions, plugins and libraries tables")
+
+    required_plugins = {
+        "android-application",
+        "kotlin-android",
+        "kotlin-compose",
+        "ksp",
+        "room",
+    }
+    missing_plugins = required_plugins - plugins.keys()
+    if missing_plugins:
+        errors.append(f"version catalog is missing plugin aliases: {sorted(missing_plugins)}")
+
+    for alias, entry in plugins.items():
+        version = entry.get("version")
+        if not entry.get("id") or not version:
+            errors.append(f"plugin alias {alias} must declare id and version")
+        elif isinstance(version, dict) and version.get("ref") not in versions:
+            errors.append(f"plugin alias {alias} references an undefined version")
+
+    for alias, entry in libraries.items():
+        module = entry.get("module")
+        if not module:
+            errors.append(f"library alias {alias} must declare a module")
+            continue
+        version = entry.get("version")
+        if not version and module not in BOM_MANAGED_MODULES:
+            errors.append(f"library alias {alias} has no explicit version and is not BOM-managed")
+        elif isinstance(version, dict) and version.get("ref") not in versions:
+            errors.append(f"library alias {alias} references an undefined version")
+
+    summary.update(versions=len(versions), plugins=len(plugins), libraries=len(libraries))
+
+    for build_file in (root / "build.gradle.kts", root / "app/build.gradle.kts"):
+        try:
+            source = build_file.read_text(encoding="utf-8")
+        except OSError:
+            errors.append(f"required build file is missing: {build_file.relative_to(root)}")
+            continue
+        if INLINE_COORDINATE.search(source):
+            errors.append(f"inline dependency version found in {build_file.relative_to(root)}")
+
+    lock_path = root / "app/gradle.lockfile"
+    try:
+        lock_text = lock_path.read_text(encoding="utf-8")
+    except OSError:
+        lock_text = ""
+        errors.append("app/gradle.lockfile is missing")
+    lock_entries = [
+        line for line in lock_text.splitlines()
+        if line and not line.startswith("#") and not line.startswith("empty=")
+    ]
+    if not lock_entries:
+        errors.append("app/gradle.lockfile contains no locked dependencies")
+    if lockfile_has_dynamic_versions(lock_text):
+        errors.append("dependency lockfile contains a dynamic or changing version")
+    for module in REQUIRED_MODULES:
+        if not any(line.startswith(module + "=") for line in lock_entries):
+            errors.append(f"dependency lockfile is missing required direct dependency {module}")
+    summary["locked_dependencies"] = len(lock_entries)
+
+    verification_path = root / "gradle/verification-metadata.xml"
+    try:
+        verification_text = verification_path.read_text(encoding="utf-8")
+        verification_root = ET.fromstring(verification_text)
+        namespace = {"g": "https://schema.gradle.org/dependency-verification"}
+        verify_metadata = verification_root.findtext(".//g:verify-metadata", namespaces=namespace)
+        artifact_count, missing_checksums = verification_checksum_counts(verification_text)
+        component_count = len(verification_root.findall(".//g:components/g:component", namespace))
+        if verify_metadata != "true":
+            errors.append("Gradle verification metadata must enable verify-metadata=true")
+        if not component_count or not artifact_count:
+            errors.append("Gradle verification metadata contains no resolved components or artifacts")
+        if missing_checksums:
+            errors.append(f"Gradle verification metadata has {missing_checksums} artifacts without SHA-256 checksums")
+    except (OSError, ET.ParseError) as error:
+        component_count = artifact_count = 0
+        errors.append(f"Gradle verification metadata is missing or invalid: {error}")
+    summary.update(verified_components=component_count, verified_artifacts=artifact_count)
+
+    wrapper_path = root / "gradle/wrapper/gradle-wrapper.properties"
+    wrapper_text = wrapper_path.read_text(encoding="utf-8") if wrapper_path.exists() else ""
+    if not re.search(r"(?m)^distributionSha256Sum=[0-9a-f]{64}$", wrapper_text):
+        errors.append("Gradle wrapper must pin a 64-character distributionSha256Sum")
+
+    dependabot_path = root / ".github/dependabot.yml"
+    dependabot_text = dependabot_path.read_text(encoding="utf-8") if dependabot_path.exists() else ""
+    for ecosystem in ("gradle", "github-actions"):
+        if f"package-ecosystem: {ecosystem}" not in dependabot_text:
+            errors.append(f"Dependabot configuration is missing {ecosystem} updates")
+
+    pinned_actions = total_actions = 0
+    workflow_dir = root / ".github/workflows"
+    for workflow in sorted((*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml"))):
+        for line_number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
+            match = re.match(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", line)
+            if not match:
+                continue
+            total_actions += 1
+            reference = match.group(1)
+            if action_ref_is_pinned(reference):
+                pinned_actions += 1
+            else:
+                errors.append(
+                    f"{workflow.relative_to(root)}:{line_number} uses a mutable action ref: {reference}"
+                )
+    summary.update(pinned_actions=pinned_actions, total_actions=total_actions)
+
+    return summary, errors
+
+
+def main() -> int:
+    repository_root = Path(__file__).resolve().parents[2]
+    summary, errors = validate_repository(repository_root)
+    if errors:
+        for error in errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    print(
+        "Dependency governance PASS: "
+        f"{summary['versions']} versions, {summary['plugins']} plugins, "
+        f"{summary['libraries']} libraries, {summary['locked_dependencies']} locked dependencies, "
+        f"{summary['verified_components']} verified components, "
+        f"{summary['verified_artifacts']} SHA-256-verified artifacts, "
+        f"{summary['pinned_actions']}/{summary['total_actions']} immutable workflow actions."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
