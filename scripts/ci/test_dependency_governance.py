@@ -4,6 +4,7 @@ from pathlib import Path
 from dependency_governance import (
     action_ref_is_pinned,
     dynamic_catalog_versions,
+    has_inline_dependency_coordinates,
     lockfile_has_dynamic_versions,
     validate_repository,
     version_spec_has_dynamic_selector,
@@ -19,6 +20,10 @@ class DependencyGovernanceTests(unittest.TestCase):
 
     def test_repository_local_actions_are_allowed(self):
         self.assertTrue(action_ref_is_pinned("./.github/actions/local-action"))
+
+    def test_dependencies_must_use_version_catalog_aliases(self):
+        self.assertTrue(has_inline_dependency_coordinates('implementation("androidx.core:core-ktx:1.15.0")'))
+        self.assertFalse(has_inline_dependency_coordinates("implementation(libs.androidx.core.ktx)"))
 
     def test_lockfile_rejects_dynamic_versions(self):
         self.assertFalse(lockfile_has_dynamic_versions("androidx.core:core-ktx:1.15.0=debugRuntimeClasspath"))

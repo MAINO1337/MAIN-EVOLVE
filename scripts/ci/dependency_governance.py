@@ -12,7 +12,7 @@ from pathlib import Path
 ACTION_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 DYNAMIC_VERSION = re.compile(r"(?:\+|SNAPSHOT|\[|\])", re.IGNORECASE)
 INLINE_COORDINATE = re.compile(
-    r"""(?:implementation|api|runtimeOnly|testImplementation|androidTestImplementation|debugImplementation|ksp)\\s*\\(\\s*["'][^"']+:[^"']+["']"""
+    r"""(?:implementation|api|runtimeOnly|testImplementation|androidTestImplementation|debugImplementation|ksp)\s*\(\s*["'][^"']+:[^"']+["']"""
 )
 BOM_MANAGED_MODULES = {
     "androidx.compose.ui:ui",
@@ -64,6 +64,10 @@ def version_spec_has_dynamic_selector(specification: object) -> bool:
             if isinstance(value, str)
         )
     return False
+
+
+def has_inline_dependency_coordinates(source: str) -> bool:
+    return bool(INLINE_COORDINATE.search(source))
 
 
 def verification_checksum_counts(xml_text: str) -> tuple[int, int]:
@@ -137,7 +141,7 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
         except OSError:
             errors.append(f"required build file is missing: {build_file.relative_to(root)}")
             continue
-        if INLINE_COORDINATE.search(source):
+        if has_inline_dependency_coordinates(source):
             errors.append(f"inline dependency version found in {build_file.relative_to(root)}")
 
     lock_path = root / "app/gradle.lockfile"
