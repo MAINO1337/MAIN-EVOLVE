@@ -232,6 +232,11 @@ class ShizukuPermissionLifecycleDeviceTest {
 
     private fun openManagerApplicationList() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        // Manager is launched once during Shizuku server setup, before Gradle
+        // installs EVOLVE. Restart only the Manager UI process so its package
+        // list is queried after EVOLVE is installed; the shell server is separate.
+        val stopped = device.executeShellCommand("am force-stop $MANAGER_PACKAGE")
+        Log.i(TAG, "MANAGER_UI_FORCE_STOP=$stopped")
         device.executeShellCommand(
             "monkey -p $MANAGER_PACKAGE -c android.intent.category.LAUNCHER 1"
         )
