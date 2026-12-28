@@ -28,14 +28,30 @@ class ShizukuDeviceControlClient(context: Context) {
         ).daemon(false).processNameSuffix("evolve_device_control").version(1)
     }
 
-    private fun clearBinding(expected: ServiceConnection, stopService: Boolean) {
+    private fun clearBinding(expected: ServiceConnection) {
         synchronized(this) {
             if (connection === expected) {
                 connection = null
                 remote = null
             }
         }
-        runCatching { Shizuku.unbindUserService(args, expected, stopService) }
+        // Release this process's callback without killing the package-scoped
+        // UserService. Killing it on every engine close forces an immediate
+        // Binder-death callback while a new client may be registering a binding.
+        // That races Shizuku API 13.1.5's process-wide connection-cache cleanup.
+        // daemon(false) still lets Shizuku stop the service with the app process.
+        runCatching { Shizuku.unbindUserService(args, expected, false) }
+    }
+
+    private fun forgetDeadBinding(expected: ServiceConnection) {
+        synchronized(this) {
+            if (connection === expected) {
+                connection = null
+                remote = null
+            }
+        }
+        // Shizuku's Binder-death handler clears its listener set and cache after
+        // this callback returns. Do not re-enter unbindUserService from that path.
     }
 
     suspend fun service(): IDeviceControlService = mutex.withLock {
@@ -49,7 +65,7 @@ class ShizukuDeviceControlClient(context: Context) {
                     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                         val service = binder?.let { IDeviceControlService.Stub.asInterface(it) }
                         if (!continuation.isActive || service == null) {
-                            clearBinding(this, false)
+                            clearBinding(this)
                             if (continuation.isActive) continuation.resumeWithException(
                                 IllegalStateException("Shizuku returned an invalid UserService binder.")
                             )
@@ -57,7 +73,7 @@ class ShizukuDeviceControlClient(context: Context) {
                         }
                         synchronized(this@ShizukuDeviceControlClient) {
                             if (connection !== this) {
-                                clearBinding(this, false)
+                                clearBinding(this)
                                 return
                             }
                             remote = service
@@ -66,15 +82,21 @@ class ShizukuDeviceControlClient(context: Context) {
                     }
 
                     override fun onServiceDisconnected(name: ComponentName?) {
-                        clearBinding(this, false)
+                        forgetDeadBinding(this)
+                        if (continuation.isActive) continuation.resumeWithException(
+                            IllegalStateException("Shizuku UserService Binder disconnected before binding completed.")
+                        )
                     }
 
                     override fun onBindingDied(name: ComponentName?) {
-                        clearBinding(this, true)
+                        forgetDeadBinding(this)
+                        if (continuation.isActive) continuation.resumeWithException(
+                            IllegalStateException("Shizuku UserService binding died before completion.")
+                        )
                     }
 
                     override fun onNullBinding(name: ComponentName?) {
-                        clearBinding(this, false)
+                        clearBinding(this)
                         if (continuation.isActive) continuation.resumeWithException(
                             IllegalStateException("Shizuku returned an empty UserService binding.")
                         )
@@ -87,11 +109,11 @@ class ShizukuDeviceControlClient(context: Context) {
                 try {
                     Shizuku.bindUserService(args, serviceConnection)
                 } catch (error: Exception) {
-                    clearBinding(serviceConnection, false)
+                    clearBinding(serviceConnection)
                     if (continuation.isActive) continuation.resumeWithException(error)
                 }
                 continuation.invokeOnCancellation {
-                    clearBinding(serviceConnection, false)
+                    clearBinding(serviceConnection)
                 }
             }
         }
@@ -104,6 +126,8 @@ class ShizukuDeviceControlClient(context: Context) {
             remote = null
             existing
         } ?: return
-        runCatching { Shizuku.unbindUserService(args, current, true) }
+        // Detach this client only; the non-daemon service is scoped to this app
+        // process and is stopped automatically when that process exits.
+        runCatching { Shizuku.unbindUserService(args, current, false) }
     }
 }
