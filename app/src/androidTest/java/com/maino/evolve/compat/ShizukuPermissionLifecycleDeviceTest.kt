@@ -1,35 +1,35 @@
 package com.maino.evolve.compat
 
 import android.app.Activity
+import android.app.Instrumentation
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Process
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.maino.evolve.MainActivity
-import com.maino.evolve.terminal.ShizukuState
-import com.maino.evolve.terminal.ShizukuTerminal
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import rikka.shizuku.Shizuku
 import java.util.concurrent.TimeUnit
 
 /**
- * End-to-end authorization lifecycle using Shizuku Manager's real app-management UI.
+ * Exercises Shizuku permission lifecycle in the real EVOLVE application process.
  *
- * Revocation deliberately force-stops the client process. CI therefore runs the
- * revoke test as an isolated instrumentation invocation, verifies the resulting
- * package permission and surviving server from the runner shell, then starts a
- * fresh instrumentation process for fallback and re-grant verification.
+ * The instrumentation APK has a separate UID from com.maino.evolve. Authorization
+ * assertions query PackageManager for APP_PACKAGE and drive MainActivity's own
+ * AUTHORISE / CHECK AGAIN controls. Manager revocation must stop only the EVOLVE
+ * process; the instrumentation runner and Shizuku shell server survive so a fresh
+ * EVOLVE process can prove fallback and recovery.
  *
  * No pm grant/revoke, direct Shizuku flag mutation, mocked Binder, or permission
  * state injection is used.
@@ -42,234 +42,264 @@ class ShizukuPermissionLifecycleDeviceTest {
         private const val APP_PACKAGE = "com.maino.evolve"
         private const val API_PERMISSION = "moe.shizuku.manager.permission.API_V23"
         private const val PREFS = "shizuku_lifecycle_ci"
-        private const val PREF_REVOKED_PROCESS = "process_before_revoke"
+        private const val PREF_APP_PID = "app_pid_before_revoke"
+        private const val PREF_SERVER_PID = "server_pid_before_revoke"
         private const val UI_TIMEOUT_MS = 20_000L
-        private const val BINDER_TIMEOUT_MS = 30_000L
+        private const val PROCESS_TIMEOUT_MS = 30_000L
     }
 
     @Test
     fun revokeAuthorizationThroughOfficialManagerUi() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val appInfo = context.packageManager.getApplicationInfo(
-            context.packageName,
-            PackageManager.GET_META_DATA
-        )
+        val device = UiDevice.getInstance(instrumentation)
+
+        val appInfo = context.packageManager.getApplicationInfo(APP_PACKAGE, PackageManager.GET_META_DATA)
         assertTrue(
             "EVOLVE must declare Shizuku V3 support so Manager can list and manage this package.",
             appInfo.metaData?.getBoolean("moe.shizuku.client.V3_SUPPORT") == true
         )
-        val packageInfo = context.packageManager.getPackageInfo(
-            context.packageName,
-            PackageManager.GET_PERMISSIONS
-        )
+        val packageInfo = context.packageManager.getPackageInfo(APP_PACKAGE, PackageManager.GET_PERMISSIONS)
         assertTrue(
             "EVOLVE must request Shizuku API_V23 so Manager can discover this package.",
             packageInfo.requestedPermissions?.contains(API_PERMISSION) == true
         )
-        awaitShizukuBinder()
-        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ||
-            context.checkSelfPermission(API_PERMISSION) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Log.i(TAG, "PRE_REVOKE_PERMISSION_NOT_GRANTED; obtaining an explicit grant through Shizuku Manager UI")
-            grantThroughOfficialManagerUi()
-        }
-        assertEquals(
-            "Lifecycle test must begin with an explicitly granted Shizuku permission.",
-            PackageManager.PERMISSION_GRANTED,
-            Shizuku.checkSelfPermission()
-        )
-        assertEquals(
-            "PackageManager must independently report the initial grant.",
-            PackageManager.PERMISSION_GRANTED,
-            context.checkSelfPermission(API_PERMISSION)
-        )
-        context.getSharedPreferences(PREFS, 0).edit()
-            .putInt(PREF_REVOKED_PROCESS, Process.myPid())
+
+        device.executeShellCommand("am force-stop $APP_PACKAGE")
+        val dashboard = launchMainActivity(instrumentation, context)
+        authorizeProductionAppThroughItsOwnUi(device, context)
+
+        val appPid = waitForPid(device, APP_PACKAGE)
+        val serverPid = readPid(device, "shizuku_server")
+        assertTrue("EVOLVE process did not remain alive after authorization.", appPid > 0)
+        assertTrue("Shizuku shell server is not running.", serverPid > 0)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(PREF_APP_PID, appPid)
+            .putInt(PREF_SERVER_PID, serverPid)
             .commit()
 
-        Log.i(TAG, "REVOCATION_UI_BEGIN pid=${Process.myPid()} binder=${Shizuku.pingBinder()}")
-        openManagerApplicationList()
-        val device = UiDevice.getInstance(instrumentation)
-        val appPackageRow = device.wait(
-            Until.findObject(By.text(APP_PACKAGE)),
-            UI_TIMEOUT_MS
-        )
+        Log.i(TAG, "PRODUCTION_APP_GRANTED appPid=$appPid serverPid=$serverPid permission=granted")
+        openManagerApplicationList(device)
+        val appPackageRow = findText(device, APP_PACKAGE)
         assertNotNull(
             "MAINO EVOLVE was not listed in Shizuku Manager's Application management screen.",
             appPackageRow
         )
-        // AppViewHolder's official click handler calls AuthorizationManager.revoke().
-        // Shizuku's server then revokes API_V23 and force-stops the client package.
-        Log.i(TAG, "REVOCATION_UI_TAP package=$APP_PACKAGE")
+
+        // The official Manager click handler revokes API_V23 and force-stops
+        // the actual EVOLVE application UID. The instrumentation UID is separate.
+        Log.i(TAG, "REVOCATION_UI_TAP package=$APP_PACKAGE appPid=$appPid")
         appPackageRow!!.click()
-        // Do not perform assertions after this click: official Manager revocation
-        // force-stops this process and terminates instrumentation.
+        assertTrue(
+            "Manager UI did not revoke EVOLVE's PackageManager API_V23 permission.",
+            waitForPackagePermission(context, PackageManager.PERMISSION_DENIED)
+        )
+        assertTrue(
+            "Manager UI did not stop the EVOLVE application process after revocation.",
+            waitForProcessStopped(device, APP_PACKAGE)
+        )
+        assertEquals(
+            "Revoking EVOLVE must not kill the shared Shizuku shell server.",
+            serverPid,
+            readPid(device, "shizuku_server")
+        )
+        Log.i(TAG, "REVOCATION_CONFIRMED appPidBefore=$appPid appStopped=true serverPid=$serverPid binderServerSurvived=true")
+        // The target Activity was force-stopped by Manager; do not call finish().
     }
 
     @Test
-    fun freshProcessFallsBackWithoutPrivilegeAndRegrantRestoresProductionBinder() = runBlocking {
+    fun freshProcessFallsBackWithoutPrivilegeAndRegrantRestoresProductionBinder() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val prefs = context.getSharedPreferences(PREFS, 0)
-        val oldPid = prefs.getInt(PREF_REVOKED_PROCESS, -1)
-        assertTrue("Missing pre-revocation process evidence.", oldPid > 0)
+        val device = UiDevice.getInstance(instrumentation)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val oldAppPid = prefs.getInt(PREF_APP_PID, -1)
+        val oldServerPid = prefs.getInt(PREF_SERVER_PID, -1)
+
+        assertTrue("Missing pre-revocation EVOLVE process evidence.", oldAppPid > 0)
+        assertTrue("Missing pre-revocation Shizuku server evidence.", oldServerPid > 0)
+        assertEquals(
+            "Fresh instrumentation process must observe EVOLVE permission revoked.",
+            PackageManager.PERMISSION_DENIED,
+            packagePermission(context)
+        )
+
+        val dashboard = launchMainActivity(instrumentation, context)
+        val newAppPid = waitForPid(device, APP_PACKAGE)
+        assertTrue("Fresh EVOLVE process was not started.", newAppPid > 0)
         assertNotEquals(
-            "Revocation must force-stop EVOLVE; this test must run in a fresh process.",
-            oldPid,
-            Process.myPid()
-        )
-
-        try {
-            awaitShizukuBinder()
-            assertEquals(
-                "Fresh process must observe revoked Shizuku authorization.",
-                PackageManager.PERMISSION_DENIED,
-                Shizuku.checkSelfPermission()
-            )
-            assertEquals(
-                "PackageManager must independently report the revoked API_V23 permission.",
-                PackageManager.PERMISSION_DENIED,
-                context.checkSelfPermission(API_PERMISSION)
-            )
-            assertEquals(ShizukuState.PERMISSION_REQUIRED, ShizukuTerminal().state())
-
-            val restrictedEngine = AndroidCompatibilityEngine(context)
-            try {
-                val patch = restrictedEngine.activateRuntimePatchSession()
-                assertTrue("A privilege patch must not activate after revocation.", !patch.active)
-                assertEquals(RuntimePatchSessionState.WAITING_FOR_SHIZUKU.name, patch.status)
-                val bindFailure = runCatching { restrictedEngine.runtimeInfo() }.exceptionOrNull()
-                assertTrue(
-                    "Privileged UserService binding must fail closed after revocation: $bindFailure",
-                    bindFailure is IllegalStateException &&
-                        bindFailure.message.orEmpty().contains("authorised", ignoreCase = true)
-                )
-            } finally {
-                restrictedEngine.deactivateRuntimePatchSession()
-                restrictedEngine.close()
-            }
-
-            // The ordinary app surface must remain launchable without Shizuku.
-            val launch = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val dashboard: Activity = instrumentation.startActivitySync(launch)
-            assertNotNull("Core dashboard did not launch without Shizuku.", dashboard)
-            dashboard.finish()
-            Log.i(TAG, "FRESH_PROCESS_FALLBACK_CONFIRMED oldPid=$oldPid newPid=${Process.myPid()} binder=true permission=denied")
-        } finally {
-            // Always restore the disposable emulator to its original authorized state.
-            grantThroughOfficialManagerUi()
-        }
-
-        assertEquals(
-            "Manager UI re-grant was not reflected by Shizuku's permission API.",
-            PackageManager.PERMISSION_GRANTED,
-            Shizuku.checkSelfPermission()
+            "EVOLVE must start a new application process after Manager revocation.",
+            oldAppPid,
+            newAppPid
         )
         assertEquals(
-            "Manager UI re-grant was not reflected by PackageManager.",
-            PackageManager.PERMISSION_GRANTED,
-            context.checkSelfPermission(API_PERMISSION)
+            "Fresh EVOLVE process must remain unprivileged before re-grant.",
+            PackageManager.PERMISSION_DENIED,
+            packagePermission(context)
         )
-        assertEquals(ShizukuState.READY, ShizukuTerminal().state())
+        assertNotNull(
+            "Fresh EVOLVE process did not expose its Shizuku permission-required fallback.",
+            waitForText(device, By.text("SHIZUKU: PERMISSION_REQUIRED"), PROCESS_TIMEOUT_MS)
+        )
+        assertNotNull(
+            "The app must expose its user-mediated AUTHORISE fallback after revocation.",
+            findText(device, "AUTHORISE")
+        )
+        assertEquals(
+            "Shizuku shell server must survive while EVOLVE is unprivileged.",
+            oldServerPid,
+            readPid(device, "shizuku_server")
+        )
+        Log.i(TAG, "FRESH_PROCESS_FALLBACK_CONFIRMED oldAppPid=$oldAppPid newAppPid=$newAppPid permission=denied serverPid=$oldServerPid")
 
-        val restoredEngine = AndroidCompatibilityEngine(context)
-        try {
-            val info = restoredEngine.runtimeInfo()
-            assertEquals("Re-granted UserService must run as ADB shell.", 2000, info.uid)
-            assertEquals(android.os.Build.VERSION.SDK_INT, info.sdk)
-            assertTrue(info.selinuxContext.isNotBlank())
-        } finally {
-            restoredEngine.close()
-            prefs.edit().remove(PREF_REVOKED_PROCESS).commit()
+        regrantProductionAppThroughManagerUi(device, context)
+        assertEquals(
+            "Official Manager re-grant was not reflected by PackageManager.",
+            PackageManager.PERMISSION_GRANTED,
+            packagePermission(context)
+        )
+
+        launchMainActivity(instrumentation, context)
+        val ready = waitForText(device, By.text("SHIZUKU: READY"), PROCESS_TIMEOUT_MS)
+        if (ready == null) {
+            findText(device, "CHECK AGAIN")?.click()
         }
-        Log.i(TAG, "OFFICIAL_MANAGER_REGRANT_CONFIRMED uid=2000 binder=true permission=granted")
-        Unit
+        assertNotNull(
+            "Production EVOLVE process did not recover Shizuku Binder authorization.",
+            waitForText(device, By.text("SHIZUKU: READY"), PROCESS_TIMEOUT_MS)
+        )
+        assertNotNull(
+            "Production UserService Binder did not recover with ADB-shell UID 2000.",
+            waitForText(device, By.textContains("UID 2000"), PROCESS_TIMEOUT_MS)
+        )
+        assertEquals(
+            "Manager re-grant must leave the production app package authorized.",
+            PackageManager.PERMISSION_GRANTED,
+            packagePermission(context)
+        )
+        assertEquals(
+            "Shizuku server PID must remain stable across revocation and re-grant.",
+            oldServerPid,
+            readPid(device, "shizuku_server")
+        )
+        val restoredAppPid = waitForPid(device, APP_PACKAGE)
+        assertTrue("EVOLVE process disappeared after re-grant.", restoredAppPid > 0)
+        prefs.edit().remove(PREF_APP_PID).remove(PREF_SERVER_PID).commit()
+        Log.i(TAG, "OFFICIAL_MANAGER_REGRANT_CONFIRMED appPid=$restoredAppPid serverPid=$oldServerPid uid=2000 permission=granted")
+        dashboard.finish()
     }
 
-    private fun awaitShizukuBinder() {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BINDER_TIMEOUT_MS)
-        while (!Shizuku.pingBinder() && System.nanoTime() < deadline) {
-            Thread.sleep(200)
+    private fun authorizeProductionAppThroughItsOwnUi(device: UiDevice, context: Context) {
+        if (packagePermission(context) != PackageManager.PERMISSION_GRANTED) {
+            assertNotNull(
+                "MainActivity did not report Shizuku permission required after Binder delivery.",
+                waitForText(device, By.text("SHIZUKU: PERMISSION_REQUIRED"), PROCESS_TIMEOUT_MS)
+            )
+            val authorize = findText(device, "AUTHORISE")
+            assertNotNull("MainActivity did not expose its AUTHORISE control.", authorize)
+            authorize!!.click()
+
+            val allow = device.wait(Until.findObject(By.res("android:id/button1")), UI_TIMEOUT_MS)
+            assertNotNull("Shizuku Manager's real permission confirmation UI did not appear.", allow)
+            assertTrue(
+                "Shizuku positive-action label was unexpected: ${allow?.text}",
+                allow!!.text.contains("allow", ignoreCase = true)
+            )
+            allow.click()
         }
+
         assertTrue(
-            "Shizuku server Binder was not delivered to the EVOLVE process within ${BINDER_TIMEOUT_MS}ms.",
-            Shizuku.pingBinder()
+            "Shizuku Manager did not grant API_V23 to the production EVOLVE package.",
+            waitForPackagePermission(context, PackageManager.PERMISSION_GRANTED)
+        )
+        var ready = waitForText(device, By.text("SHIZUKU: READY"), PROCESS_TIMEOUT_MS)
+        if (ready == null) {
+            findText(device, "CHECK AGAIN")?.click()
+            ready = waitForText(device, By.text("SHIZUKU: READY"), PROCESS_TIMEOUT_MS)
+        }
+        assertNotNull("Production EVOLVE process did not become Shizuku READY.", ready)
+        assertNotNull(
+            "Production UserService did not report shell UID 2000 after initial authorization.",
+            waitForText(device, By.textContains("UID 2000"), PROCESS_TIMEOUT_MS)
         )
     }
 
-    private fun grantThroughOfficialManagerUi() {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val needsGrant = Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ||
-            context.checkSelfPermission(API_PERMISSION) != PackageManager.PERMISSION_GRANTED
-        if (needsGrant) {
-            openManagerApplicationList()
-            val row = device.wait(Until.findObject(By.text(APP_PACKAGE)), UI_TIMEOUT_MS)
-            assertNotNull("MAINO EVOLVE is missing from Manager's app list during grant.", row)
-            row!!.click()
-        }
-
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
-        while ((Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ||
-                context.checkSelfPermission(API_PERMISSION) != PackageManager.PERMISSION_GRANTED) &&
-            System.nanoTime() < deadline
-        ) {
-            Thread.sleep(200)
-        }
-        assertEquals(
-            "Tapping MAINO EVOLVE in Shizuku Manager did not restore Shizuku authorization.",
-            PackageManager.PERMISSION_GRANTED,
-            Shizuku.checkSelfPermission()
+    private fun regrantProductionAppThroughManagerUi(device: UiDevice, context: Context) {
+        openManagerApplicationList(device)
+        val row = findText(device, APP_PACKAGE)
+        assertNotNull("MAINO EVOLVE is missing from Manager's app list during re-grant.", row)
+        row!!.click()
+        assertTrue(
+            "Tapping MAINO EVOLVE in Shizuku Manager did not restore the PackageManager API_V23 grant.",
+            waitForPackagePermission(context, PackageManager.PERMISSION_GRANTED)
         )
-        assertEquals(
-            "Shizuku Manager did not restore the PackageManager API_V23 grant.",
-            PackageManager.PERMISSION_GRANTED,
-            context.checkSelfPermission(API_PERMISSION)
-        )
+        device.pressBack()
         device.pressBack()
     }
 
-    private fun openManagerApplicationList() {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        // Manager is launched once during Shizuku server setup, before Gradle
-        // installs EVOLVE. Restart only the Manager UI process so its package
-        // list is queried after EVOLVE is installed; the shell server is separate.
+    private fun launchMainActivity(instrumentation: Instrumentation, context: Context): Activity =
+        instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        )
+
+    private fun openManagerApplicationList(device: UiDevice) {
         val stopped = device.executeShellCommand("am force-stop $MANAGER_PACKAGE")
         Log.i(TAG, "MANAGER_UI_FORCE_STOP=$stopped")
-        device.executeShellCommand(
-            "monkey -p $MANAGER_PACKAGE -c android.intent.category.LAUNCHER 1"
+        device.executeShellCommand("monkey -p $MANAGER_PACKAGE -c android.intent.category.LAUNCHER 1")
+        val managementEntry = findText(device, "Tap to manage authorized apps")
+        assertNotNull("Shizuku Manager home did not expose its authorized-apps entry.", managementEntry)
+        managementEntry!!.click()
+        assertNotNull(
+            "Shizuku Manager application list did not contain $APP_PACKAGE.",
+            findText(device, APP_PACKAGE)
         )
-        // v13.6.0 home exposes the application list through this exact card action.
-        val managementEntry = device.wait(
-            Until.findObject(By.text("Tap to manage authorized apps")),
-            UI_TIMEOUT_MS
-        )
-        if (managementEntry == null) {
-            val visibleText = device.findObjects(By.clazz("android.widget.TextView"))
-                .mapNotNull { it.text?.toString() }
-                .distinct()
-                .joinToString(" | ")
-            throw AssertionError(
-                "Shizuku Manager home did not expose its authorized-apps entry. " +
-                    "foreground=${device.currentPackageName}; visibleText=$visibleText"
-            )
-        }
-        managementEntry.click()
+    }
 
-        val appRow = device.wait(
-            Until.findObject(By.text(APP_PACKAGE)),
-            UI_TIMEOUT_MS
-        )
-        if (appRow == null) {
-            val visibleText = device.findObjects(By.clazz("android.widget.TextView"))
-                .mapNotNull { it.text?.toString() }
-                .distinct()
-                .joinToString(" | ")
-            throw AssertionError(
-                "Shizuku Manager application list did not contain $APP_PACKAGE. " +
-                    "foreground=${device.currentPackageName}; visibleText=$visibleText"
-            )
+    private fun findText(device: UiDevice, value: String): UiObject2? =
+        waitForText(device, By.text(value), UI_TIMEOUT_MS)
+
+    private fun waitForText(device: UiDevice, selector: BySelector, timeoutMs: Long): UiObject2? {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (System.nanoTime() < deadline) {
+            device.findObject(selector)?.let { return it }
+            val width = device.displayWidth
+            val height = device.displayHeight
+            device.swipe(width / 2, height * 4 / 5, width / 2, height / 3, 18)
+            Thread.sleep(200)
         }
+        return device.findObject(selector)
+    }
+
+    private fun packagePermission(context: Context): Int =
+        context.packageManager.checkPermission(API_PERMISSION, APP_PACKAGE)
+
+    private fun waitForPackagePermission(context: Context, expected: Int): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROCESS_TIMEOUT_MS)
+        while (packagePermission(context) != expected && System.nanoTime() < deadline) Thread.sleep(200)
+        return packagePermission(context) == expected
+    }
+
+    private fun readPid(device: UiDevice, process: String): Int =
+        device.executeShellCommand("pidof $process")
+            .trim()
+            .split(Regex("\\s+"))
+            .firstOrNull()
+            ?.toIntOrNull() ?: -1
+
+    private fun waitForPid(device: UiDevice, process: String): Int {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROCESS_TIMEOUT_MS)
+        var pid = readPid(device, process)
+        while (pid <= 0 && System.nanoTime() < deadline) {
+            Thread.sleep(200)
+            pid = readPid(device, process)
+        }
+        return pid
+    }
+
+    private fun waitForProcessStopped(device: UiDevice, process: String): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROCESS_TIMEOUT_MS)
+        while (readPid(device, process) > 0 && System.nanoTime() < deadline) Thread.sleep(200)
+        return readPid(device, process) <= 0
     }
 }

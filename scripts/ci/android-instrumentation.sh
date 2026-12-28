@@ -255,7 +255,7 @@ PY
   then
     result=1
   else
-    sed -i 's/permission_authorization=.*/permission_authorization=granted_and_verified_by_instrumentation/' "$SHIZUKU_DIAGNOSTICS/setup-state.txt"
+    sed -i 's/permission_authorization=.*/permission_authorization=instrumentation_client_granted; production_app_package_permission=awaiting_lifecycle_test/' "$SHIZUKU_DIAGNOSTICS/setup-state.txt"
   fi
 fi
 
@@ -266,8 +266,8 @@ adb logcat -d -v threadtime | grep -i shizuku > "$SHIZUKU_DIAGNOSTICS/shizuku-lo
 adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/server-after-tests.log" 2>&1 || true
 
 # Exercise real Manager revocation as a separate instrumentation invocation.
-# Shizuku intentionally force-stops an app when its authorization is revoked, so
-# the revoke test process is expected to be terminated. The runner shell survives.
+# Shizuku force-stops the target EVOLVE application process on revocation. The
+# instrumentation APK runs under its separate test package, so its runner must survive.
 if [ "$result" -eq 0 ]; then
   lifecycle_class="com.maino.evolve.compat.ShizukuPermissionLifecycleDeviceTest"
   lifecycle_server_before="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
@@ -275,7 +275,7 @@ if [ "$result" -eq 0 ]; then
     echo "::error::Cannot start permission lifecycle test without a live Shizuku server PID."
     result=1
   else
-    echo "Running isolated Shizuku Manager UI revocation test; process termination is expected."
+    echo "Running isolated Shizuku Manager UI revocation test; only the target EVOLVE process should be stopped."
     set +e
     gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest \
       "-Pandroid.testInstrumentationRunnerArguments.class=${lifecycle_class}#revokeAuthorizationThroughOfficialManagerUi" \
@@ -295,7 +295,8 @@ if [ "$result" -eq 0 ]; then
     adb shell dumpsys package com.maino.evolve > "$SHIZUKU_DIAGNOSTICS/package-state-after-revoke.txt" 2>&1 || true
     adb logcat -d -v threadtime | grep -E 'EvolveShizukuLifecycle|Shizuku' > "$SHIZUKU_DIAGNOSTICS/lifecycle-logcat-after-revoke.txt" || true
 
-    if [ "$lifecycle_permission_after_revoke" != "denied" ] ||
+    if [ "$lifecycle_revoke_exit" -ne 0 ] ||
+       [ "$lifecycle_permission_after_revoke" != "denied" ] ||
        [ "$lifecycle_server_after_revoke" != "$lifecycle_server_before" ] ||
        [ -n "$lifecycle_app_after_revoke" ]; then
       echo "::error::Official Manager revocation did not prove permission=denied, unchanged Shizuku server PID, and a stopped EVOLVE process."
@@ -312,22 +313,24 @@ if [ "$result" -eq 0 ]; then
 
       lifecycle_permission_after_regrant="$(adb shell pm check-permission com.maino.evolve moe.shizuku.manager.permission.API_V23 2>&1 | tr -d '\r' | tail -n 1)"
       lifecycle_server_after_regrant="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
+      lifecycle_app_after_regrant="$(adb shell pidof com.maino.evolve 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
       {
         printf 'fresh_process_fallback_and_regrant_exit=%s\n' "$lifecycle_regrant_exit"
         printf 'permission_after_official_manager_regrant=%s\n' "$lifecycle_permission_after_regrant"
-        printf 'server_pid_after_regrant=%s\n' "$lifecycle_server_after_regrant"
+        printf 'server_pid_after_regrant=%s\nevolve_pid_after_regrant=%s\n' "$lifecycle_server_after_regrant" "${lifecycle_app_after_regrant:-stopped}"
       } > "$SHIZUKU_DIAGNOSTICS/regrant-evidence.txt"
       adb shell dumpsys package com.maino.evolve > "$SHIZUKU_DIAGNOSTICS/package-state-after-regrant.txt" 2>&1 || true
       adb logcat -d -v threadtime | grep -E 'EvolveShizukuLifecycle|Shizuku' > "$SHIZUKU_DIAGNOSTICS/lifecycle-logcat-after-regrant.txt" || true
 
       if [ "$lifecycle_regrant_exit" -ne 0 ] ||
          [ "$lifecycle_permission_after_regrant" != "granted" ] ||
-         [ "$lifecycle_server_after_regrant" != "$lifecycle_server_before" ]; then
+         [ "$lifecycle_server_after_regrant" != "$lifecycle_server_before" ] ||
+         [ -z "$lifecycle_app_after_regrant" ]; then
         echo "::error::Fresh-process fallback/re-grant failed: check lifecycle JUnit logs and preserved evidence."
         result=1
       else
         echo "Verified fresh-process fallback, official Manager re-grant, and production UserService Binder recovery."
-        printf 'permission_lifecycle=revoked_denied_then_regranted_granted\nserver_pid=%s\nfresh_process_fallback=verified\nproduction_binder_recovery=verified\n' "$lifecycle_server_before" > "$SHIZUKU_DIAGNOSTICS/permission-lifecycle-state.txt"
+        printf 'permission_lifecycle=revoked_denied_then_regranted_granted\napp_package_permission=verified\nserver_pid=%s\nfresh_process_fallback=verified\nproduction_binder_recovery=verified\n' "$lifecycle_server_before" > "$SHIZUKU_DIAGNOSTICS/permission-lifecycle-state.txt"
       fi
     fi
   fi
