@@ -19,7 +19,6 @@ import rikka.shizuku.Shizuku
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.regex.Pattern
 
 /**
  * Real-device Shizuku integration tests.
@@ -65,15 +64,24 @@ class ShizukuDeviceControlDeviceTest {
                 try {
                     Shizuku.requestPermission(REQUEST_CODE)
                     val device = UiDevice.getInstance(instrumentation)
+                    // Shizuku Manager v13.6.0 uses android.R.id.button1 for
+                    // its positive action, labelled "Allow all the time".
+                    // Match the stable framework resource ID, not the old exact
+                    // "Allow" label which does not exist in the pinned Manager UI.
                     val allow = device.wait(
-                        Until.findObject(By.text(Pattern.compile("(?i)^allow$"))),
+                        Until.findObject(By.res("android:id/button1")),
                         PERMISSION_TIMEOUT_MS
                     )
                     assertNotNull(
-                        "Shizuku's real permission confirmation UI did not expose an Allow action.",
+                        "Shizuku's real permission confirmation UI did not expose android.R.id.button1. " +
+                            "Foreground package: ${device.currentPackageName}",
                         allow
                     )
-                    allow!!.click()
+                    assertTrue(
+                        "Shizuku positive-action label was unexpected: ${allow?.text}",
+                        allow!!.text.contains("allow", ignoreCase = true)
+                    )
+                    allow.click()
                     assertTrue(
                         "Shizuku permission callback did not arrive after the UI consent action.",
                         callback.await(PERMISSION_TIMEOUT_MS, TimeUnit.MILLISECONDS)
