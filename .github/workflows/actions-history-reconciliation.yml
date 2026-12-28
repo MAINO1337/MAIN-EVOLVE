@@ -36,7 +36,7 @@ jobs:
     steps:
       - name: Inventory all pages and reconcile exact pass duplicates
         id: inventory
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8 # v7
         with:
           script: |
             const owner = context.repo.owner;
@@ -324,7 +324,7 @@ jobs:
 
       - name: Upload machine-readable run ledger
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 # v4
         with:
           name: maino-evolve-actions-history-${{ github.run_id }}
           path: |

@@ -41,7 +41,7 @@ jobs:
       package: ${{ steps.scope.outputs.package }}
     steps:
       - name: Checkout exact commit under verification
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
@@ -118,7 +118,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout exact commit under verification
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -141,7 +141,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an exact reusable instrumentation pass for this scope
         id: pass-check
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8 # v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ steps.source-fingerprint.outputs.value }}"
@@ -172,14 +172,14 @@ jobs:
 
       - name: Set up Java 17
         if: steps.pass-check.outputs.reused != 'true'
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5 # v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 8.9
         if: steps.pass-check.outputs.reused != 'true'
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5 # v4
         with:
           validate-wrappers: true
           gradle-version: "8.9"
@@ -214,7 +214,7 @@ jobs:
 
       - name: Record reusable instrumentation pass for this scope
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8 # v7
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ steps.source-fingerprint.outputs.value }}"
@@ -243,7 +243,7 @@ jobs:
 
       - name: Upload instrumentation reports and diagnostics
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 # v4
         with:
           name: android-instrumentation-${{ github.event.pull_request.number || github.run_id }}
           path: |
