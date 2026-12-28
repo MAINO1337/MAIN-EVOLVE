@@ -216,12 +216,26 @@ class ShizukuPermissionLifecycleDeviceTest {
 
     private fun openManagerApplicationList() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        // Launch the exact ApplicationManagementActivity declared by the pinned
-        // official Manager manifest. Avoid depending on home-screen wording/layout.
-        val launch = device.executeShellCommand(
-            "am start --user 0 -n $MANAGER_PACKAGE/.management.ApplicationManagementActivity"
+        device.executeShellCommand(
+            "monkey -p $MANAGER_PACKAGE -c android.intent.category.LAUNCHER 1"
         )
-        Log.i(TAG, "MANAGER_APPLICATION_LIST_LAUNCH=$launch")
+        // v13.6.0 home exposes the application list through this exact card action.
+        val managementEntry = device.wait(
+            Until.findObject(By.text("Tap to manage authorized apps")),
+            UI_TIMEOUT_MS
+        )
+        if (managementEntry == null) {
+            val visibleText = device.findObjects(By.clazz("android.widget.TextView"))
+                .mapNotNull { it.text?.toString() }
+                .distinct()
+                .joinToString(" | ")
+            throw AssertionError(
+                "Shizuku Manager home did not expose its authorized-apps entry. " +
+                    "foreground=${device.currentPackageName}; visibleText=$visibleText"
+            )
+        }
+        managementEntry.click()
+
         val appRow = device.wait(
             Until.findObject(By.text(APP_PACKAGE)),
             UI_TIMEOUT_MS
@@ -232,8 +246,8 @@ class ShizukuPermissionLifecycleDeviceTest {
                 .distinct()
                 .joinToString(" | ")
             throw AssertionError(
-                "Official Shizuku Manager ApplicationManagementActivity did not list $APP_PACKAGE. " +
-                    "foreground=${device.currentPackageName}; visibleText=$visibleText; launch=$launch"
+                "Shizuku Manager application list did not contain $APP_PACKAGE. " +
+                    "foreground=${device.currentPackageName}; visibleText=$visibleText"
             )
         }
     }
