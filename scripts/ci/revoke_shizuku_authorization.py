@@ -37,14 +37,22 @@ def adb(*args: str, timeout: int = 15) -> str:
     return result.stdout.strip()
 
 
-def permission_state() -> bool | None:
-    output = adb("shell", "dumpsys", "package", TARGET_PACKAGE, timeout=20)
-    for line in output.splitlines():
-        if SHIZUKU_PERMISSION in line:
-            match = re.search(r"granted=(true|false)", line)
-            if match:
-                return match.group(1) == "true"
-    return None
+def permission_state() -> bool:
+    # PackageManager's check-permission command reports both states explicitly.
+    # dumpsys package may omit a revoked runtime permission entirely, which is
+    # indistinguishable from an unknown permission if we only scan its text.
+    output = adb(
+        "shell", "pm", "check-permission", SHIZUKU_PERMISSION, TARGET_PACKAGE,
+        timeout=20,
+    ).strip().lower()
+    if output == "granted":
+        return True
+    if output == "denied":
+        return False
+    raise RuntimeError(
+        "Package Manager returned an unrecognized permission state for "
+        f"{SHIZUKU_PERMISSION} on {TARGET_PACKAGE}: {output!r}"
+    )
 
 
 def wait_permission(expected: bool, timeout: int = TIMEOUT_SECONDS) -> None:
