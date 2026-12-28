@@ -67,8 +67,16 @@ SHIZUKU_PACKAGE="moe.shizuku.privileged.api"
 SHIZUKU_APK_NAME="shizuku-v13.6.0.r1086.2650830c-release.apk"
 SHIZUKU_APK_SHA256="6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f"
 SHIZUKU_SIGNER_SHA256="268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30"
-SHIZUKU_DIAGNOSTICS="app/build/reports/androidTests/connected/debug/shizuku-ci"
+# Gradle's connected instrumentation task clears its reports directory.
+# Keep setup evidence in RUNNER_TEMP and publish it after Gradle finishes.
+SHIZUKU_ARTIFACT_DIAGNOSTICS="app/build/reports/androidTests/connected/debug/shizuku-ci"
+SHIZUKU_DIAGNOSTICS="$RUNNER_TEMP/shizuku-ci-diagnostics"
 mkdir -p "$SHIZUKU_DIAGNOSTICS"
+preserve_shizuku_diagnostics() {
+  mkdir -p "$SHIZUKU_ARTIFACT_DIAGNOSTICS"
+  cp -a "$SHIZUKU_DIAGNOSTICS/." "$SHIZUKU_ARTIFACT_DIAGNOSTICS/"
+}
+trap preserve_shizuku_diagnostics EXIT
 shizuku_apk="$RUNNER_TEMP/$SHIZUKU_APK_NAME"
 shizuku_signature="$SHIZUKU_DIAGNOSTICS/apk-signature.txt"
 
