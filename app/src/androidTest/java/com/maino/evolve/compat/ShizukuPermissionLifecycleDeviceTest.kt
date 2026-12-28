@@ -216,21 +216,25 @@ class ShizukuPermissionLifecycleDeviceTest {
 
     private fun openManagerApplicationList() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.executeShellCommand(
-            "monkey -p $MANAGER_PACKAGE -c android.intent.category.LAUNCHER 1"
+        // Launch the exact ApplicationManagementActivity declared by the pinned
+        // official Manager manifest. Avoid depending on home-screen wording/layout.
+        val launch = device.executeShellCommand(
+            "am start --user 0 -n $MANAGER_PACKAGE/.management.ApplicationManagementActivity"
         )
-        val management = device.wait(
-            Until.findObject(By.text("Application management")),
+        Log.i(TAG, "MANAGER_APPLICATION_LIST_LAUNCH=$launch")
+        val appRow = device.wait(
+            Until.findObject(By.text(APP_PACKAGE)),
             UI_TIMEOUT_MS
         )
-        assertNotNull(
-            "Official Shizuku Manager home did not expose its Application management entry.",
-            management
-        )
-        management!!.click()
-        assertNotNull(
-            "Shizuku Manager's application list did not load.",
-            device.wait(Until.findObject(By.text(APP_PACKAGE)), UI_TIMEOUT_MS)
-        )
+        if (appRow == null) {
+            val visibleText = device.findObjects(By.clazz("android.widget.TextView"))
+                .mapNotNull { it.text?.toString() }
+                .distinct()
+                .joinToString(" | ")
+            throw AssertionError(
+                "Official Shizuku Manager ApplicationManagementActivity did not list $APP_PACKAGE. " +
+                    "foreground=${device.currentPackageName}; visibleText=$visibleText; launch=$launch"
+            )
+        }
     }
 }
