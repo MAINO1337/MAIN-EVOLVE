@@ -271,7 +271,36 @@ adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/serv
 if [ "$result" -eq 0 ]; then
   lifecycle_class="com.maino.evolve.compat.ShizukuPermissionLifecycleDeviceTest"
   lifecycle_server_before="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
-  adb shell monkey -p com.maino.evolve -c android.intent.category.LAUNCHER 1 >/dev/null
+  lifecycle_launch_log="$SHIZUKU_DIAGNOSTICS/evolve-explicit-launch.txt"
+  lifecycle_launch_resolution="$SHIZUKU_DIAGNOSTICS/evolve-launch-resolution.txt"
+
+  # Android 14's Monkey returns -4 (ADB exit 252) when its package-filtered
+  # launcher query produces no eligible activities. That is a Monkey
+  # discovery failure, not evidence that the declared exported Activity
+  # cannot be started. Use the manifest's exact component for this
+  # deterministic lifecycle setup, and retain resolver/launch diagnostics.
+  {
+    echo "package=com.maino.evolve"
+    echo "component=com.maino.evolve/.MainActivity"
+    adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+      -c android.intent.category.LAUNCHER com.maino.evolve 2>&1 || true
+    adb shell dumpsys package com.maino.evolve 2>&1 || true
+  } > "$lifecycle_launch_resolution"
+
+  set +e
+  adb shell am start -W -n com.maino.evolve/.MainActivity > "$lifecycle_launch_log" 2>&1
+  lifecycle_launch_exit=$?
+  set -e
+  cat "$lifecycle_launch_log"
+
+  lifecycle_launch_status="$(grep -E '^Status: ' "$lifecycle_launch_log" | tail -n 1 | tr -d '\r' || true)"
+  if [ "$lifecycle_launch_exit" -ne 0 ] || [ "$lifecycle_launch_status" != "Status: ok" ]; then
+    adb shell dumpsys activity activities > "$SHIZUKU_DIAGNOSTICS/evolve-activity-state-after-launch-failure.txt" 2>&1 || true
+    adb logcat -d -v threadtime > "$SHIZUKU_DIAGNOSTICS/evolve-logcat-after-launch-failure.txt" 2>&1 || true
+    echo "::error::Explicit EVOLVE MainActivity launch failed: exit=$lifecycle_launch_exit status=${lifecycle_launch_status:-missing}. See captured resolver, activity and logcat diagnostics."
+    result=1
+  fi
+
   lifecycle_app_before=""
   for attempt in $(seq 1 30); do
     lifecycle_app_before="$(adb shell pidof com.maino.evolve 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
