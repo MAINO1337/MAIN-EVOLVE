@@ -271,26 +271,80 @@ adb shell cat /data/local/tmp/shizuku-ci-server.log > "$SHIZUKU_DIAGNOSTICS/serv
 if [ "$result" -eq 0 ]; then
   lifecycle_class="com.maino.evolve.compat.ShizukuPermissionLifecycleDeviceTest"
   evolve_apk="app/build/outputs/apk/debug/app-debug.apk"
+  wait_for_evolve_package() {
+    local attempt devices boot_completed package_service package_path
+    for attempt in $(seq 1 60); do
+      adb start-server >/dev/null 2>&1 || true
+      adb reconnect offline >/dev/null 2>&1 || true
+      devices="$(adb devices -l 2>&1 || true)"
+      if printf '%s\n' "$devices" | grep -Eq '^emulator-[0-9]+[[:space:]]+device([[:space:]]|$)'; then
+        boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+        package_service="$(adb shell service check package 2>&1 || true)"
+        if [ "$boot_completed" = "1" ] && printf '%s\n' "$package_service" | grep -Fq "Service package: found"; then
+          package_path="$(adb shell pm path com.maino.evolve 2>&1 || true)"
+          if printf '%s\n' "$package_path" | grep -Fq "package:"; then
+            echo "EVOLVE package is registered with PackageManager: $package_path"
+            return 0
+          fi
+        fi
+      fi
+      if [ $((attempt % 5)) -eq 0 ]; then
+        echo "Waiting for EVOLVE package/ADB readiness attempt $attempt/60; devices=$devices; boot=$boot_completed; package_service=$package_service; package_path=$package_path"
+      fi
+      sleep 2
+    done
+    {
+      echo "EVOLVE package did not become available through PackageManager."
+      adb devices -l 2>&1 || true
+      adb shell getprop sys.boot_completed 2>&1 || true
+      adb shell service check package 2>&1 || true
+      adb shell pm path com.maino.evolve 2>&1 || true
+    } > "$SHIZUKU_DIAGNOSTICS/evolve-package-readiness-failure.txt"
+    cat "$SHIZUKU_DIAGNOSTICS/evolve-package-readiness-failure.txt"
+    return 1
+  }
+
+  install_evolve_debug_apk() {
+    local attempt install_output
+    if [ ! -s "$evolve_apk" ]; then
+      echo "::error::The debug EVOLVE APK is missing: $evolve_apk"
+      return 1
+    fi
+    for attempt in $(seq 1 3); do
+      echo "Installing EVOLVE debug APK after Android test-runner cleanup (attempt $attempt/3)..."
+      install_output="$(adb install -r "$evolve_apk" 2>&1 || true)"
+      printf '%s\n' "$install_output"
+      if printf '%s\n' "$install_output" | grep -Fq "Success" && wait_for_evolve_package; then
+        return 0
+      fi
+      adb start-server >/dev/null 2>&1 || true
+      adb reconnect offline >/dev/null 2>&1 || true
+      sleep 3
+    done
+    echo "::error::EVOLVE could not be installed and registered after bounded ADB/PackageManager recovery."
+    return 1
+  }
+
+  read_evolve_permission() {
+    local permission_output
+    permission_output="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 || true)"
+    printf '%s\n' "$permission_output" | tr -d '\r' | tail -n 1
+  }
 
   # UTP uninstalls both APKs after each connected test session. Reinstall
-  # EVOLVE before host-driven lifecycle checks; otherwise Activity Manager
-  # correctly reports Error type 3 because the target package no longer exists.
+  # EVOLVE and wait for ADB + PackageManager to become responsive before
+  # querying permissions or launching the host-controlled lifecycle flow.
   if [ ! -s "$evolve_apk" ]; then
     echo "::error::The debug EVOLVE APK is missing after the instrumentation build: $evolve_apk"
     result=1
-  else
-    adb install -r "$evolve_apk"
-    installed_evolve_path="$(adb shell pm path com.maino.evolve 2>&1 | tr -d '\r')"
-    if ! printf '%s\n' "$installed_evolve_path" | grep -Fq "package:"; then
-      echo "::error::EVOLVE APK installation did not produce a PackageManager package path."
-      result=1
-    fi
+  elif ! install_evolve_debug_apk; then
+    result=1
   fi
 
   # UTP cleanup removes EVOLVE's Shizuku grant. Restore it only through the
   # official Manager UI; never mutate the permission using pm grant/revoke.
   if [ "$result" -eq 0 ]; then
-    permission_after_test_install="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+    permission_after_test_install="$(read_evolve_permission)"
     if [ "$permission_after_test_install" != granted ]; then
       set +e
       python3 scripts/ci/shizuku_manager_ui.py regrant --package com.maino.evolve --diagnostics "$SHIZUKU_DIAGNOSTICS" > "$SHIZUKU_DIAGNOSTICS/manager-initial-regrant-after-utp.log" 2>&1
@@ -298,7 +352,7 @@ if [ "$result" -eq 0 ]; then
       set -e
       cat "$SHIZUKU_DIAGNOSTICS/manager-initial-regrant-after-utp.log"
       for attempt in $(seq 1 45); do
-        permission_after_test_install="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+        permission_after_test_install="$(read_evolve_permission)"
         [ "$permission_after_test_install" = granted ] && break
         sleep 1
       done
@@ -346,7 +400,7 @@ if [ "$result" -eq 0 ]; then
     [ -n "$lifecycle_app_before" ] && break
     sleep 1
   done
-  lifecycle_permission_before="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+  lifecycle_permission_before="$(read_evolve_permission)"
   lifecycle_revoke_ui_exit=125; lifecycle_fallback_exit=125; lifecycle_regrant_ui_exit=125; lifecycle_binder_recovery_exit=125
   lifecycle_permission_after_revoke=unknown; lifecycle_permission_after_fallback=unknown; lifecycle_permission_after_regrant=unknown
   lifecycle_server_after_revoke=""; lifecycle_server_after_fallback=""; lifecycle_server_after_regrant=""
@@ -363,7 +417,7 @@ if [ "$result" -eq 0 ]; then
     set -e
     cat "$SHIZUKU_DIAGNOSTICS/manager-revoke-ui.log"
     for attempt in $(seq 1 45); do
-      lifecycle_permission_after_revoke="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+      lifecycle_permission_after_revoke="$(read_evolve_permission)"
       [ "$lifecycle_permission_after_revoke" = denied ] && break
       sleep 1
     done
@@ -390,13 +444,11 @@ if [ "$result" -eq 0 ]; then
       # UTP uninstalls the target APK after this session as well. Reinstall
       # and launch EVOLVE to independently verify a new denied-permission
       # process and its fail-closed dashboard state from the host.
-      if [ -s "$evolve_apk" ]; then
-        adb install -r "$evolve_apk"
-      else
-        echo "::error::EVOLVE APK disappeared before fresh-process host verification."
+      if ! install_evolve_debug_apk; then
+        echo "::error::EVOLVE APK could not be reinstalled before fresh-process host verification."
         result=1
       fi
-      lifecycle_permission_after_fallback="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+      lifecycle_permission_after_fallback="$(read_evolve_permission)"
       lifecycle_fallback_host_launch="$SHIZUKU_DIAGNOSTICS/evolve-host-launch-after-fallback.txt"
       set +e
       adb shell am start -W -n com.maino.evolve/.MainActivity > "$lifecycle_fallback_host_launch" 2>&1
@@ -411,11 +463,19 @@ if [ "$result" -eq 0 ]; then
         sleep 1
       done
       lifecycle_fallback_app_state="$SHIZUKU_DIAGNOSTICS/evolve-state-after-fallback-reinstall.txt"
-      lifecycle_fallback_preferences="$(adb shell run-as com.maino.evolve cat shared_prefs/shizuku_lifecycle_ci.xml 2>&1 || true)"
+      lifecycle_fallback_preferences=""
+      for attempt in $(seq 1 30); do
+        lifecycle_fallback_preferences="$(adb shell run-as com.maino.evolve cat shared_prefs/shizuku_lifecycle_ci.xml 2>&1 || true)"
+        if printf '%s\n' "$lifecycle_fallback_preferences" | grep -Fq "PERMISSION_REQUIRED" && printf '%s\n' "$lifecycle_fallback_preferences" | grep -Fq "value=\"$lifecycle_app_after_fallback\""; then
+          break
+        fi
+        sleep 1
+      done
       printf '%s\n' "$lifecycle_fallback_preferences" > "$lifecycle_fallback_app_state"
+      lifecycle_expected_app_pid_line="value=\"$lifecycle_app_after_fallback\""
       lifecycle_server_after_fallback="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
       lifecycle_fallback_marker="$(adb logcat -d -v threadtime | grep -F 'FRESH_PROCESS_FALLBACK_CONFIRMED' | tail -n 1 || true)"
-      if [ "$lifecycle_fallback_host_launch_exit" -ne 0 ] || [ "$lifecycle_fallback_host_status" != "Status: ok" ] || [ -z "$lifecycle_app_after_fallback" ] || [ "$lifecycle_app_after_fallback" = "$lifecycle_app_before" ] || [ "$lifecycle_permission_after_fallback" != denied ] || ! grep -Fq 'PERMISSION_REQUIRED' "$lifecycle_fallback_app_state" || ! grep -Fq "value=\\"$lifecycle_app_after_fallback\\" " "$lifecycle_fallback_app_state"; then
+      if [ "$lifecycle_fallback_host_launch_exit" -ne 0 ] || [ "$lifecycle_fallback_host_status" != "Status: ok" ] || [ -z "$lifecycle_app_after_fallback" ] || [ "$lifecycle_app_after_fallback" = "$lifecycle_app_before" ] || [ "$lifecycle_permission_after_fallback" != denied ] || ! grep -Fq 'PERMISSION_REQUIRED' "$lifecycle_fallback_app_state" || ! grep -Fq "$lifecycle_expected_app_pid_line" "$lifecycle_fallback_app_state"; then
         echo "::error::Host-side fresh EVOLVE launch did not independently prove a new denied-permission process in PERMISSION_REQUIRED."
         result=1
       fi
@@ -425,7 +485,7 @@ if [ "$result" -eq 0 ]; then
       fi
     fi
     # Always restore denied authorization through Manager; never use pm grant/revoke.
-    lifecycle_permission_current="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+    lifecycle_permission_current="$(read_evolve_permission)"
     if [ "$lifecycle_permission_current" = denied ]; then
       set +e
       python3 scripts/ci/shizuku_manager_ui.py regrant --package com.maino.evolve --diagnostics "$SHIZUKU_DIAGNOSTICS" > "$SHIZUKU_DIAGNOSTICS/manager-regrant-ui.log" 2>&1
@@ -433,7 +493,7 @@ if [ "$result" -eq 0 ]; then
       set -e
       cat "$SHIZUKU_DIAGNOSTICS/manager-regrant-ui.log"
       for attempt in $(seq 1 45); do
-        lifecycle_permission_after_regrant="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 | tr -d '\r' | tail -n 1)"
+        lifecycle_permission_after_regrant="$(read_evolve_permission)"
         [ "$lifecycle_permission_after_regrant" = granted ] && break
         sleep 1
       done
