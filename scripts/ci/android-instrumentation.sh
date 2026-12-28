@@ -382,19 +382,15 @@ if [ "$result" -eq 0 ]; then
       echo denied
       return 0
     fi
-    permission_output="$(adb shell pm check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 || true)"
+    permission_output="$(adb shell dumpsys package check-permission moe.shizuku.manager.permission.API_V23 com.maino.evolve 2>&1 || true)"
     {
-      echo "===== pm check-permission fallback ====="
+      echo "===== dumpsys package check-permission ====="
       printf '%s\n' "$permission_output"
     } >> "$SHIZUKU_DIAGNOSTICS/package-permission-latest.txt"
-    if printf '%s\n' "$permission_output" | grep -Eiq 'Granted:[[:space:]]*true'; then
+    if printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])granted([^[:alpha:]]|$)'; then
       echo granted
-    elif printf '%s\n' "$permission_output" | grep -Eiq 'Granted:[[:space:]]*false'; then
-      echo denied
     elif printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])denied([^[:alpha:]]|$)'; then
       echo denied
-    elif printf '%s\n' "$permission_output" | grep -Eiq '(^|[^[:alpha:]])granted([^[:alpha:]]|$)'; then
-      echo granted
     else
       echo unknown
     fi
