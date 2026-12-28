@@ -65,7 +65,6 @@ class ShizukuPermissionLifecycleDeviceTest {
             packageInfo.requestedPermissions?.contains(API_PERMISSION) == true
         )
 
-        device.executeShellCommand("am force-stop $APP_PACKAGE")
         val dashboard = launchMainActivity(instrumentation, context)
         authorizeProductionAppThroughItsOwnUi(device, context)
 
@@ -89,22 +88,11 @@ class ShizukuPermissionLifecycleDeviceTest {
         // The official Manager click handler revokes API_V23 and force-stops
         // the actual EVOLVE application UID. The instrumentation UID is separate.
         Log.i(TAG, "REVOCATION_UI_TAP package=$APP_PACKAGE appPid=$appPid")
+        // Manager revocation force-stops the target package. Android also
+        // terminates this instrumentation invocation; the host script then
+        // verifies grant=false, app PID absent, and the server PID unchanged.
         appPackageRow!!.click()
-        assertTrue(
-            "Manager UI did not revoke EVOLVE's PackageManager API_V23 permission.",
-            waitForPackagePermission(context, PackageManager.PERMISSION_DENIED)
-        )
-        assertTrue(
-            "Manager UI did not stop the EVOLVE application process after revocation.",
-            waitForProcessStopped(device, APP_PACKAGE)
-        )
-        assertEquals(
-            "Revoking EVOLVE must not kill the shared Shizuku shell server.",
-            serverPid,
-            readPid(device, "shizuku_server")
-        )
-        Log.i(TAG, "REVOCATION_CONFIRMED appPidBefore=$appPid appStopped=true serverPid=$serverPid binderServerSurvived=true")
-        // The target Activity was force-stopped by Manager; do not call finish().
+        Log.i(TAG, "REVOCATION_TAP_RETURNED package=$APP_PACKAGE")
     }
 
     @Test

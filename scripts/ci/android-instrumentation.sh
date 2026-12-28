@@ -275,7 +275,7 @@ if [ "$result" -eq 0 ]; then
     echo "::error::Cannot start permission lifecycle test without a live Shizuku server PID."
     result=1
   else
-    echo "Running isolated Shizuku Manager UI revocation test; only the target EVOLVE process should be stopped."
+    echo "Running isolated Shizuku Manager UI revocation test; instrumentation termination is expected only after the explicit revoke tap."
     set +e
     gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest \
       "-Pandroid.testInstrumentationRunnerArguments.class=${lifecycle_class}#revokeAuthorizationThroughOfficialManagerUi" \
@@ -285,24 +285,27 @@ if [ "$result" -eq 0 ]; then
 
     lifecycle_permission_after_revoke="$(adb shell pm check-permission com.maino.evolve moe.shizuku.manager.permission.API_V23 2>&1 | tr -d '\r' | tail -n 1)"
     lifecycle_server_after_revoke="$(adb shell pidof shizuku_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
+    lifecycle_revoke_marker="$(adb logcat -d -v threadtime | grep -F 'REVOCATION_UI_TAP package=com.maino.evolve' | tail -n 1 || true)"
     lifecycle_app_after_revoke="$(adb shell pidof com.maino.evolve 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
     {
       printf 'revoke_instrumentation_exit=%s\n' "$lifecycle_revoke_exit"
       printf 'permission_after_official_manager_revoke=%s\n' "$lifecycle_permission_after_revoke"
       printf 'server_pid_before=%s\nserver_pid_after_revoke=%s\n' "$lifecycle_server_before" "$lifecycle_server_after_revoke"
+      printf 'revoke_ui_marker=%s\n' "${lifecycle_revoke_marker:-missing}"
       printf 'evolve_pid_after_revoke=%s\n' "${lifecycle_app_after_revoke:-stopped}"
     } > "$SHIZUKU_DIAGNOSTICS/revocation-evidence.txt"
     adb shell dumpsys package com.maino.evolve > "$SHIZUKU_DIAGNOSTICS/package-state-after-revoke.txt" 2>&1 || true
     adb logcat -d -v threadtime | grep -E 'EvolveShizukuLifecycle|Shizuku' > "$SHIZUKU_DIAGNOSTICS/lifecycle-logcat-after-revoke.txt" || true
 
-    if [ "$lifecycle_revoke_exit" -ne 0 ] ||
+    if [ "$lifecycle_revoke_exit" -eq 0 ] ||
+       [ -z "$lifecycle_revoke_marker" ] ||
        [ "$lifecycle_permission_after_revoke" != "denied" ] ||
        [ "$lifecycle_server_after_revoke" != "$lifecycle_server_before" ] ||
        [ -n "$lifecycle_app_after_revoke" ]; then
-      echo "::error::Official Manager revocation did not prove permission=denied, unchanged Shizuku server PID, and a stopped EVOLVE process."
+      echo "::error::Official Manager revocation did not produce the expected instrumentation termination after the revoke tap, permission=denied, unchanged server PID, and stopped EVOLVE process."
       result=1
     else
-      echo "Verified official Manager revocation: permission=denied; EVOLVE process stopped; Shizuku server PID $lifecycle_server_before survived."
+      echo "Verified official Manager revocation: expected instrumentation termination followed the revoke tap; permission=denied; EVOLVE process stopped; Shizuku server PID $lifecycle_server_before survived."
       echo "Launching a new EVOLVE instrumentation process to verify fail-closed fallback and re-grant."
       set +e
       gradle --build-cache --parallel --max-workers=2 connectedDebugAndroidTest \
