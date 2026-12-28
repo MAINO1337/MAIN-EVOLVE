@@ -66,6 +66,28 @@ class AVLTests(unittest.TestCase):
     "x.FirstKotlinTest#first","x.SecondKotlinTest#second",
     "x.FirstJavaTest#first","x.SecondJavaTest#second",
    })
+ def test_nested_helper_class_does_not_steal_junit_methods(self):
+  import subprocess
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)
+   path=root/"app/src/test/java/x/ApprovedWorkflowDispatcherTest.kt"
+   path.parent.mkdir(parents=True)
+   path.write_text("""package x
+class ApprovedWorkflowDispatcherTest {
+ private class RecordingJournal { val events = mutableListOf<String>() }
+ @Test fun firstTest() {}
+ @Test fun secondTest() { val example = "{ class FakeInString }" }
+}
+""")
+   subprocess.run(["git","init","-q"],cwd=root,check=True)
+   subprocess.run(["git","add","."],cwd=root,check=True)
+   inv=A.inventory(root)
+   methods=[x["name"] for x in inv["units"] if x["kind"]=="test-method"]
+   self.assertEqual(methods,[
+    "x.ApprovedWorkflowDispatcherTest#firstTest",
+    "x.ApprovedWorkflowDispatcherTest#secondTest",
+   ])
+   self.assertEqual(inv["ambiguous_test_files"],[])
  def test_java_method_declarations_are_stably_labelled(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/"Foo.java"

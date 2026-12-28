@@ -335,3 +335,14 @@ Previous verified integration milestones and historical workflow failures remain
 - Repair: resolve each test method against its nearest preceding class declaration for Kotlin and Java; add regression coverage for two-class Kotlin and Java Android test files. The existing conservative JVM multi-class fallback remains intact.
 - This is CI/evidence correctness work, not integrated product functionality. Verified product score remains **54/100**: Core/DB 12/20, Engine/Flow 15/25, AI/Observe 10/20, Interop 6/15, UI/UX 6/10, CI/Tests/APK 5/10. No product points awarded.
 - New commit exact-head Branch CI and Android 14 verification are pending. PR #92 remains open, draft and unmerged; no active jobs were cancelled or overwritten.
+
+
+## 2026-12-28 — PR #92: ignore nested helper classes in test attribution
+
+- Exact-head Android run [52235137303](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52235137303) passed the full API 34 emulator instrumentation job and live Shizuku checks. Direct grant and post-revocation probes both emitted exact raw AndroidJUnitRunner class/method/status records and reconciled successfully.
+- Live Shizuku evidence: official Manager permission \`granted=true\` before revocation and \`granted=false\` afterward; Binder server remained alive; fresh-process fallback probe passed. The Android evidence records PR head \`33570a3309d7b943b9644f667f0fbc9f1a78bb4e\`, source SHA \`6bb3f0145f035cd0012c1651da3d161efb09e774\`, instrumentation run \`52235137303\`, attempt 1, API 34 and x86_64.
+- Consolidated AVL rejected JVM engine evidence with \`class coverage mismatch; expected 23, got 22\`. Inspection of engine shard artifact [18025787605](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52235137273/artifacts/18025787605) showed all 23 expected source XML reports present, 22 legitimate test-class records, and 14 test methods incorrectly attributed to nested helper \`RecordingJournal\` in \`ApprovedWorkflowDispatcherTest.kt\`.
+- Root cause: class attribution and multi-class ambiguity detection counted nested class declarations as top-level classes. The parser now lexically tracks brace depth while ignoring comments and string literals, and only uses top-level class declarations for ambiguity detection and JUnit ownership.
+- Added regression test proving a nested helper cannot steal methods, including a string containing a fake class declaration. Existing multiple-top-level-class Kotlin/Java tests remain.
+- This is CI/evidence correctness work, not integrated product functionality. Verified product score remains **54/100**: Core/DB 12/20, Engine/Flow 15/25, AI/Observe 10/20, Interop 6/15, UI/UX 6/10, CI/Tests/APK 5/10. No product points awarded.
+- PR #92 remains open, draft and unmerged. No active jobs were cancelled or overwritten.

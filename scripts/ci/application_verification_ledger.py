@@ -69,6 +69,83 @@ def closure_fingerprint(start, outgoing, hashes, conservative=False):
     material=[(p,hashes.get(p,"MISSING")) for p in sorted(closure)]
     return digest(json.dumps(material,separators=(",",":")).encode()), sorted(closure)
 
+def top_level_class_declarations(src):
+    """Return class declarations at lexical brace depth zero, ignoring comments and strings."""
+    depth_at = [0] * (len(src) + 1)
+    code_at = [False] * (len(src) + 1)
+    depth = 0
+    state = "code"
+    i = 0
+    while i < len(src):
+        depth_at[i] = depth
+        code_at[i] = state == "code"
+        ch = src[i]
+        nxt = src[i + 1] if i + 1 < len(src) else ""
+        if state == "line_comment":
+            if ch == "\n":
+                state = "code"
+        elif state == "block_comment":
+            if ch == "*" and nxt == "/":
+                depth_at[i + 1] = depth
+                i += 1
+                state = "code"
+        elif state == "triple_string":
+            if src.startswith('"""', i):
+                for j in range(i, min(i + 3, len(src))):
+                    depth_at[j] = depth
+                    code_at[j] = False
+                i += 2
+                state = "code"
+        elif state == "double_string":
+            if ch == "\\":
+                if i + 1 < len(src):
+                    depth_at[i + 1] = depth
+                    code_at[i + 1] = False
+                    i += 1
+            elif ch == '"':
+                state = "code"
+        elif state == "single_string":
+            if ch == "\\":
+                if i + 1 < len(src):
+                    depth_at[i + 1] = depth
+                    code_at[i + 1] = False
+                    i += 1
+            elif ch == "'":
+                state = "code"
+        else:
+            if ch == "/" and nxt == "/":
+                state = "line_comment"
+                depth_at[i + 1] = depth
+                code_at[i + 1] = False
+                i += 1
+            elif ch == "/" and nxt == "*":
+                state = "block_comment"
+                depth_at[i + 1] = depth
+                code_at[i + 1] = False
+                i += 1
+            elif ch == '"' and src.startswith('"""', i):
+                state = "triple_string"
+                for j in range(i + 1, min(i + 3, len(src))):
+                    depth_at[j] = depth
+                    code_at[j] = False
+                i += 2
+            elif ch == '"':
+                state = "double_string"
+            elif ch == "'":
+                state = "single_string"
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth = max(0, depth - 1)
+        i += 1
+    depth_at[len(src)] = depth
+    code_at[len(src)] = state == "code"
+    return [
+        match for match in re.finditer(r"\bclass\s+([A-Za-z_$][\w$]*)", src)
+        if depth_at[match.start()] == 0 and code_at[match.start()]
+    ]
+
+
 def inventory(root=ROOT):
     files=[]; units=[]; ambiguous_test_files=[]
     for p in tracked(root):
@@ -81,11 +158,12 @@ def inventory(root=ROOT):
         if p.suffix in (".kt",".java",".xml",".kts",".gradle",".sql"):
             src=raw.decode("utf-8","replace");units.extend({**d,"category":cat,"fingerprint":fp} for d in declarations(p,src,rel))
             if "/src/test/" in rel or "/src/androidTest/" in rel:
-                pm=PKG.search(src); class_names=re.findall(r"\bclass\s+(\w+)",src)
+                pm=PKG.search(src)
+                class_declarations=top_level_class_declarations(src)
+                class_names=[decl.group(1) for decl in class_declarations]
                 if "/src/test/" in rel and len(class_names) != 1:
                     ambiguous_test_files.append(rel)
                 fallback_class=class_names[0] if class_names else p.stem
-                class_declarations=list(re.finditer(r"\bclass\s+([A-Za-z_$][\w$]*)",src))
                 method_matches=list(TEST.finditer(src)) if p.suffix==".kt" else list(JAVA_TEST.finditer(src))
                 annotation_count=len(re.findall(r"@(?:org\.junit\.)?Test\b",src))
                 if annotation_count != len(method_matches):
