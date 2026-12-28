@@ -8,6 +8,19 @@
 **Base relationship:** 72 commits ahead, 0 behind; 31 changed files; PR remains open and unmerged.  
 **Execution policy:** sequential phase gates; exact-HEAD CI required before the next phase; atomic conventional commits; push each phase; no merge without explicit user approval.
 
+## Latest execution snapshot — 2026-12-28 23:28 SAST
+
+- Main remains 4478561047520dc1aaa75de2518c05c6cbc09fe7. PR #83 latest verified source HEAD is 35f9d694d3e508ff9cd339a235f2899fe3ddc35f, with 84 commits and 33 changed files; open, unmerged, mergeable=true, no submitted reviews/comments.
+- Open PR inventory: 59. Main and the PR branch report protected=false; required status-check enforcement is not configured.
+- Branch CI [52388573425](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573425) and Android 14 instrumentation [52388573402](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573402) both completed successfully on the same exact PR HEAD 35f9d694d3e508ff9cd339a235f2899fe3ddc35f.
+- Branch CI passed preflight, Android lint, all six JVM shards, aggregate JVM/Gradle checks and branch verdict. Preflight ran 41 Python tests; all passed.
+- Android instrumentation ran 28 tests with zero failures, errors or skips; all seven Shizuku integration tests passed. Four focused direct AndroidJUnitRunner sessions also passed.
+- Lifecycle evidence: Manager permission granted; official Manager revoke changed permission to denied and stopped EVOLVE; server PID 2258 survived; a new EVOLVE process PID 3295 entered PERMISSION_REQUIRED; official Manager confirmation re-granted permission; a fresh EVOLVE process PID 3467 recovered the production UserService Binder as UID 2000. Server PID stayed 2258 throughout.
+- Artifact [18090165165](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573402/artifacts/18090165165), SHA-256 bac66c2e62fa9a952e3a5a8b6c34034b7b1b92587d74ef2178087bc944bc0990, contains JUnit XML, UI snapshots, logcats, PackageManager state and lifecycle evidence.
+- Root cause: Android Gradle UTP uninstalled EVOLVE after the connected test suite. Host lifecycle steps then targeted an absent package. The final harness reinstalls both APKs, uses the real Shizuku Manager consent flow to register authorization, and runs focused lifecycle tests directly so UTP cannot uninstall the app between revoke/fallback/re-grant.
+- Merge recommendation: retain one Shizuku vertical-slice PR; squash its 84-commit history if/when approved. Do not merge without explicit user approval.
+- Physical HONOR GFY-LX2 validation and signed production APK/AAB remain unproven.
+
 ## Non-negotiable invariants
 
 - Preserve Room database version 6 and migration chain 1→2→3→4→5→6.
@@ -30,17 +43,20 @@
 - [x] Record the current absence of checked-in Room schema snapshots (Room schema export is configured; no `app/schemas/**` files exist at the audited tree).
 - [x] Create this remediation plan.
 - [x] Refresh `PROGRESS.md` with this verified baseline.
-- [ ] Phase 0 gate: documentation commits pushed and Branch CI green on the resulting exact HEAD.
+- [x] Phase 0 gate: baseline/register documentation is pushed; Branch CI passed on the exact verified source HEAD. This execution snapshot records the proof.
 
 ### Phase 1 — Repair PR #83 and obtain exact-head green
-- [ ] Diagnose Android 14 instrumentation failure at the post-suite EVOLVE launcher invocation (exit 252); preserve complete command output, resolver state, process state and logcat evidence.
-- [ ] Fix the root cause, not merely retry, suppress, or ignore the failure.
-- [ ] Prove installation, real Manager-mediated permission grant, production UserService Binder bind/unbind, official Manager revocation, denied state, Binder/server survival, fresh-process fail-closed fallback, official re-grant and Binder recovery.
-- [ ] Account for all 28+ instrumentation tests and all seven Shizuku integration tests; zero unexplained skips.
-- [ ] Preserve original failure evidence and publish complete JUnit XML, logcat, package state and lifecycle evidence.
-- [ ] Obtain Branch CI and Android 14 instrumentation success on the same exact PR HEAD.
-- [ ] Review the 72-commit PR stack and recommend merge versus split using commit/file overlap, dependency ordering, reviewability and CI evidence.
-- [ ] Do not merge without explicit approval.
+- [x] Diagnose Android 14 instrumentation failure (exit 252): UTP uninstalled EVOLVE after the connected suite; the absent package caused the launcher/Activity Manager failures. Preserve the original logs, package state, process state and logcat artifacts.
+- [x] Fix test orchestration: reinstall the app/test APKs after UTP cleanup, use bounded ADB/PackageManager readiness, and run lifecycle stages directly so UTP cannot uninstall the package between Manager actions.
+- [x] Prove installation, real Manager consent grant, production UserService Binder bind/close/rebind, official Manager revocation, PackageManager denied state, server survival, fresh-process fail-closed fallback, official Manager confirmation re-grant and fresh-process Binder recovery (UID 2000).
+- [x] Account for 28 instrumentation tests (0 failures/errors/skips), all seven Shizuku integration tests (7/7), and four focused direct AndroidJUnitRunner sessions (1 passing test each).
+- [x] Preserve original failure runs and publish JUnit XML, logcat, Manager UI snapshots, PackageManager state and permission-lifecycle-evidence.txt in artifact 18090165165.
+- [x] Branch CI 52388573425 and Android 14 instrumentation 52388573402 both passed on exact HEAD 35f9d694d3e508ff9cd339a235f2899fe3ddc35f.
+- [x] Review the 84-commit / 33-file stack: recommend retaining one coherent Shizuku vertical-slice PR and squash merging only after explicit approval; splitting the test harness from the feature would weaken review of the required lifecycle/security evidence.
+- [x] PR #83 remains open and unmerged; no merge was attempted.
+
+- [x] Phase 1 gate: exact-head Branch CI and Android 14 instrumentation both green on 35f9d694d3e508ff9cd339a235f2899fe3ddc35f.
+
 
 ### Phase 2 — Dependency and build foundation
 - [ ] Add `gradle/libs.versions.toml` and move all plugin/library versions into the catalog without changing versions.
