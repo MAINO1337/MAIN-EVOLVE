@@ -167,6 +167,7 @@ class ShizukuPermissionLifecycleDeviceTest {
             prefs.edit().remove(PREF_REVOKED_PROCESS).commit()
         }
         Log.i(TAG, "OFFICIAL_MANAGER_REGRANT_CONFIRMED uid=2000 binder=true permission=granted")
+        Unit
     }
 
     private fun grantThroughOfficialManagerUi() {

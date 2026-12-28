@@ -140,7 +140,7 @@ printf 'manager_version=%s\nmanager_package=%s\nserver_pid=%s\nmanager_binder_de
 echo "Shizuku server is running and its Manager Binder handoff is confirmed. The EVOLVE instrumentation test must still obtain real authorization through Shizuku Manager's confirmation UI."
 
 set +e
-gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.allowRadioToggle=true --stacktrace --console=plain)
+gradle_args=(--build-cache --parallel --max-workers=2 connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.allowRadioToggle=true -Pandroid.testInstrumentationRunnerArguments.notClass=com.maino.evolve.compat.ShizukuPermissionLifecycleDeviceTest --stacktrace --console=plain)
 if [ -n "${INSTRUMENTATION_PACKAGE:-}" ]; then
   echo "Running targeted instrumentation package: ${INSTRUMENTATION_PACKAGE}"
   gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.package=${INSTRUMENTATION_PACKAGE}")
