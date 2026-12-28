@@ -199,11 +199,19 @@ if [ "$result" -eq 0 ] && [ -z "${INSTRUMENTATION_PACKAGE:-}" ]; then
     local probe_status=0
     echo "Running direct Android instrumentation probe: $label"
     set +e
-    adb shell am instrument -w -e class "$test_selector" "$instrumentation_component" 2>&1 | tee "$output_file"
+    # Raw mode preserves exact class/method/status records for strict JUnit
+    # reconciliation; human-readable mode only prints a class-level dot summary.
+    adb shell am instrument -w -r -e class "$test_selector" "$instrumentation_component" 2>&1 | tee "$output_file"
     probe_status=${PIPESTATUS[0]}
     set -e
-    if [ "$probe_status" -ne 0 ] || ! grep -Eq '^OK \([1-9][0-9]* tests?\)$' "$output_file"; then
-      echo "::error::Android instrumentation probe did not report a passing JUnit result: $label (exit=$probe_status)."
+    expected_class="${test_selector%%#*}"
+    expected_method="${test_selector##*#}"
+    if [ "$probe_status" -ne 0 ] \
+      || ! grep -Fqx "INSTRUMENTATION_STATUS: class=$expected_class" "$output_file" \
+      || ! grep -Fqx "INSTRUMENTATION_STATUS: test=$expected_method" "$output_file" \
+      || ! grep -Fqx "INSTRUMENTATION_STATUS_CODE: 0" "$output_file" \
+      || ! grep -Fqx "INSTRUMENTATION_CODE: -1" "$output_file"; then
+      echo "::error::Android instrumentation probe did not report one exact successful raw JUnit result: $label (exit=$probe_status)."
       return 1
     fi
     echo "SHIZUKU_INSTRUMENTATION_PROBE_PASSED label=$label selector=$test_selector"
