@@ -273,8 +273,8 @@ if [ "$result" -eq 0 ]; then
   evolve_apk="app/build/outputs/apk/debug/app-debug.apk"
   evolve_test_apk="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
   wait_for_evolve_package() {
-    local package="$1" attempt devices="" boot_completed="" package_service="" package_path=""
-    [ -n "$package" ] || package="com.maino.evolve"
+    local package="com.maino.evolve" attempt devices="" boot_completed="" package_service="" package_path=""
+    if [ "$#" -gt 0 ] && [ -n "$1" ]; then package="$1"; fi
     for attempt in $(seq 1 60); do
       adb start-server >/dev/null 2>&1 || true
       adb reconnect offline >/dev/null 2>&1 || true
@@ -360,7 +360,7 @@ if [ "$result" -eq 0 ]; then
     local instrumentation_exit=0
     adb shell am instrument -w "$@" com.maino.evolve.test/androidx.test.runner.AndroidJUnitRunner > "$output" 2>&1 || instrumentation_exit=$?
     cat "$output"
-    if [ "$instrumentation_exit" -ne 0 ] || ! grep -Fq "INSTRUMENTATION_CODE: -1" "$output" || grep -Fq "FAILURES!!!" "$output" || ! grep -Eq 'OK \\(1 test\\)' "$output"; then
+    if [ "$instrumentation_exit" -ne 0 ] || ! grep -Fq "INSTRUMENTATION_CODE: -1" "$output" || grep -Fq "FAILURES!!!" "$output" || ! grep -Fq 'OK (1 test)' "$output"; then
       echo "::error::Direct AndroidJUnitRunner session '$label' did not report exactly one passing test (exit=$instrumentation_exit)."
       return 1
     fi
