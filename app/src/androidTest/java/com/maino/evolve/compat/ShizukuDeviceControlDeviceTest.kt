@@ -158,18 +158,17 @@ class ShizukuDeviceControlDeviceTest {
 
     @Test
     fun productionClientCanCloseAndRebindWithoutStaleConnectionState() = runBlocking {
-        val first = engine()
-        try {
-            assertTrue(first.runtimeInfo().uid >= 0)
-        } finally {
-            first.close()
-        }
-
-        val second = engine()
-        try {
-            assertTrue("A fresh client must bind after the previous client closed.", second.runtimeInfo().uid >= 0)
-        } finally {
-            second.close()
+        // Repeated client teardown must detach callbacks without killing the
+        // shared non-daemon UserService or racing Shizuku's Binder-death cache.
+        repeat(3) { cycle ->
+            val engine = engine()
+            try {
+                val info = engine.runtimeInfo()
+                assertEquals("Cycle $cycle must bind with the ADB-shell identity.", 2000, info.uid)
+                assertEquals(android.os.Build.VERSION.SDK_INT, info.sdk)
+            } finally {
+                engine.close()
+            }
         }
     }
 
