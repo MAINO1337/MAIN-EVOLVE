@@ -12,7 +12,7 @@ from pathlib import Path
 ACTION_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 DYNAMIC_VERSION = re.compile(r"(?:\+|SNAPSHOT|\[|\])", re.IGNORECASE)
 INLINE_COORDINATE = re.compile(
-    r"""(?:implementation|api|runtimeOnly|testImplementation|androidTestImplementation|debugImplementation|ksp)\s*\(\s*["'][^"']+:[^"']+:[0-9]"""
+    r"""(?:implementation|api|runtimeOnly|testImplementation|androidTestImplementation|debugImplementation|ksp)\\s*\\(\\s*["'][^"']+:[^"']+["']"""
 )
 BOM_MANAGED_MODULES = {
     "androidx.compose.ui:ui",
@@ -23,11 +23,11 @@ BOM_MANAGED_MODULES = {
     "androidx.compose.ui:ui-test-manifest",
 }
 REQUIRED_MODULES = {
-    "androidx.core:core-ktx:1.15.0",
-    "androidx.activity:activity-compose:1.9.3",
-    "androidx.room:room-runtime:2.7.2",
-    "dev.rikka.shizuku:api:13.1.5",
-    "dev.rikka.shizuku:provider:13.1.5",
+    "androidx.core:core-ktx",
+    "androidx.activity:activity-compose",
+    "androidx.room:room-runtime",
+    "dev.rikka.shizuku:api",
+    "dev.rikka.shizuku:provider",
 }
 
 
@@ -44,6 +44,25 @@ def lockfile_has_dynamic_versions(text: str) -> bool:
         version = coordinate.rsplit(":", 1)[-1]
         if DYNAMIC_VERSION.search(version):
             return True
+    return False
+
+
+def dynamic_catalog_versions(versions: dict[str, object]) -> list[str]:
+    return sorted(
+        name for name, version in versions.items()
+        if DYNAMIC_VERSION.search(str(version))
+    )
+
+
+def version_spec_has_dynamic_selector(specification: object) -> bool:
+    if isinstance(specification, str):
+        return bool(DYNAMIC_VERSION.search(specification))
+    if isinstance(specification, dict):
+        return any(
+            DYNAMIC_VERSION.search(str(value))
+            for value in specification.values()
+            if isinstance(value, str)
+        )
     return False
 
 
@@ -73,6 +92,9 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     libraries = catalog.get("libraries", {})
     if not versions or not plugins or not libraries:
         errors.append("version catalog must define non-empty versions, plugins and libraries tables")
+    dynamic_versions = dynamic_catalog_versions(versions)
+    if dynamic_versions:
+        errors.append(f"version catalog contains dynamic version selectors: {dynamic_versions}")
 
     required_plugins = {
         "android-application",
@@ -91,6 +113,8 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
             errors.append(f"plugin alias {alias} must declare id and version")
         elif isinstance(version, dict) and version.get("ref") not in versions:
             errors.append(f"plugin alias {alias} references an undefined version")
+        elif version_spec_has_dynamic_selector(version):
+            errors.append(f"plugin alias {alias} uses a dynamic version selector")
 
     for alias, entry in libraries.items():
         module = entry.get("module")
@@ -102,6 +126,8 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
             errors.append(f"library alias {alias} has no explicit version and is not BOM-managed")
         elif isinstance(version, dict) and version.get("ref") not in versions:
             errors.append(f"library alias {alias} references an undefined version")
+        elif version_spec_has_dynamic_selector(version):
+            errors.append(f"library alias {alias} uses a dynamic version selector")
 
     summary.update(versions=len(versions), plugins=len(plugins), libraries=len(libraries))
 
@@ -129,7 +155,10 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     if lockfile_has_dynamic_versions(lock_text):
         errors.append("dependency lockfile contains a dynamic or changing version")
     for module in REQUIRED_MODULES:
-        if not any(line.startswith(module + "=") for line in lock_entries):
+        if not any(
+            ":".join(line.split("=", 1)[0].split(":")[:2]) == module
+            for line in lock_entries
+        ):
             errors.append(f"dependency lockfile is missing required direct dependency {module}")
     summary["locked_dependencies"] = len(lock_entries)
 

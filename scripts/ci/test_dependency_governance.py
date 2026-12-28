@@ -3,8 +3,10 @@ from pathlib import Path
 
 from dependency_governance import (
     action_ref_is_pinned,
+    dynamic_catalog_versions,
     lockfile_has_dynamic_versions,
     validate_repository,
+    version_spec_has_dynamic_selector,
     verification_checksum_counts,
 )
 
@@ -23,6 +25,14 @@ class DependencyGovernanceTests(unittest.TestCase):
         self.assertTrue(lockfile_has_dynamic_versions("example:library:1.2.+=runtimeClasspath"))
         self.assertTrue(lockfile_has_dynamic_versions("example:library:2.0-SNAPSHOT=runtimeClasspath"))
 
+    def test_catalog_rejects_dynamic_version_selectors(self):
+        self.assertEqual(dynamic_catalog_versions({"agp": "8.7.3", "kotlin": "2.0.21"}), [])
+        self.assertEqual(dynamic_catalog_versions({"dynamic": "1.+"}), ["dynamic"])
+
+    def test_version_constraints_reject_dynamic_selectors(self):
+        self.assertFalse(version_spec_has_dynamic_selector({"ref": "agp"}))
+        self.assertTrue(version_spec_has_dynamic_selector({"require": "1.+"}))
+
     def test_verification_metadata_requires_sha256_for_every_artifact(self):
         valid = """<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">
           <components><component group="example" name="library" version="1.0">
@@ -40,7 +50,8 @@ class DependencyGovernanceTests(unittest.TestCase):
         summary, errors = validate_repository(root)
         self.assertEqual(errors, [])
         self.assertGreater(summary["locked_dependencies"], 0)
-        self.assertEqual(summary["verified_artifacts"], summary["verified_artifacts"])
+        self.assertGreater(summary["verified_components"], 0)
+        self.assertGreater(summary["verified_artifacts"], 0)
         self.assertEqual(summary["pinned_actions"], summary["total_actions"])
 
 
