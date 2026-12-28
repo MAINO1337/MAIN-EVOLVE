@@ -1,6 +1,66 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
-Last verified: 2026-12-27 03:38 SAST — Branch CI run 52018875255 and Android 14 instrumentation run 52018875138 on `e8c0b8b7026fb6f0799cf61ff2ee7651bf953336` (both completed / success)
+## 2026-12-28 — Remediation Phases 0–1 verified
+
+- Repository: MAINO1337/MAIN-EVOLVE; target HONOR GFY-LX2 / Android 14; cost policy remains free-only.
+- Current main SHA: 4478561047520dc1aaa75de2518c05c6cbc09fe7 (unchanged).
+- Latest verified PR #83 source HEAD: 35f9d694d3e508ff9cd339a235f2899fe3ddc35f on port/shizuku-device-control-main-20261226.
+- PR #83 is **open and unmerged**, 84 commits / 33 changed files, GitHub reports mergeable=true, zero submitted reviews and zero review comments. Main and the PR branch are not protected by required status checks. Open PR inventory: 59.
+- Phase 0 baseline and Phase 1 Shizuku instrumentation gates are complete on the verified source HEAD. Phase 2 is next; no new product feature work is authorised ahead of the remaining remediation phases.
+
+### Exact-head verification
+
+- Branch CI [52388573425](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573425): **completed / success** on exact HEAD 35f9d694d3e508ff9cd339a235f2899fe3ddc35f. All ten jobs passed: fast source/CI preflight, Android lint, six JVM shards, aggregate JVM/Gradle gate and branch verification verdict.
+- Preflight job 162047006693: **41 Python regression tests passed**; source preflight and shell syntax checks passed.
+- Android 14 instrumentation [52388573402](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573402): **completed / success** on the same exact HEAD. Full instrumentation job 162047100052 and aggregate emulator verdict 162048967944 passed.
+- JUnit report: **28 tests, 0 failures, 0 errors, 0 skipped**. Shizuku integration subset: **7/7 passed, zero skips**.
+- Four focused direct AndroidJUnitRunner sessions also passed, each reporting **OK (1 test)**: initial official Manager authorization and production Binder setup; fresh-process permission fallback; official Manager confirmation re-grant; and fresh-process production Binder recovery.
+- Android diagnostics artifact [18090165165](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573402/artifacts/18090165165), SHA-256 bac66c2e62fa9a952e3a5a8b6c34034b7b1b92587d74ef2178087bc944bc0990. It contains JUnit XML, logcats, Manager UI snapshots, package state, direct instrumentation output and permission-lifecycle-evidence.txt.
+
+### Proven Shizuku lifecycle
+
+- Initial official Manager consent: PackageManager permission granted; EVOLVE PID 3016; Shizuku server PID 2258.
+- Official Manager revocation: Manager switch verified checked=false; PackageManager permission denied; EVOLVE process stopped; Shizuku server PID remained 2258.
+- Fresh-process fallback: passed; EVOLVE PID changed 3016 → 3295; state PERMISSION_REQUIRED; permission remained denied; server PID remained 2258.
+- Official Manager confirmation re-grant: passed; PackageManager permission returned to granted.
+- Fresh-process Binder recovery: passed; EVOLVE PID 3467; production UserService UID 2000; permission granted; Shizuku server PID remained 2258.
+- The seven Shizuku integration tests additionally cover the production Binder contract, safe client close/rebind, compatibility boundaries and restoration behavior. No Shizuku AIDL capability allow-list was widened.
+- Root cause of the original exit 252: Android Gradle UTP uninstalled the app/test APK after the connected test session. The host lifecycle stage then targeted a package that no longer existed (Monkey exit 252 / explicit Activity Manager launch error). The repair reinstalls both APKs, re-registers authorization through the real Shizuku Manager consent flow, and uses direct AndroidJUnitRunner sessions for lifecycle stages so UTP cannot uninstall the app between revoke, fallback and re-grant. No pm grant/revoke, fake Binder or mocked UserService was used.
+
+### Phase 1 verification recovery ledger
+
+| Android run | Exact HEAD (short) | Outcome / confirmed issue |
+|---|---|---|
+| 52378824496 | 01f9235 | Failed after 28 tests passed: UTP cleanup left EVOLVE uninstalled; Monkey returned 252. |
+| 52379665405 | 34dddd5 | Explicit Activity launch confirmed package absence (Error type 3). |
+| 52381023033 | a1ec192 | Post-install ADB readiness race; repaired with bounded reconnect and PackageManager readiness polling. |
+| 52381866976 | 4d1c9c7 | UTP reinstall lost Manager request registration between lifecycle stages. |
+| 52382937160 | 1d7f8a8 | Manager app-list lifecycle and PackageManager state verification were incomplete. |
+| 52384490589 | e242e56 | Shell optional package argument was unset under set -u. |
+| 52385279417 | 0f161d1 | Direct instrumentation result parser expected a status line not emitted by am instrument -w. |
+| 52386452527 | a073729 | Android 14 pm check-permission command was unsupported. |
+| 52387501124 | 241a0bc | dumpsys package check-permission returned numeric PackageManager results (0 / -1), not text labels. |
+| 52388573402 | 35f9d69 | **Passed**; lifecycle evidence and exact-head Android gate complete. |
+
+- The repair commits are atomic and traceable: 34dddd582e1eaa08d6c8dc3a64f908c4d844d33b, a1ec1920e446021ded314f68ca30377022cdcd4b, 4d1c9c79d74fccc4228cb32c642354d9a275c86f, 1d7f8a87a7eaeacc1d74ed5c6877a596c54a778e, e242e56664b4f48872828a493719fd8a00c74e19, 0f161d1801e575d86c4245187ce07878e791784a, a07372995178b6d4eb5bb0487cf4cca9eb968c52, 241a0bc304400695cb2f7aaeef7c6f77d5087957, 35f9d694d3e508ff9cd339a235f2899fe3ddc35f.
+- PR #83 review recommendation: **keep as one coherent Shizuku vertical-slice PR**, not split. Its 33 files cover the Shizuku client/UserService/AIDL/panel, manifest and compatibility policy, focused tests, Android 14 lifecycle driver, CI provisioning and supporting docs. Splitting the test harness from the feature would separate required security/lifecycle evidence and force repeated integration verification. The 84-commit history should be squashed for integration, but **do not merge**: PR #83 exceeds 20 commits and requires the user's explicit approval; it currently has no submitted reviews.
+- Product score remains **54/100**. PR #83 is unmerged and excluded from integrated product points; CI/test-harness improvements do not earn product points.
+- Release/device blockers remain: no signed production APK/AAB, no production release pipeline, and no physical HONOR GFY-LX2 acceptance. Hosted Android 14 emulator success is not physical-device proof.
+
+### Current phase and next priorities
+
+- Phase 0 — complete.
+- Phase 1 — complete on exact source HEAD 35f9d694d3e508ff9cd339a235f2899fe3ddc35f.
+- Phase 2 — next: version catalog, dependency locking and verification metadata, Renovate/Dependabot, and immutable GitHub Actions pins. Preserve current dependency versions; no toolchain upgrades in Phase 2.
+- Phase 3–10 remain outstanding and must execute in order.
+- Top next tasks: (1) Phase 2 dependency/build foundation; (2) retain PR #83 open pending explicit merge approval and reconcile its 84-commit history; (3) prepare the physical HONOR GFY-LX2 acceptance path for the completed release APK.
+
+
+---
+
+# MAINO EVOLVE — Persistent Engineering Progress Register
+
+Last verified: 2026-12-28 23:28 SAST — Branch CI run 52388573425 and Android 14 instrumentation run 52388573402 on 35f9d694d3e508ff9cd339a235f2899fe3ddc35f (both completed / success)
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
@@ -33,7 +93,7 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 - Run 52010762126 logs and both uploaded artifacts were fetched and inspected. Timing profile [17936502021](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52010762126/artifacts/17936502021) reports `no_timing_data` (0 reports/classes/testcases, 0 seconds): the five JVM shards reused exact-fingerprint v10 green passes, so no fresh JUnit XML was generated; Android lint likewise reused an exact successful pass and produced no lint report. The aggregate timing job correctly reports no timing data. Preflight artifact [17936428122](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52010762126/artifacts/17936428122) reports `ok: true`, 37 JVM sources and the shard source counts above. Artifact digests: timing `62cc230f67611cdcecc1a692aa5fcc23054eafc2ff80084cadfc6774f5b24fdc`; preflight `61d019937878aa988246b71199d0b6b0b69a96e598d42e4818be5e2a1091a971`. Both expire 2027-01-09.
 - All nine job logs were fetched. No test/build failures were found. Non-blocking warnings include Node.js 20 action deprecation and dependency `punycode` / `url.parse()` deprecations. Main was verified at `96899b29f8e4cc5ee58d05c50c29e189772de4bf` before this register-only reconciliation; no other main workflow was queued or active at that point. This register commit will trigger another Branch CI; preserve it and refresh before any further main modification.
 - PR #82 — merged as `e8c0b8b7026fb6f0799cf61ff2ee7651bf953336`; exact PR head `0dfb48556aadf750ae911c584f6e1d63771cbfcd`. Exact-head Branch CI [52011477925](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52011477925) and Android 14 instrumentation [52011477937](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52011477937) passed before squash merge. Post-merge main verification is recorded below.
-- PR #83 — open, exact head `b91c48f6255fa644562c9615f335977f481a5128`; Branch CI [51994009306](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51994009306) and Android 14 [51994009337](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51994009337) both passed. Physical Shizuku validation on HONOR GFY-LX2 remains outstanding; do not claim device compatibility.
+- PR #83 — open/unmerged, exact verified source head 35f9d694d3e508ff9cd339a235f2899fe3ddc35f; Branch CI 52388573425 and Android 14 52388573402 both passed on that exact SHA. Current PR size: 84 commits / 33 files; mergeable=true; no submitted reviews/comments. Do not merge without explicit approval.
 - PR #84 — open, exact head `e1c52e2437df2b9e98683f7e39f0cd889c1343fb`; Branch CI [52006129828](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52006129828) and Android 14 [52006129838](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52006129838) both passed. User-requested JUnit shard assignment/timing-profile analysis remains an outstanding engineering task; do not merge this PR without explicit instruction.
 - PRs #77, #78, #80 and #81 remain open; their latest exact-head Branch CI and Android instrumentation runs all passed: #77 [51969460939](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969460939) / [51969460996](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969460996), #78 [51969722399](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969722399) / [51969722330](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969722330), #80 [51969965836](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969965836) / [51969965770](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51969965770), #81 [51970181818](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51970181818) / [51970181804](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/51970181804). Recheck exact heads and mergeability against current main before integration.
 - PR #69 remains open on head `7c43753e87e1bcfec79e7d8d28e0747ee5536971`, but no workflow runs are associated with that exact head. Its old run history does not verify this head. Treat it as stale/blocked; PR #83 is the maintained Shizuku integration path. PR #73 remains stacked on #69 and is consequently blocked pending deliberate retargeting.
@@ -50,7 +110,7 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 | Core / DB | 12/20 | Room-backed execution journal, additive migration path, persisted terminal states and interrupted-run recovery are integrated and verified. |
 | Engine / Flow | 15/25 | Native graph runtime plus tested admission/dispatch boundary, explicit approval, trigger gates, cooldown, concurrency and capability checks. PR #76 approved journalled Automation Studio dispatch is integrated on main and passed post-merge Branch CI plus Android 14 instrumentation. |
 | AI / Observe | 10/20 | Opt-in observation now scores repeated transitions using support and specificity, exposes LOW/MEDIUM/HIGH evidence tiers and provenance summaries in proposal UI; deterministic tiers are not calibrated intent probabilities. Full observation-to-approved-execution journey remains incomplete. |
-| Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo parsing, conservative translation and unknown-source preservation; complete format decoding/export and full MacroDroid/Shizuku compatibility remain incomplete. |
+| Interop (.flo / MacroDroid / Shizuku) | 6/15 | Bounded .flo parsing, conservative translation and unknown-source preservation are integrated. Shizuku Manager grant/revoke, denied fallback, fresh-process recovery and production Binder UID 2000 are now verified on open PR #83, but that PR is unmerged and excluded from integrated product points; complete .flo decoding/export and full MacroDroid compatibility remain incomplete. |
 | UI / UX | 6/10 | Automation Studio graph editing, validation, sandbox execution and dashboard run history are integrated; device UX/performance validation remains outstanding. |
 | CI / Tests / APK | 5/10 | JVM/Gradle, lint, branch verdict and Android 14 instrumentation are verified for integrated features. Full release gate and production APK are not verified. |
 
