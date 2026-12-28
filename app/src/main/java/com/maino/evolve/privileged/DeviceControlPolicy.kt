@@ -42,8 +42,27 @@ object DeviceControlPolicy {
     }
 
     fun parseBluetoothState(text: String): String? {
-        if (Regex("(?im)^.*(?:Bluetooth is disabled|enabled\\s*[:=]\\s*false|mEnabled\\s*[:=]\\s*false|state\\s*[:=]\\s*OFF).*$").containsMatchIn(text)) return "DISABLED"
-        if (Regex("(?im)^.*(?:Bluetooth is enabled|enabled\\s*[:=]\\s*true|mEnabled\\s*[:=]\\s*true|state\\s*[:=]\\s*ON).*$").containsMatchIn(text)) return "ENABLED"
-        return null
+        // dumpsys bluetooth_manager contains diagnostic/profile state lines as well
+        // as the adapter's authoritative enabled flag. A stale profile mState=OFF
+        // must not override "enabled: true" for the Bluetooth adapter itself.
+        val enabled = Regex("(?im)^\\s*enabled\\s*[:=]\\s*(true|false)\\b")
+            .findAll(text).lastOrNull()?.groupValues?.get(1)
+        if (enabled != null) return if (enabled.equals("true", true)) "ENABLED" else "DISABLED"
+
+        val adapterEnabled = Regex("(?im)^\\s*mEnabled\\s*[:=]\\s*(true|false)\\b")
+            .findAll(text).lastOrNull()?.groupValues?.get(1)
+        if (adapterEnabled != null) return if (adapterEnabled.equals("true", true)) "ENABLED" else "DISABLED"
+
+        val bluetoothStatus = Regex("(?im)^\\s*Bluetooth is (enabled|disabled)\\s*$")
+            .findAll(text).lastOrNull()?.groupValues?.get(1)
+        if (bluetoothStatus != null) return if (bluetoothStatus.equals("enabled", true)) "ENABLED" else "DISABLED"
+
+        val state = Regex("(?im)^\\s*(?:m)?state\\s*[:=]\\s*(ON|OFF)\\b")
+            .findAll(text).lastOrNull()?.groupValues?.get(1)
+        return when (state?.uppercase()) {
+            "ON" -> "ENABLED"
+            "OFF" -> "DISABLED"
+            else -> null
+        }
     }
 }
