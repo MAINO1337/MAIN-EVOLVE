@@ -1,67 +1,79 @@
 import org.gradle.api.tasks.testing.Test
 
 plugins {
- id("com.android.application")
- id("org.jetbrains.kotlin.android")
- id("org.jetbrains.kotlin.plugin.compose")
- id("com.google.devtools.ksp")
- id("androidx.room")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
+
 android {
- namespace = "com.maino.evolve"
- compileSdk = 35
- defaultConfig {
-  applicationId = "com.maino.evolve"
-  minSdk = 29
-  targetSdk = 35
-  versionCode = 1
-  versionName = "0.2.0"
-  testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
- }
- buildFeatures { compose = true }
- compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
- kotlinOptions { jvmTarget = "17" }
- room { schemaDirectory("$projectDir/schemas") }
+    namespace = "com.maino.evolve"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.maino.evolve"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.2.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    room { schemaDirectory("$projectDir/schemas") }
 }
+
 dependencies {
- val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
- implementation(composeBom)
- androidTestImplementation(composeBom)
- implementation("androidx.core:core-ktx:1.15.0")
- implementation("androidx.activity:activity-compose:1.9.3")
- implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
- implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
- implementation("androidx.compose.ui:ui")
- implementation("androidx.compose.ui:ui-tooling-preview")
- implementation("androidx.compose.material3:material3")
- implementation("androidx.room:room-runtime:2.7.2")
- implementation("androidx.room:room-ktx:2.7.2")
- implementation("dev.rikka.shizuku:api:13.1.5")
- implementation("dev.rikka.shizuku:provider:13.1.5")
- ksp("androidx.room:room-compiler:2.7.2")
- testImplementation("junit:junit:4.13.2")
- testImplementation("org.json:json:20240303")
- androidTestImplementation("androidx.test:runner:1.6.2")
- androidTestImplementation("androidx.test.ext:junit:1.2.1")
- androidTestImplementation("androidx.test:core:1.6.1")
- androidTestImplementation("androidx.room:room-testing:2.7.2")
- androidTestImplementation("androidx.compose.ui:ui-test-junit4")
- debugImplementation("androidx.compose.ui:ui-tooling")
- debugImplementation("androidx.compose.ui:ui-test-manifest")
+    implementation(platform(libs.compose.bom))
+    androidTestImplementation(platform(libs.compose.bom))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.material3)
+
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.room.testing)
+    androidTestImplementation(libs.compose.ui.test.junit4)
+
+    debugImplementation(libs.compose.ui.tooling)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 // Emit JUnit lifecycle events at the normal lifecycle log level so CI logs show
 // which test started, passed, failed or was skipped. The watchdog consumes this
 // output to distinguish a quiet/stalled Gradle process from active test progress.
 tasks.withType<Test>().configureEach {
- testLogging {
-  events(
-   org.gradle.api.tasks.testing.logging.TestLogEvent.STARTED,
-   org.gradle.api.tasks.testing.logging.TestLogEvent.PASSED,
-   org.gradle.api.tasks.testing.logging.TestLogEvent.SKIPPED,
-   org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED
-  )
-  exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-  showStandardStreams = false
- }
+    testLogging {
+        events(
+            org.gradle.api.tasks.testing.logging.TestLogEvent.STARTED,
+            org.gradle.api.tasks.testing.logging.TestLogEvent.PASSED,
+            org.gradle.api.tasks.testing.logging.TestLogEvent.SKIPPED,
+            org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED
+        )
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = false
+    }
 }
