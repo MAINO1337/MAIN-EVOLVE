@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
     }
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         shizukuState = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuTerminal().state().name else "PERMISSION_REQUIRED"
+        Log.i("EvolveShizuku", "SHIZUKU_PERMISSION_RESULT appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} grantResult=$grantResult state=$shizukuState")
         if (::compatibilityEngine.isInitialized) {
             compatibilityEngine.activateRuntimePatchSession()
             if (shizukuState == "READY") refreshDeviceState()
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
     private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
         runOnUiThread {
             shizukuState = ShizukuTerminal().state().name
+            Log.i("EvolveShizuku", "SHIZUKU_BINDER_RECEIVED appPid=${android.os.Process.myPid()} appUid=${android.os.Process.myUid()} state=$shizukuState")
             compatibilityEngine.activateRuntimePatchSession()
             if (shizukuState == "READY") refreshDeviceState()
         }
