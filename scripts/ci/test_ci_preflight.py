@@ -15,4 +15,6 @@ class PreflightTests(unittest.TestCase):
   (self.root/"app/src/main/java/com/maino/evolve/compat/Client.kt").write_text("package com.maino.evolve.compat\nimport com.maino.evolve.IDeviceControlService");self.assertTrue(any("IDeviceControlService" in x for x in validate_repository(self.root)["errors"]))
  def test_unassigned_test_package_fails(self):
   p=self.root/"app/src/test/java/com/maino/evolve/other/Test.kt";p.parent.mkdir(parents=True);p.write_text("package com.maino.evolve.other");self.assertTrue(any("Unassigned" in x for x in validate_repository(self.root)["errors"]))
+ def test_compat_package_is_assigned_to_compat_shard(self):
+  p=self.root/"app/src/test/java/com/maino/evolve/compat/CancellableResultTest.kt";p.parent.mkdir(parents=True,exist_ok=True);p.write_text("package com.maino.evolve.compat");r=validate_repository(self.root);self.assertTrue(r["ok"],r["errors"]);self.assertEqual(r["shard_source_counts"]["compat"],1)
 if __name__=="__main__":unittest.main(verbosity=2)

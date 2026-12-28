@@ -8,7 +8,7 @@ while IFS= read -r -d '' file; do
   count=$((count + 1))
   package_name="$(sed -nE 's/^package[[:space:]]+([A-Za-z0-9_.]+).*$/\1/p' "$file" | head -n 1)"
   case "$package_name" in
-    com.maino.evolve.automation|com.maino.evolve.automation.*|com.maino.evolve.data|com.maino.evolve.data.*|com.maino.evolve.engine|com.maino.evolve.engine.*|com.maino.evolve.observer|com.maino.evolve.observer.*|com.maino.evolve.terminal|com.maino.evolve.terminal.*)
+    com.maino.evolve.automation|com.maino.evolve.automation.*|com.maino.evolve.data|com.maino.evolve.data.*|com.maino.evolve.engine|com.maino.evolve.engine.*|com.maino.evolve.observer|com.maino.evolve.observer.*|com.maino.evolve.terminal|com.maino.evolve.terminal.*|com.maino.evolve.compat|com.maino.evolve.compat.*)
       ;;
     *)
       echo "::error::Unassigned JVM test shard package '$package_name' in $file"
