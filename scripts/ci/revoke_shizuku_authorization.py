@@ -37,22 +37,54 @@ def adb(*args: str, timeout: int = 15) -> str:
     return result.stdout.strip()
 
 
-def permission_state() -> bool:
-    # PackageManager's check-permission command reports both states explicitly.
-    # dumpsys package may omit a revoked runtime permission entirely, which is
-    # indistinguishable from an unknown permission if we only scan its text.
-    output = adb(
-        "shell", "pm", "check-permission", SHIZUKU_PERMISSION, TARGET_PACKAGE,
-        timeout=20,
-    ).strip().lower()
-    if output == "granted":
-        return True
-    if output == "denied":
-        return False
-    raise RuntimeError(
-        "Package Manager returned an unrecognized permission state for "
-        f"{SHIZUKU_PERMISSION} on {TARGET_PACKAGE}: {output!r}"
+def parse_permission_state(package_dump: str) -> bool:
+    """Read the PackageManager grant state from dumpsys package output.
+
+    Android 14's PackageManagerShellCommand does not expose a check-permission
+    subcommand. AOSP documents that a requested runtime permission omitted from
+    the runtime-permissions block is not granted, so absence is only treated as
+    denied after the package dump proves the app requests this exact permission.
+    """
+    requested_start = re.search(r"(?m)^\s*requested permissions:\s*$", package_dump)
+    if requested_start is None:
+        raise RuntimeError("Package Manager dump has no requested permissions section")
+
+    section_end = re.search(
+        r"(?m)^\s*(?:install permissions:|User \d+:|runtime permissions:|"
+        r"declared permissions:| gids=|User )",
+        package_dump[requested_start.end():],
     )
+    requested_block = package_dump[
+        requested_start.end():
+        requested_start.end() + section_end.start() if section_end else len(package_dump)
+    ]
+    requested = any(
+        line.strip().split()[0] == SHIZUKU_PERMISSION
+        for line in requested_block.splitlines()
+        if line.strip()
+    )
+    if not requested:
+        raise RuntimeError(
+            f"{TARGET_PACKAGE} does not declare requested permission {SHIZUKU_PERMISSION}"
+        )
+
+    states = re.findall(
+        rf"(?m)^\s*{re.escape(SHIZUKU_PERMISSION)}:\s*granted=(true|false)\b",
+        package_dump,
+    )
+    if not states:
+        return False
+    normalized = {state.lower() for state in states}
+    if len(normalized) != 1:
+        raise RuntimeError(
+            f"Package Manager reported conflicting grant states for {SHIZUKU_PERMISSION}: {states}"
+        )
+    return normalized.pop() == "true"
+
+
+def permission_state() -> bool:
+    package_dump = adb("shell", "dumpsys", "package", TARGET_PACKAGE, timeout=20)
+    return parse_permission_state(package_dump)
 
 
 def wait_permission(expected: bool, timeout: int = TIMEOUT_SECONDS) -> None:
