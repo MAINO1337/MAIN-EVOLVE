@@ -51,6 +51,22 @@ class ShizukuPermissionLifecycleDeviceTest {
     fun revokeAuthorizationThroughOfficialManagerUi() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        val appInfo = context.packageManager.getApplicationInfo(
+            context.packageName,
+            PackageManager.GET_META_DATA
+        )
+        assertTrue(
+            "EVOLVE must declare Shizuku V3 support so Manager can list and manage this package.",
+            appInfo.metaData?.getBoolean("moe.shizuku.client.V3_SUPPORT") == true
+        )
+        val packageInfo = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS
+        )
+        assertTrue(
+            "EVOLVE must request Shizuku API_V23 so Manager can discover this package.",
+            packageInfo.requestedPermissions?.contains(API_PERMISSION) == true
+        )
         awaitShizukuBinder()
         if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(API_PERMISSION) != PackageManager.PERMISSION_GRANTED
