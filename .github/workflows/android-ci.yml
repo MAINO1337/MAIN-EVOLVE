@@ -32,7 +32,7 @@ jobs:
       matrix: ${{ steps.list.outputs.matrix }}
       branch-count: ${{ steps.list.outputs.branch-count }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - name: Build immutable branch matrix
@@ -75,7 +75,7 @@ jobs:
           - { id: observer-terminal }
           - { id: gradle-check }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ matrix.target.sha }}
       - name: Compute stable tracked source/config fingerprint
@@ -97,7 +97,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful JVM + Gradle test
         id: pass-check
-        uses: actions/github-script@v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -160,14 +160,15 @@ jobs:
             }
             core.setOutput('reused', passed ? 'true' : 'false');
             core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No exact reusable pass; executing the full test fingerprint.');
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: steps.pass-check.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         if: steps.pass-check.outputs.reused != 'true'
         with:
+          validate-wrappers: true
           gradle-version: "8.9"
       - name: Validate JVM shard runner syntax
         if: steps.pass-check.outputs.reused != 'true'
@@ -177,7 +178,7 @@ jobs:
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -206,7 +207,7 @@ jobs:
             }
       - name: Upload unit and Gradle-check reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: gradle-check-reports-${{ matrix.suite.id }}-${{ strategy.job-index }}
           path: |
@@ -228,7 +229,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ matrix.target.sha }}
       - name: Compute stable tracked source/config fingerprint
@@ -250,7 +251,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful Android instrumentation test
         id: pass-check
-        uses: actions/github-script@v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -313,18 +314,19 @@ jobs:
             }
             core.setOutput('reused', passed ? 'true' : 'false');
             core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No exact reusable pass; executing the full test fingerprint.');
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: steps.pass-check.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         if: steps.pass-check.outputs.reused != 'true'
         with:
+          validate-wrappers: true
           gradle-version: "8.9"
       - name: Checkout instrumentation runner from exact target commit
         if: steps.pass-check.outputs.reused != 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ matrix.target.sha }}
           path: .maino-ci
@@ -349,7 +351,7 @@ jobs:
           fi
       - name: Run all configured Android instrumentation tests
         if: steps.pass-check.outputs.reused != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           target: default
@@ -361,7 +363,7 @@ jobs:
           script: bash .maino-ci/scripts/ci/android-instrumentation.sh
       - name: Record durable successful Android instrumentation check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -390,7 +392,7 @@ jobs:
             }
       - name: Upload instrumentation reports and diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: instrumentation-reports-${{ strategy.job-index }}
           path: |
@@ -410,7 +412,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.discover-branches.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ matrix.target.sha }}
       - name: Compute stable tracked source/config fingerprint
@@ -432,7 +434,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful Android lint test
         id: pass-check
-        uses: actions/github-script@v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -495,21 +497,22 @@ jobs:
             }
             core.setOutput('reused', passed ? 'true' : 'false');
             core.info(passed ? 'REUSED GREEN PASS: ' + name : 'No exact reusable pass; executing the full test fingerprint.');
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: steps.pass-check.outputs.reused != 'true'
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         if: steps.pass-check.outputs.reused != 'true'
         with:
+          validate-wrappers: true
           gradle-version: "8.9"
       - name: Run Android debug lint
         if: steps.pass-check.outputs.reused != 'true'
         run: gradle --build-cache --parallel --max-workers=2 lintDebug --stacktrace
       - name: Record durable successful Android lint check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -538,7 +541,7 @@ jobs:
             }
       - name: Upload lint reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: lint-reports-${{ strategy.job-index }}
           path: app/build/reports/lint-results*
@@ -556,7 +559,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Publish branch-by-branch verification report
-        uses: actions/github-script@v7
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           TARGETS_JSON: ${{ needs.discover-branches.outputs.matrix }}
           BRANCH_COUNT: ${{ needs.discover-branches.outputs.branch-count }}
@@ -673,20 +676,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
+          validate-wrappers: true
           gradle-version: "8.9"
       - name: Assemble debug APK after every branch verification passes
         run: gradle --build-cache --parallel --max-workers=2 assembleDebug --stacktrace
       - name: Upload verified debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: maino-evolve-debug-apk
           path: app/build/outputs/apk/debug/*.apk
