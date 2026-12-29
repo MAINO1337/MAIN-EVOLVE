@@ -53,6 +53,7 @@ jobs:
           bash -n gradlew
           ./gradlew --no-daemon --version
           ./gradlew --no-daemon --stacktrace --write-verification-metadata sha256 --write-locks \
+            --update-locks androidx.compose:compose-bom,org.jetbrains.kotlin:kotlin-stdlib \
             :app:dependencies :app:assembleDebug :app:testDebugUnitTest :app:testReleaseUnitTest \
             :app:assembleRelease :app:assembleDebugAndroidTest :app:lintDebug :app:lintRelease
 
