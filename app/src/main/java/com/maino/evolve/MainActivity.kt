@@ -15,8 +15,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -27,7 +25,6 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.lifecycleScope
 import com.maino.evolve.automation.AutomationBlockType
 import com.maino.evolve.automation.AutomationFlow
@@ -39,6 +36,7 @@ import com.maino.evolve.automation.MacroDroidStyleAdapter
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
+import com.maino.evolve.ui.theme.EvolveTheme
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
@@ -228,12 +226,7 @@ class MainActivity : ComponentActivity() {
 
             val uiState by evolveViewModel.uiState.collectAsStateWithLifecycle()
             val navController = rememberNavController()
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFF39D5C8),
-                secondary = Color(0xFF64B5F6),
-                background = Color(0xFF080D12),
-                surface = Color(0xFF101820)
-            )) {
+            EvolveTheme {
                 NavHost(navController = navController, startDestination = "dashboard") {
                     composable("dashboard") {
                         EvolveDashboard(

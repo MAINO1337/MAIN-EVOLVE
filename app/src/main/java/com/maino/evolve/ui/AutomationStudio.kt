@@ -24,9 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.maino.evolve.automation.AutomateFloBlockSummary
 import com.maino.evolve.automation.AutomateFloNativeTranslator
 import org.json.JSONArray
@@ -43,6 +41,8 @@ import com.maino.evolve.engine.SafeFlowExecutionResult
 import com.maino.evolve.automation.SafeConditionExpression
 import com.maino.evolve.automation.VirtualDeviceState
 import com.maino.evolve.data.WorkflowRecord
+import com.maino.evolve.ui.theme.EvolvePalette
+import com.maino.evolve.ui.theme.EvolveTypeScale
 
 @Composable
 fun AutomationStudio(
@@ -106,17 +106,17 @@ fun AutomationStudio(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("AUTOMATION STUDIO", style = MaterialTheme.typography.titleLarge)
-                Text("VISUAL FLOW + MACRO BUILDER", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                Text("VISUAL FLOW + MACRO BUILDER", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.caption)
             }
             OutlinedButton(onClick = onClose) { Text("CLOSE") }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+        Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceElevated)) {
             Column(Modifier.padding(12.dp)) {
-                Text("ENGINE STATUS", color = Color(0xFF39D5C8), fontSize = 11.sp)
-                Text("Native flow graph: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Macro triggers / actions / constraints: enabled", color = Color(0xFF8DE6C5), fontSize = 11.sp)
-                Text("Automate .flo: partial decoder for format v114; unknown blocks and versions are retained unchanged", color = Color(0xFFE6C27A), fontSize = 11.sp)
-                Text("Local safe runtime: enabled; device actions remain blocked", color = Color(0xFFE6C27A), fontSize = 11.sp)
+                Text("ENGINE STATUS", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
+                Text("Native flow graph: enabled", color = EvolvePalette.success, fontSize = EvolveTypeScale.small)
+                Text("Macro triggers / actions / constraints: enabled", color = EvolvePalette.success, fontSize = EvolveTypeScale.small)
+                Text("Automate .flo: partial decoder for format v114; unknown blocks and versions are retained unchanged", color = EvolvePalette.warning, fontSize = EvolveTypeScale.small)
+                Text("Local safe runtime: enabled; device actions remain blocked", color = EvolvePalette.warning, fontSize = EvolveTypeScale.small)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,7 +172,7 @@ fun AutomationStudio(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("CONVERT TO EDITABLE NATIVE DRAFT") }
             Text("Conversion preserves graph links and source bytes. Unmapped blocks remain opaque; no device actions are executed.",
-                color = Color(0xFFE6C27A), fontSize = 10.sp)
+                color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
         }
         if (workflows.isNotEmpty()) {
             Text("SAVED AUTOMATIONS", style = MaterialTheme.typography.titleMedium)
@@ -193,18 +193,18 @@ fun AutomationStudio(
             singleLine = true
         )
         if (selectedRecord?.origin == "INFERRED") {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+            Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceElevated)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("USER-CONFIRMED TASK PURPOSE", color = Color(0xFF39D5C8), fontSize = 10.sp)
-                    Text(selectedRecord.userPurpose.ifBlank { "Purpose not yet confirmed." }, color = Color(0xFFD7E2E8), fontSize = 12.sp)
-                    Text("Purpose is context only. Workflow approval and execution permissions remain separate.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    Text("USER-CONFIRMED TASK PURPOSE", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.caption)
+                    Text(selectedRecord.userPurpose.ifBlank { "Purpose not yet confirmed." }, color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.body)
+                    Text("Purpose is context only. Workflow approval and execution permissions remain separate.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+        Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceElevated)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("FLOW VARIABLES", color = Color(0xFF39D5C8), fontSize = 11.sp)
-                Text("Define reusable starting values for branch conditions. Runtime SET VARIABLE blocks can update these values during a simulation.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+                Text("FLOW VARIABLES", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
+                Text("Define reusable starting values for branch conditions. Runtime SET VARIABLE blocks can update these values during a simulation.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                 OutlinedTextField(
                     value = variableName,
                     onValueChange = { variableName = it.take(128) },
@@ -246,8 +246,8 @@ fun AutomationStudio(
                 flowVariables.toSortedMap().forEach { (key, value) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text(key, color = Color(0xFFD7E2E8), fontSize = 11.sp)
-                            Text(value, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            Text(key, color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
+                            Text(value, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                         }
                         OutlinedButton(onClick = {
                             variableName = key
@@ -287,15 +287,15 @@ fun AutomationStudio(
                     }
             }
         }
-        if (nodes.isEmpty()) Text("No blocks yet. Add a trigger to begin.", color = Color(0xFF91A3AE))
+        if (nodes.isEmpty()) Text("No blocks yet. Add a trigger to begin.", color = EvolvePalette.textSecondary)
         nodes.forEachIndexed { index, node ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+            Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceCard)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text((index + 1).toString() + ". " + node.type.family, color = Color(0xFF39D5C8), fontSize = 10.sp)
-                        Text(node.type.name, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        Text((index + 1).toString() + ". " + node.type.family, color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.caption)
+                        Text(node.type.name, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro)
                     }
-                    Text(node.title, color = Color(0xFFD7E2E8))
+                    Text(node.title, color = EvolvePalette.textPrimary)
                     val parameterKey = when (node.type) {
                         AutomationBlockType.WIFI_CONNECTED, AutomationBlockType.WIFI_DISCONNECTED,
                         AutomationBlockType.CHECK_WIFI_SSID -> "ssid"
@@ -336,8 +336,8 @@ fun AutomationStudio(
                     if (node.type == AutomationBlockType.BRANCH || node.type == AutomationBlockType.CONDITION) {
                         Text(
                             "Condition syntax: battery <= 20 && charging == false • built-ins: battery, batteryPercent, charging, wifiSsid, networkAvailable, simulatedLogEntries. Also supports flow variables. Operators: ==, !=, >, >=, <, <=, &&, ||, ! and parentheses. Text values need quotes.",
-                            color = Color(0xFF91A3AE),
-                            fontSize = 10.sp
+                            color = EvolvePalette.textSecondary,
+                            fontSize = EvolveTypeScale.caption
                         )
                     }
                     val ports = when (node.type) {
@@ -352,7 +352,7 @@ fun AutomationStudio(
                         val connected = edges.firstOrNull { it.fromNodeId == node.id && it.fromPort == port }
                         val targetName = nodes.firstOrNull { it.id == connected?.toNodeId }?.title ?: "Not connected"
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(port + " → " + targetName, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            Text(port + " → " + targetName, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                             OutlinedButton(onClick = { activeConnection = node.id to port }) { Text("SET") }
                         }
                         DropdownMenu(
@@ -382,28 +382,28 @@ fun AutomationStudio(
                     }
                     if (node.type == AutomationBlockType.OPAQUE_IMPORTED) {
                         Text("Imported block retained as opaque data. It cannot run or be edited until its source block type is supported.",
-                            color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
                         if (currentFlow.sourceFormat == "LLAMALAB_FLO_OPAQUE") {
                             Text(
                                 "Automate version " + (node.config["automateVersion"] ?: "unknown") +
                                     " • " + (node.config["decodedBlockCount"] ?: "0") +
                                     " block(s) decoded • " + (node.config["decoderStatus"] ?: "OPAQUE"),
-                                color = Color(0xFF39D5C8), fontSize = 10.sp
+                                color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.caption
                             )
                             node.config["unsupportedVersion"]?.takeIf { it.isNotBlank() }?.let {
                                 Text("Format version " + it + " is not verified for decoding. Original binary is retained.",
-                                    color = Color(0xFFE6C27A), fontSize = 10.sp)
+                                    color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
                             }
                             node.config["unsupportedTypeId"]?.takeIf { it.isNotBlank() }?.let {
                                 Text("Stopped safely at unsupported object type " + it +
                                     " (byte " + (node.config["failureOffset"] ?: "?") + ").",
-                                    color = Color(0xFFE6C27A), fontSize = 10.sp)
+                                    color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
                             }
                             node.config["decodedBlocks"]?.takeIf { it.isNotBlank() }?.let {
-                                Text(it, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                                Text(it, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro)
                             }
                             Text("Original .flo bytes remain attached for lossless export; decoded blocks are inspection-only.",
-                                color = Color(0xFF91A3AE), fontSize = 9.sp)
+                                color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro)
                         }
                     }
                     OutlinedButton(onClick = {
@@ -416,10 +416,10 @@ fun AutomationStudio(
         }
         Text("VALIDATION", style = MaterialTheme.typography.titleMedium)
         if (validation.valid) {
-            Text("FLOW STRUCTURE VALID", color = Color(0xFF8DE6C5), fontSize = 11.sp)
+            Text("FLOW STRUCTURE VALID", color = EvolvePalette.success, fontSize = EvolveTypeScale.small)
         } else {
             validation.issues.forEach { issue ->
-                Text(issue.code + ": " + issue.message, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                Text(issue.code + ": " + issue.message, color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
             }
         }
         Button(
@@ -455,11 +455,11 @@ fun AutomationStudio(
             singleLine = true
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Network available", color = Color(0xFFD7E2E8))
+            Text("Network available", color = EvolvePalette.textPrimary)
             Checkbox(checked = sandboxNetworkAvailable, onCheckedChange = { sandboxNetworkAvailable = it })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Device charging", color = Color(0xFFD7E2E8))
+            Text("Device charging", color = EvolvePalette.textPrimary)
             Checkbox(checked = sandboxCharging, onCheckedChange = { sandboxCharging = it })
         }
         Button(
@@ -488,9 +488,9 @@ fun AutomationStudio(
         ) { Text("RUN VIRTUAL FLOW") }
         simulationResult?.let { result ->
             Text(if (result.completed) "SIMULATION PASSED" else "SIMULATION STOPPED",
-                color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
-            result.trace.forEach { line -> Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp) }
-            result.blockedReason?.let { Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp) }
+                color = if (result.completed) EvolvePalette.success else EvolvePalette.warning, fontSize = EvolveTypeScale.small)
+            result.trace.forEach { line -> Text(line, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption) }
+            result.blockedReason?.let { Text(it, color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption) }
         }
         Button(
             onClick = {
@@ -516,15 +516,15 @@ fun AutomationStudio(
         ) { Text("RUN LOCAL SAFE FLOW") }
         localExecutionResult?.let { result ->
             Text(if (result.completed) "LOCAL EXECUTION COMPLETED" else "LOCAL EXECUTION BLOCKED",
-                color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
-            Text("Steps executed: ${result.stepsExecuted}", color = Color(0xFF91A3AE), fontSize = 10.sp)
-            result.trace.forEach { line -> Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp) }
-            result.blockedReason?.let { Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp) }
+                color = if (result.completed) EvolvePalette.success else EvolvePalette.warning, fontSize = EvolveTypeScale.small)
+            Text("Steps executed: ${result.stepsExecuted}", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
+            result.trace.forEach { line -> Text(line, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption) }
+            result.blockedReason?.let { Text(it, color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption) }
         }
-        Text(status, color = Color(0xFF39D5C8), fontSize = 10.sp)
+        Text(status, color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.caption)
         Text(
             "This editor supports manual block ordering and explicit output-to-block connections. The local runtime executes bounded control flow, cancellable waits and local log events. Device-control and external actions remain blocked unless a separately approved provider is integrated. Inputs here are explicit test values, not live device state.",
-            color = Color(0xFF91A3AE), fontSize = 10.sp
+            color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption
         )
     }
 }
