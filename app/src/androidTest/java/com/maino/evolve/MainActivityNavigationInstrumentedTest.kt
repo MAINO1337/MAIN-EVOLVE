@@ -20,6 +20,6 @@ class MainActivityNavigationInstrumentedTest {
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().performClick()
         composeRule.onNodeWithText("AUTOMATION STUDIO").assertIsDisplayed()
         composeRule.onNodeWithText("CLOSE").performScrollTo().performClick()
-        composeRule.onNodeWithText("MAINO EVOLVE").assertIsDisplayed()
+        composeRule.onNodeWithText("MAINO EVOLVE").performScrollTo().assertIsDisplayed()
     }
 }
