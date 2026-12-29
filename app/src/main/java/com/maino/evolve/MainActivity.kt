@@ -68,8 +68,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
-        rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
         var pendingExportFilename by mutableStateOf("automation.maino.json")
         var pendingExportBytes by mutableStateOf<ByteArray?>(null)
