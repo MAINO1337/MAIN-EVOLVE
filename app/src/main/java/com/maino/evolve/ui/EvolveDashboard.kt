@@ -13,10 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
+import com.maino.evolve.ui.theme.EvolvePalette
+import com.maino.evolve.ui.theme.EvolveTypeScale
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.engine.SafeFlowExecutionResult
 import com.maino.evolve.data.WorkflowRecord
@@ -116,40 +116,40 @@ fun EvolveDashboard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("MAINO EVOLVE", style = MaterialTheme.typography.headlineSmall)
-                Text("AUTONOMOUS AUTOMATION LAB", fontSize = 10.sp, color = Color(0xFF7E9AA8))
+                Text("AUTONOMOUS AUTOMATION LAB", fontSize = EvolveTypeScale.caption, color = EvolvePalette.textSubtle)
             }
-            Text("● LOCAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
+            Text("● LOCAL", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.body)
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E27))) {
+        Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceElevated)) {
             Column(Modifier.padding(14.dp)) {
-                Text("EVOLUTION TERMINAL", color = Color(0xFF39D5C8), fontSize = 12.sp)
+                Text("EVOLUTION TERMINAL", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.body)
                 Spacer(Modifier.height(6.dp))
-                Text("> Local database connected", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> User-controlled background observation service", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Local signals only; no screen content or messages", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Sequence learning: local event history", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Workflow storage: local Room database", color = Color(0xFF8DE6C5), fontSize = 12.sp)
-                Text("> Real-world automation: disabled", color = Color(0xFFE6C27A), fontSize = 12.sp)
+                Text("> Local database connected", color = EvolvePalette.success, fontSize = EvolveTypeScale.body)
+                Text("> User-controlled background observation service", color = EvolvePalette.success, fontSize = EvolveTypeScale.body)
+                Text("> Local signals only; no screen content or messages", color = EvolvePalette.success, fontSize = EvolveTypeScale.body)
+                Text("> Sequence learning: local event history", color = EvolvePalette.success, fontSize = EvolveTypeScale.body)
+                Text("> Workflow storage: local Room database", color = EvolvePalette.success, fontSize = EvolveTypeScale.body)
+                Text("> Real-world automation: disabled", color = EvolvePalette.warning, fontSize = EvolveTypeScale.body)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
-                Text("DEVICE OBSERVATION", color = Color(0xFF39D5C8), fontSize = 12.sp)
-                Text(if (observationEnabled) "Background observation active — persistent notification" else "Observation paused (off by default)", color = Color(0xFF91A3AE), fontSize = 11.sp)
+                Text("DEVICE OBSERVATION", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.body)
+                Text(if (observationEnabled) "Background observation active — persistent notification" else "Observation paused (off by default)", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.small)
             }
             Switch(checked = observationEnabled, onCheckedChange = onObservationToggle)
         }
-        Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = Color(0xFF82949F), fontSize = 10.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+        Text("Observation starts only when enabled. Android notification permission controls whether the persistent Stop notification appears in the notification drawer.", color = EvolvePalette.textMuted, fontSize = EvolveTypeScale.caption)
+        Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("OPTIONAL APP ACTIVITY CONTEXT", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text("OPTIONAL APP ACTIVITY CONTEXT", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
                 Text(if (usageAccessGranted) "Usage Access: granted" else "Usage Access: not granted",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                 Text("Records app package names when apps enter the foreground. It does not read screen text, activity names, notifications, keystrokes or messages. Data stays on this device and is used only while device observation is active.",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (appActivityObservationEnabled) "App context enabled" else "App context disabled",
-                        color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
                     Switch(
                         checked = appActivityObservationEnabled,
                         onCheckedChange = onAppActivityObservationToggle,
@@ -168,96 +168,96 @@ fun EvolveDashboard(
         }
 
         Text("AUTOMATE THIS — LEARNING INTELLIGENCE", style = MaterialTheme.typography.titleMedium)
-        Text("Analysed ${learningReport.analysedEventCount} stored events | Reconstructed sessions: ${learningReport.taskSessions.size}", color = Color(0xFF91A3AE), fontSize = 11.sp)
+        Text("Analysed ${learningReport.analysedEventCount} stored events | Reconstructed sessions: ${learningReport.taskSessions.size}", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.small)
         if (learningReport.recurrencePredictions.isNotEmpty()) {
-            Text("RECURRENCE SIGNALS", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            Text("RECURRENCE SIGNALS", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
             learningReport.recurrencePredictions.take(3).forEach { prediction ->
-                Text("${prediction.eventType}: median interval ${prediction.medianIntervalMillis / 60000L} min | heuristic confidence ${(prediction.confidence * 100).toInt()}%", color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                Text("${prediction.eventType}: median interval ${prediction.medianIntervalMillis / 60000L} min | heuristic confidence ${(prediction.confidence * 100).toInt()}%", color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
             }
         }
         if (triggerWindows.isNotEmpty()) {
-            Text("ESTIMATED TRIGGER WINDOWS", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            Text("ESTIMATED TRIGGER WINDOWS", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
             triggerWindows.take(3).forEach { window ->
                 Text(
                     "${window.eventType}: ${formatLearningTimestamp(window.earliestAtMillis)} — ${formatLearningTimestamp(window.latestAtMillis)}",
-                    color = Color(0xFFD7E2E8), fontSize = 11.sp
+                    color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small
                 )
                 Text(
                     "Expected: ${formatLearningTimestamp(window.expectedAtMillis)} | ${window.confidenceBand.name} confidence | ${window.observations} observations",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption
                 )
             }
             Text(
                 "These are bounded statistical estimates from past intervals, not guaranteed event times. EVOLVE does not schedule or execute actions from these windows.",
-                color = Color(0xFF91A3AE), fontSize = 10.sp
+                color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption
             )
         }
         if (learningReport.recurringTaskPatterns.isNotEmpty()) {
-            Text("REPEATING TASK SHAPES", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            Text("REPEATING TASK SHAPES", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
             learningReport.recurringTaskPatterns.take(3).forEach { pattern ->
                 Text("${pattern.eventSignature.replace("|", " + ")} | ${pattern.sessionCount} sessions",
-                    color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                    color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
                 Text("Typical interval: ${pattern.medianIntervalMillis / 3_600_000L} h | next estimated: ${formatLearningTimestamp(pattern.nextExpectedTimestamp)}",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                 Text("Evidence score: ${(pattern.heuristicEvidenceScore * 100).toInt()}% | purpose not established",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
             }
         }
         if (learningReport.activityHypotheses.isNotEmpty()) {
-            Text("OBSERVED ACTIVITY CLASSES", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            Text("OBSERVED ACTIVITY CLASSES", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
             learningReport.activityHypotheses.take(4).forEach { hypothesis ->
                 Text("${hypothesis.activityClass} | evidence score ${(hypothesis.heuristicEvidenceScore * 100).toInt()}% | ${hypothesis.supportingEventCount} signals",
-                    color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                    color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
                 Text(hypothesis.explanation + " User purpose: not established.",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
             }
         }
         if (learningReport.taskSessions.isNotEmpty()) {
-            Text("LATEST RECONSTRUCTED SESSIONS", color = Color(0xFF39D5C8), fontSize = 11.sp)
+            Text("LATEST RECONSTRUCTED SESSIONS", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
             learningReport.taskSessions.takeLast(3).reversed().forEach { session ->
-                Text("${session.eventTypes.joinToString(" → ")} | ${session.events.size} signals | context: ${session.contextFingerprint.ifBlank { "none" }}", color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                Text("${session.eventTypes.joinToString(" → ")} | ${session.events.size} signals | context: ${session.contextFingerprint.ifBlank { "none" }}", color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.caption)
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+        Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("LEARNING EVIDENCE AUDIT", color = Color(0xFF39D5C8), fontSize = 11.sp)
+                Text("LEARNING EVIDENCE AUDIT", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.small)
                 Text("${evidenceSummary.totalSignals} valid signals | ${evidenceSummary.sessionCount} reconstructed sessions",
-                    color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                    color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
                 Text("${evidenceSummary.appForegroundSignals} app foreground signals | ${evidenceSummary.distinctObservedPackages} distinct packages | ${evidenceSummary.appContextCoveragePercent}% of signals",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                 Text(
                     if (evidenceSummary.earliestTimestamp != null && evidenceSummary.latestTimestamp != null)
                         "Evidence window: ${formatLearningTimestamp(evidenceSummary.earliestTimestamp)} — ${formatLearningTimestamp(evidenceSummary.latestTimestamp)}"
                     else "Evidence window: no valid observations",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption
                 )
                 if (evidenceSummary.topObservedPackages.isNotEmpty()) {
-                    Text("MOST OBSERVED APPS", color = Color(0xFF39D5C8), fontSize = 10.sp)
+                    Text("MOST OBSERVED APPS", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.caption)
                     evidenceSummary.topObservedPackages.forEach { item ->
                         Text("${item.packageName} · ${item.observations} observations",
-                            color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                            color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.caption)
                     }
                 }
                 Text("Package names are metadata only. Frequency does not establish task purpose or grant permission to automate an app.",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
             }
         }
 
         Text("AUTO-DISCOVERED OPPORTUNITIES", style = MaterialTheme.typography.titleMedium)
         if (opportunities.isEmpty()) {
-            Text("No repeatable event sequences yet. The local learner needs more observations.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+            Text("No repeatable event sequences yet. The local learner needs more observations.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.body)
         } else {
             opportunityReviews.take(3).forEach { review ->
                 val opportunity = review.opportunity
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10212A))) {
+                Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceOpportunity)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(opportunity.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
-                        Text(opportunity.rationale, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+                        Text(opportunity.name, color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.bodyEmphasis)
+                        Text(opportunity.rationale, color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
                         Text("Trigger: ${opportunity.trigger} | Confidence: ${review.confidencePercent}% | Observed: ${review.evidenceOccurrences} times",
-                            color = Color(0xFF91A3AE), fontSize = 10.sp)
-                        Text("Evidence tier: ${opportunity.confidenceLevel.name}", color = Color(0xFF39D5C8), fontSize = 10.sp)
-                        Text(opportunity.evidenceSummary, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
+                        Text("Evidence tier: ${opportunity.confidenceLevel.name}", color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.caption)
+                        Text(opportunity.evidenceSummary, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                         Text(
                             when (review.status) {
                                 OpportunityReviewStatus.READY_FOR_REVIEW -> "READY FOR YOUR REVIEW"
@@ -265,16 +265,16 @@ fun EvolveDashboard(
                                 OpportunityReviewStatus.BLOCKED -> "BLOCKED BY SAFETY VALIDATION"
                             },
                             color = when (review.status) {
-                                OpportunityReviewStatus.READY_FOR_REVIEW -> Color(0xFF8DE6C5)
-                                OpportunityReviewStatus.NEEDS_MORE_EVIDENCE -> Color(0xFFE6C27A)
-                                OpportunityReviewStatus.BLOCKED -> Color(0xFFFF8A80)
+                                OpportunityReviewStatus.READY_FOR_REVIEW -> EvolvePalette.success
+                                OpportunityReviewStatus.NEEDS_MORE_EVIDENCE -> EvolvePalette.warning
+                                OpportunityReviewStatus.BLOCKED -> EvolvePalette.error
                             },
-                            fontSize = 10.sp
+                            fontSize = EvolveTypeScale.caption
                         )
-                        Text(review.explanation, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                        Text(review.explanation, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                         if (review.safetyFindings.isNotEmpty()) {
                             review.safetyFindings.forEach { finding ->
-                                Text("• " + finding, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                                Text("• " + finding, color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
                             }
                         }
                         OutlinedButton(
@@ -301,7 +301,7 @@ fun EvolveDashboard(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Edit the proposal before it is stored. Only allow-listed sandbox steps are accepted; saving never runs the workflow.",
-                            color = Color(0xFF91A3AE), fontSize = 11.sp)
+                            color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.small)
                         OutlinedTextField(
                             value = editedOpportunityName,
                             onValueChange = { editedOpportunityName = it.take(100) },
@@ -316,7 +316,7 @@ fun EvolveDashboard(
                             maxLines = 4
                         )
                         Text("Describe what you are trying to achieve, not just the device signals. This explanation is stored with the draft and never authorizes execution.",
-                            color = Color(0xFF91A3AE), fontSize = 10.sp)
+                            color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                         OutlinedTextField(
                             value = editedOpportunitySteps,
                             onValueChange = { editedOpportunitySteps = it.take(8192) },
@@ -325,12 +325,12 @@ fun EvolveDashboard(
                             maxLines = 8
                         )
                         editedDraftValidation.findings.forEach { finding ->
-                            Text("• $finding", color = Color(0xFFFF8A80), fontSize = 10.sp)
+                            Text("• $finding", color = EvolvePalette.error, fontSize = EvolveTypeScale.caption)
                         }
-                        if (!purposeValid) Text("Purpose is required (1–500 characters) before this proposal can be saved or reviewed.", color = Color(0xFFE6C27A), fontSize = 10.sp)
+                        if (!purposeValid) Text("Purpose is required (1–500 characters) before this proposal can be saved or reviewed.", color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
                         if (editedDraftValidation.isValid && purposeValid) {
                             Text("VALIDATED — local draft only; no approval, schedule, or execution.",
-                                color = Color(0xFF8DE6C5), fontSize = 10.sp)
+                                color = EvolvePalette.success, fontSize = EvolveTypeScale.caption)
                         }
                     }
                 },
@@ -377,33 +377,33 @@ fun EvolveDashboard(
         }
 
         Text("GENOME EVOLUTION", style = MaterialTheme.typography.titleMedium)
-        Text("Only complete, sandbox-safe manual drafts and explicitly approved inferred proposals are eligible. Archived and unreviewed inferred proposals are excluded.", color = Color(0xFF91A3AE), fontSize = 12.sp)
-        Text("Eligible seeds: $evolutionEligibleCount", color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        Text("Only complete, sandbox-safe manual drafts and explicitly approved inferred proposals are eligible. Archived and unreviewed inferred proposals are excluded.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.body)
+        Text("Eligible seeds: $evolutionEligibleCount", color = EvolvePalette.success, fontSize = EvolveTypeScale.caption)
         Button(onClick = onEvolve, enabled = evolutionEligibleCount > 0, modifier = Modifier.fillMaxWidth()) {
             Text("EVOLVE ELIGIBLE SAFE POPULATION")
         }
         if (genomes.isEmpty()) {
-            Text("No evolved genomes stored yet.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+            Text("No evolved genomes stored yet.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.small)
         } else {
             Text("Latest generation: ${genomes.maxOf { it.generation }} | Population records: ${genomes.size}",
-                color = Color(0xFF8DE6C5), fontSize = 11.sp)
+                color = EvolvePalette.success, fontSize = EvolveTypeScale.small)
             genomes.take(3).forEach { genome ->
                 Text("GEN ${genome.generation}  FITNESS ${(genome.fitness * 100).toInt()}%  PARENTS ${genome.parentIds}",
-                    color = Color(0xFF91A3AE), fontSize = 10.sp)
+                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
             }
         }
 
         Text("SHIZUKU TERMINAL", style = MaterialTheme.typography.titleMedium)
-        Text("Service: $shizukuTerminalState", color = if (shizukuTerminalState == "READY") Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+        Text("Service: $shizukuTerminalState", color = if (shizukuTerminalState == "READY") EvolvePalette.success else EvolvePalette.warning, fontSize = EvolveTypeScale.small)
         if (shizukuTerminalState == "PERMISSION_REQUIRED") {
             OutlinedButton(onClick = onRequestShizukuPermission) { Text("REQUEST SHIZUKU ACCESS") }
         } else if (shizukuTerminalState == "NOT_RUNNING") {
-            Text("Start Shizuku first. EVOLVE cannot silently grant ADB/root privileges.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+            Text("Start Shizuku first. EVOLVE cannot silently grant ADB/root privileges.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
         }
-        Text("Diagnostic commands use Rish through the Shizuku shell. Install both Rish files before running commands.", color = Color(0xFF91A3AE), fontSize = 10.sp)
+        Text("Diagnostic commands use Rish through the Shizuku shell. Install both Rish files before running commands.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
         Text("RISH TERMINAL", style = MaterialTheme.typography.titleMedium)
         Text(if (rishReady) "Rish files installed" else "Rish requires two files from Shizuku: rish + rish_shizuku.dex",
-            color = if (rishReady) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+            color = if (rishReady) EvolvePalette.success else EvolvePalette.warning, fontSize = EvolveTypeScale.small)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onInstallRishScript, modifier = Modifier.weight(1f)) { Text("INSTALL RISH") }
             OutlinedButton(onClick = onInstallRishDex, modifier = Modifier.weight(1f)) { Text("INSTALL DEX") }
@@ -439,14 +439,14 @@ fun EvolveDashboard(
                 }
             )
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1117))) {
-            Text(rishOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceInset)) {
+            Text(rishOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = EvolvePalette.success, fontSize = EvolveTypeScale.caption)
         }
         var commandMenuExpanded by remember { mutableStateOf(false) }
         var selectedCommand by remember { mutableStateOf(SafeDiagnosticCommand.IDENTITY) }
         var terminalCommand by remember { mutableStateOf("id") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(selectedCommand.description, color = Color(0xFFD7E2E8), fontSize = 11.sp)
+            Text(selectedCommand.description, color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.small)
             Box {
                 OutlinedButton(onClick = { commandMenuExpanded = true }) { Text("COMMAND") }
                 DropdownMenu(expanded = commandMenuExpanded, onDismissRequest = { commandMenuExpanded = false }) {
@@ -471,50 +471,50 @@ fun EvolveDashboard(
             enabled = shizukuTerminalState == "READY" && rishReady,
             modifier = Modifier.fillMaxWidth()
         ) { Text("RUN COMMAND THROUGH SHIZUKU") }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1117))) {
-            Text(terminalOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = Color(0xFF8DE6C5), fontSize = 10.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceInset)) {
+            Text(terminalOutput, modifier = Modifier.fillMaxWidth().padding(10.dp), color = EvolvePalette.success, fontSize = EvolveTypeScale.caption)
         }
 
         Text("WORKFLOW LAB", style = MaterialTheme.typography.titleMedium)
-        Text("Drafts are stored locally and never executed.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+        Text("Drafts are stored locally and never executed.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.body)
         Button(onClick = onCreateWorkflow, modifier = Modifier.fillMaxWidth()) {
             Text("GENERATE STARTER WORKFLOW")
         }
         if (workflows.isEmpty()) {
-            Text("No saved workflows yet.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+            Text("No saved workflows yet.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.body)
         } else {
             LazyColumn(Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(workflows, key = { it.id }) { workflow ->
                     val steps = workflow.steps.lines()
                     val rejected = steps.map { safetyGate.evaluate(it) }.firstOrNull { !it.allowedInSandbox }
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                    Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceCard)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(workflow.name, color = Color(0xFF39D5C8), fontSize = 13.sp)
-                                Text(workflow.status, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                                Text(workflow.name, color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.bodyEmphasis)
+                                Text(workflow.status, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                             }
                             if (workflow.origin == "INFERRED") {
-                                Text("USER-CONFIRMED PURPOSE: " + workflow.userPurpose.ifBlank { "Not provided" }, color = Color(0xFFD7E2E8), fontSize = 10.sp)
+                                Text("USER-CONFIRMED PURPOSE: " + workflow.userPurpose.ifBlank { "Not provided" }, color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.caption)
                                 Text(
                                     "INFERRED PROPOSAL · ${workflow.status} · UPDATED ${formatLearningTimestamp(workflow.updatedAt)}",
-                                    color = Color(0xFF91A3AE), fontSize = 9.sp
+                                    color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro
                                 )
                                 if (workflow.reviewedAt != null) {
-                                    Text("Reviewed: ${formatLearningTimestamp(workflow.reviewedAt)}", color = Color(0xFF91A3AE), fontSize = 9.sp)
+                                    Text("Reviewed: ${formatLearningTimestamp(workflow.reviewedAt)}", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro)
                                 }
                                 if (workflow.approvedAt != null) {
-                                    Text("Approved: ${formatLearningTimestamp(workflow.approvedAt)} — NOT EXECUTABLE", color = Color(0xFFE6C27A), fontSize = 9.sp)
+                                    Text("Approved: ${formatLearningTimestamp(workflow.approvedAt)} — NOT EXECUTABLE", color = EvolvePalette.warning, fontSize = EvolveTypeScale.micro)
                                 }
                             }
                             steps.forEach { step ->
                                 val decision = safetyGate.evaluate(step)
                                 Text(
                                     (if (decision.allowedInSandbox) "[SAFE] " else "[BLOCKED] ") + step,
-                                    color = if (decision.allowedInSandbox) Color(0xFF8DE6C5) else Color(0xFFE6C27A),
-                                    fontSize = 11.sp
+                                    color = if (decision.allowedInSandbox) EvolvePalette.success else EvolvePalette.warning,
+                                    fontSize = EvolveTypeScale.small
                                 )
                             }
-                            if (rejected != null) Text(rejected.reason, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            if (rejected != null) Text(rejected.reason, color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
                             if (workflow.origin == "INFERRED" && workflow.status != "ARCHIVED" && workflow.status != "APPROVED") {
                                 OutlinedButton(onClick = {
                                     editingWorkflowId = workflow.id
@@ -549,9 +549,9 @@ fun EvolveDashboard(
                             }) { Text("RUN VIRTUAL SIMULATION") }
                             simulationResults[workflow.id]?.let { result ->
                                 Text(if (result.completed) "SIMULATION PASSED" else "SIMULATION BLOCKED",
-                                    color = if (result.completed) Color(0xFF8DE6C5) else Color(0xFFE6C27A), fontSize = 11.sp)
+                                    color = if (result.completed) EvolvePalette.success else EvolvePalette.warning, fontSize = EvolveTypeScale.small)
                                 result.trace.forEach { line ->
-                                    Text(line, color = Color(0xFF91A3AE), fontSize = 10.sp)
+                                    Text(line, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.caption)
                                 }
                             }
                             OutlinedButton(onClick = { onDeleteWorkflow(workflow.id) }) { Text("DELETE DRAFT") }
@@ -563,42 +563,42 @@ fun EvolveDashboard(
 
         Text("LOCAL EXECUTION JOURNAL", style = MaterialTheme.typography.titleMedium)
         if (runtimeRunHistory.isEmpty()) {
-            Text("No local runtime attempts recorded.", color = Color(0xFF91A3AE), fontSize = 11.sp)
+            Text("No local runtime attempts recorded.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.small)
         } else {
             runtimeRunHistory.take(8).forEach { run ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceCard)) {
                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(run.workflowName, color = Color(0xFF39D5C8), fontSize = 12.sp)
+                            Text(run.workflowName, color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.body)
                             Text(run.state, color = when (run.state) {
-                                WorkflowRunRecord.COMPLETED -> Color(0xFF8DE6C5)
-                                WorkflowRunRecord.RUNNING -> Color(0xFF64B5F6)
-                                else -> Color(0xFFE6C27A)
-                            }, fontSize = 10.sp)
+                                WorkflowRunRecord.COMPLETED -> EvolvePalette.success
+                                WorkflowRunRecord.RUNNING -> EvolvePalette.info
+                                else -> EvolvePalette.warning
+                            }, fontSize = EvolveTypeScale.caption)
                         }
-                        Text("${run.trigger} · ${formatLearningTimestamp(run.startedAt)}", color = Color(0xFF91A3AE), fontSize = 9.sp)
+                        Text("${run.trigger} · ${formatLearningTimestamp(run.startedAt)}", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro)
                         run.blockedReason.takeIf { it.isNotBlank() }?.let {
-                            Text(it, color = Color(0xFFE6C27A), fontSize = 10.sp)
+                            Text(it, color = EvolvePalette.warning, fontSize = EvolveTypeScale.caption)
                         }
                         run.trace.lineSequence().take(3).forEach { line ->
-                            Text(line, color = Color(0xFF91A3AE), fontSize = 9.sp)
+                            Text(line, color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro)
                         }
                     }
                 }
             }
-            Text("Interrupted runs are marked and are never replayed automatically.", color = Color(0xFF91A3AE), fontSize = 9.sp)
+            Text("Interrupted runs are marked and are never replayed automatically.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.micro)
         }
 
         Text("DISCOVERED EVENT TYPES", style = MaterialTheme.typography.titleMedium)
         if (patterns.isEmpty()) {
-            Text("No event type has repeated three times yet.", color = Color(0xFF91A3AE), fontSize = 12.sp)
+            Text("No event type has repeated three times yet.", color = EvolvePalette.textSecondary, fontSize = EvolveTypeScale.body)
         } else {
             patterns.take(3).forEach { pattern ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceCard)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(pattern.key, color = Color(0xFF39D5C8), fontSize = 12.sp)
-                        Text(pattern.description, color = Color(0xFFD7E2E8), fontSize = 13.sp)
-                        Text("Confidence: " + (pattern.confidence * 100).toInt() + "%", color = Color(0xFF82949F), fontSize = 10.sp)
+                        Text(pattern.key, color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.body)
+                        Text(pattern.description, color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.bodyEmphasis)
+                        Text("Confidence: " + (pattern.confidence * 100).toInt() + "%", color = EvolvePalette.textMuted, fontSize = EvolveTypeScale.caption)
                     }
                 }
             }
@@ -625,27 +625,27 @@ fun EvolveDashboard(
             )
         }
         if (events.isEmpty()) {
-            Text("No device events recorded yet. Enable observation to collect local network and system signals.", color = Color(0xFF91A3AE))
+            Text("No device events recorded yet. Enable observation to collect local network and system signals.", color = EvolvePalette.textSecondary)
         } else {
             events.take(30).forEach { event ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111B23))) {
+                Card(colors = CardDefaults.cardColors(containerColor = EvolvePalette.surfaceCard)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(event.type, color = Color(0xFF39D5C8), fontSize = 12.sp)
-                        Text(event.summary, color = Color(0xFFD7E2E8), fontSize = 13.sp)
-                        Text(event.source, color = Color(0xFF82949F), fontSize = 10.sp)
+                        Text(event.type, color = EvolvePalette.brandPrimary, fontSize = EvolveTypeScale.body)
+                        Text(event.summary, color = EvolvePalette.textPrimary, fontSize = EvolveTypeScale.bodyEmphasis)
+                        Text(event.source, color = EvolvePalette.textMuted, fontSize = EvolveTypeScale.caption)
                     }
                 }
             }
-            Text("Showing the latest 30 of up to 100 loaded events.", color = Color(0xFF82949F), fontSize = 10.sp)
+            Text("Showing the latest 30 of up to 100 loaded events.", color = EvolvePalette.textMuted, fontSize = EvolveTypeScale.caption)
         }
     }
 }
 
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = EvolvePalette.surface)) {
         Column(Modifier.padding(12.dp)) {
-            Text(label, color = Color(0xFF82949F), fontSize = 9.sp)
+            Text(label, color = EvolvePalette.textMuted, fontSize = EvolveTypeScale.micro)
             Text(value, style = MaterialTheme.typography.headlineMedium)
         }
     }
