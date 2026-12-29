@@ -1,9 +1,22 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
-Last verified: 2026-12-29 05:07 SAST — Phase 2 exact-head Branch CI run 52395174053 and Android 14 instrumentation run 52395174104 on `cf955cf38fd46d4d3c9bd158de773b30725b63ee` (both completed / success).
+Last verified: 2026-12-29 05:07 SAST — post-merge Branch CI run 52439082835 and Android 14 instrumentation run 52439082826 on `35677570213aff3527a1d45a7114899ed23b640a` (both completed / success).
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
+
+## 2026-12-29 — Phase 2 merged and post-merge main verified
+
+- PR #93 (dependency/build integrity foundation) was merged by squash after exact-head verification. Merge commit and main SHA: `35677570213aff3527a1d45a7114899ed23b640a`. PR #93: 6 commits, 14 files; no runtime feature or Room schema change.
+- Exact PR head `4c3a45fec9cbd57bd51d43e2183110018773e784`: Branch CI [52438769575](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52438769575) and Android 14 instrumentation [52438769563](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52438769563) passed. Preflight reran 39 Python tests and dependency governance; Android instrumentation reused the identical verified source/config + test-scope pass from code head `cf955cf`.
+- Post-merge main Branch CI [52439082835](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52439082835): **completed / success** on exact main SHA. All nine jobs passed: preflight, Android lint, five JVM shards, aggregate JVM/Gradle gate and branch verification verdict.
+- Post-merge main Android 14 instrumentation [52439082826](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52439082826): **completed / success** on exact main SHA. Artifact [18110387024](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52439082826/artifacts/18110387024) was downloaded and inspected; AndroidJUnitRunner reports **15 tests, 0 failures, 0 errors, 0 skipped** on emulator-5554 / Android 14.
+- Actions inventory run [52439082805](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52439082805) was still running at the time of this update; it was preserved and not cancelled. It is an inventory job, not a failing verification gate.
+- Product score remains **54/100**. Phase 2 is build/CI infrastructure only and earns no product points.
+- PR #83 remains open and unmerged on head `a3bbbdda312fdaff6b9b62de33c45c7e3104a74b`. It is now behind main after PR #93; it will be synchronized deliberately after Phase 3 so the 76-commit Shizuku PR is not needlessly rebased twice. Do not merge PR #83 without explicit user approval.
+- Phase 3 is now the active A-to-Z priority: tested toolchain upgrade on an isolated branch. Candidate compatibility target selected for validation: AGP 9.4.1, Gradle 9.8.1, Kotlin 2.5.0 and KSP 2.3.15. This combination stays within Kotlin's published fully-supported Gradle/AGP range; it remains a candidate until CI proves it. The build migration must adopt AGP built-in Kotlin, remove the obsolete `kotlin-android` plugin and migrate `kotlinOptions` to typed compiler options. No Phase 3 change is yet committed.
+- No production-signed APK or physical HONOR GFY-LX2 validation is established.
+
 
 ## 2026-12-29 — A-to-Z remediation Phases 1 and 2 verified
 
