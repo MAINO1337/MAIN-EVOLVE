@@ -120,12 +120,12 @@ class EvolveViewModel(
         usageAccessGranted.value = granted
     }
 
-    fun setObservationEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setObservationEnabled(enabled) }
+    suspend fun setObservationEnabled(enabled: Boolean) {
+        settingsRepository.setObservationEnabled(enabled)
     }
 
-    fun setAppActivityObservationEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAppActivityObservationEnabled(enabled) }
+    suspend fun setAppActivityObservationEnabled(enabled: Boolean) {
+        settingsRepository.setAppActivityObservationEnabled(enabled)
     }
 
     suspend fun currentSettings() = settingsRepository.current()

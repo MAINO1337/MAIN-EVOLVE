@@ -375,9 +375,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
-        evolveViewModel.setObservationEnabled(enabled)
-        if (enabled) requestNotificationPermissionAndStart()
-        else stopService(Intent(this, DeviceObservationService::class.java))
+        lifecycleScope.launch {
+            evolveViewModel.setObservationEnabled(enabled)
+            if (enabled) requestNotificationPermissionAndStart()
+            else stopService(Intent(this@MainActivity, DeviceObservationService::class.java))
+        }
     }
 
     private fun updateAppActivityObservation(enabled: Boolean) {
@@ -386,8 +388,10 @@ class MainActivity : ComponentActivity() {
             requestUsageAccess()
             return
         }
-        evolveViewModel.setAppActivityObservationEnabled(enabled)
-        if (evolveViewModel.uiState.value.observationEnabled) startObservationService()
+        lifecycleScope.launch {
+            evolveViewModel.setAppActivityObservationEnabled(enabled)
+            if (evolveViewModel.currentSettings().observationEnabled) startObservationService()
+        }
     }
 
     private fun requestUsageAccess() {
@@ -413,7 +417,7 @@ class MainActivity : ComponentActivity() {
             .setAction(DeviceObservationService.ACTION_START)
         runCatching { ContextCompat.startForegroundService(this, intent) }
             .onFailure {
-                evolveViewModel.setObservationEnabled(false)
+                lifecycleScope.launch { evolveViewModel.setObservationEnabled(false) }
                 Toast.makeText(this, "Background observation could not start: ${it.message}", Toast.LENGTH_LONG).show()
             }
     }
