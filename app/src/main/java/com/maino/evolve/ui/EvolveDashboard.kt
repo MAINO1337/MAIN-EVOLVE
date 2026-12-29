@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.sp
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.automation.AutomationFlow
 import com.maino.evolve.engine.SafeFlowExecutionResult
-import com.maino.evolve.ui.AutomationStudio
 import com.maino.evolve.data.WorkflowRecord
 import com.maino.evolve.data.GenomeRecord
 import com.maino.evolve.data.WorkflowRunRecord
@@ -63,12 +62,7 @@ fun EvolveDashboard(
     onTransitionWorkflowStatus: (String, String) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteWorkflow: (String) -> Unit,
-    onSaveAutomationFlow: (AutomationFlow) -> Unit,
-    onRunLocalFlow: (AutomationFlow, Map<String, String>, (SafeFlowExecutionResult) -> Unit) -> Unit,
-    onImportAutomationFlow: () -> Unit,
-    onExportAutomationFlow: (AutomationFlow) -> Unit,
-    onExportMacroFlow: (AutomationFlow) -> Unit,
-    onExportOriginalFlo: (AutomationFlow) -> Unit,
+    onOpenAutomationStudio: () -> Unit,
     shizukuTerminalState: String,
     terminalOutput: String,
     rishReady: Boolean,
@@ -79,20 +73,6 @@ fun EvolveDashboard(
     onRunTerminalCommand: (String) -> Unit,
     onRequestShizukuPermission: () -> Unit
 ) {
-    var showAutomationStudio by remember { mutableStateOf(false) }
-    if (showAutomationStudio) {
-        AutomationStudio(
-            workflows = workflows,
-            onSave = onSaveAutomationFlow,
-            onImport = onImportAutomationFlow,
-            onRunLocalFlow = onRunLocalFlow,
-            onExport = onExportAutomationFlow,
-            onExportMacro = onExportMacroFlow,
-            onExportFlo = onExportOriginalFlo,
-            onClose = { showAutomationStudio = false }
-        )
-        return
-    }
     val initialLearningReport = remember {
         AutomateThisLearningReport(0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
     }
@@ -392,7 +372,7 @@ fun EvolveDashboard(
             )
         }
 
-        OutlinedButton(onClick = { showAutomationStudio = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onOpenAutomationStudio, modifier = Modifier.fillMaxWidth()) {
             Text("OPEN AUTOMATION STUDIO")
         }
 
