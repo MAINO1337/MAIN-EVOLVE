@@ -53,7 +53,7 @@ jobs:
           bash -n gradlew
           ./gradlew --no-daemon --version
           ./gradlew --no-daemon --stacktrace --write-verification-metadata sha256 --write-locks \
-            :app:assembleDebug :app:testDebugUnitTest :app:testReleaseUnitTest \
+            :app:dependencies :app:assembleDebug :app:testDebugUnitTest :app:testReleaseUnitTest \
             :app:assembleRelease :app:assembleDebugAndroidTest :app:lintDebug :app:lintRelease
 
       - name: Upload complete dependency metadata and build reports

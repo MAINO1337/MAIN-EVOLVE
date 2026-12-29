@@ -181,6 +181,16 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
         ):
             errors.append(f"dependency lockfile is missing required direct dependency {module}")
     summary["locked_dependencies"] = len(lock_entries)
+    compose_bom_version = versions.get("compose-bom")
+    compose_bom_locks = [
+        line for line in lock_entries
+        if line.startswith("androidx.compose:compose-bom:")
+    ]
+    if not compose_bom_version or not compose_bom_locks or any(
+        line.split("=", 1)[0].rsplit(":", 1)[-1] != compose_bom_version
+        for line in compose_bom_locks
+    ):
+        errors.append("Compose BOM lock entries must match the version catalog compose-bom version")
 
     verification_path = root / "gradle/verification-metadata.xml"
     try:
