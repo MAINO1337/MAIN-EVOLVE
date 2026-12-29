@@ -102,7 +102,6 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
 
     required_plugins = {
         "android-application",
-        "kotlin-android",
         "kotlin-compose",
         "ksp",
         "room",
@@ -110,6 +109,8 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     missing_plugins = required_plugins - plugins.keys()
     if missing_plugins:
         errors.append(f"version catalog is missing plugin aliases: {sorted(missing_plugins)}")
+    if "kotlin-android" in plugins:
+        errors.append("AGP 9 built-in Kotlin must replace the kotlin-android plugin alias")
 
     for alias, entry in plugins.items():
         version = entry.get("version")
@@ -189,6 +190,29 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     wrapper_text = wrapper_path.read_text(encoding="utf-8") if wrapper_path.exists() else ""
     if not re.search(r"(?m)^distributionSha256Sum=[0-9a-f]{64}$", wrapper_text):
         errors.append("Gradle wrapper must pin a 64-character distributionSha256Sum")
+    wrapper_version_match = re.search(
+        r"(?m)^distributionUrl=.*gradle-([0-9]+\.[0-9]+\.[0-9]+)-bin\.zip$",
+        wrapper_text,
+    )
+    if not wrapper_version_match:
+        errors.append("Gradle wrapper must use an exact x.y.z binary distribution URL")
+        wrapper_version = None
+    else:
+        wrapper_version = wrapper_version_match.group(1)
+    if wrapper_version:
+        for workflow in sorted((*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml"))):
+            for line_number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
+                match = re.match(r"^\s*gradle-version:\s*[\"']?([0-9]+\.[0-9]+\.[0-9]+)[\"']?\s*$", line)
+                if match and match.group(1) != wrapper_version:
+                    errors.append(
+                        f"{workflow.relative_to(root)}:{line_number} Gradle setup {match.group(1)} "
+                        f"does not match wrapper {wrapper_version}"
+                    )
+    for build_file in (root / "build.gradle.kts", root / "app/build.gradle.kts"):
+        if build_file.exists():
+            source = build_file.read_text(encoding="utf-8")
+            if "org.jetbrains.kotlin.android" in source or "kotlinOptions" in source:
+                errors.append(f"{build_file.relative_to(root)} must use AGP built-in Kotlin and compilerOptions")
 
     dependabot_path = root / ".github/dependabot.yml"
     dependabot_text = dependabot_path.read_text(encoding="utf-8") if dependabot_path.exists() else ""
