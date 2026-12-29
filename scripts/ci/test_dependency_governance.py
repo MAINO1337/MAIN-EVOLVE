@@ -41,10 +41,10 @@ class DependencyGovernanceTests(unittest.TestCase):
         self.assertTrue(version_spec_has_dynamic_selector({"require": "1.+"}))
 
     def test_gradle_wrapper_and_ci_versions_are_consistent(self):
-        properties = "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.8.1-bin.zip\\ndistributionSha256Sum=" + "a" * 64
+        properties = "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.8.1-bin.zip\ndistributionSha256Sum=" + "a" * 64
         self.assertEqual(gradle_wrapper_version(properties), "9.8.1")
         self.assertIsNone(gradle_wrapper_version("distributionUrl=https://example.invalid/gradle-latest-bin.zip"))
-        self.assertEqual(gradle_setup_versions('gradle-version: "9.8.1"\\ngradle-version: "9.8.1"'), ["9.8.1", "9.8.1"])
+        self.assertEqual(gradle_setup_versions('gradle-version: "9.8.1"\ngradle-version: "9.8.1"'), ["9.8.1", "9.8.1"])
 
     def test_verification_metadata_requires_sha256_for_every_artifact(self):
         valid = """<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">

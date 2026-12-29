@@ -91,7 +91,7 @@ def gradle_wrapper_version(properties_text: str) -> str | None:
 
 def gradle_setup_versions(workflow_text: str) -> list[str]:
     return re.findall(
-        r"(?m)^\s*gradle-version:\s*["']?([0-9]+\.[0-9]+\.[0-9]+)["']?\s*$",
+        r"""(?m)^\s*gradle-version:\s*["']?([0-9]+\.[0-9]+\.[0-9]+)["']?\s*$""",
         workflow_text,
     )
 
