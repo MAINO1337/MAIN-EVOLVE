@@ -24,11 +24,14 @@ class EvolveThemeInstrumentedTest {
 
         composeRule.setContent {
             EvolveTheme {
+                val colorScheme = MaterialTheme.colorScheme
+                val typography = MaterialTheme.typography
+                val shapes = MaterialTheme.shapes
                 SideEffect {
-                    primary = MaterialTheme.colorScheme.primary
-                    surface = MaterialTheme.colorScheme.surface
-                    bodySmall = MaterialTheme.typography.bodySmall.fontSize
-                    mediumShape = MaterialTheme.shapes.medium
+                    primary = colorScheme.primary
+                    surface = colorScheme.surface
+                    bodySmall = typography.bodySmall.fontSize
+                    mediumShape = shapes.medium
                 }
             }
         }
