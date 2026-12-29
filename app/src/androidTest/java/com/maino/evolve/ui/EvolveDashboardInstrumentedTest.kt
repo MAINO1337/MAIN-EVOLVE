@@ -7,14 +7,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.maino.evolve.automation.AutomationBlockType
-import com.maino.evolve.automation.AutomationConnection
-import com.maino.evolve.automation.AutomationFlow
-import com.maino.evolve.automation.AutomationFlowCodec
-import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.data.DeviceEvent
 import com.maino.evolve.data.WorkflowRecord
-import com.maino.evolve.engine.SafeFlowExecutionResult
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,21 +19,9 @@ class EvolveDashboardInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test fun dashboardRendersCoreControlsAndOfflineStatus() {
-        val trigger = AutomationNode(type = AutomationBlockType.TRIGGER)
-        val log = AutomationNode(type = AutomationBlockType.LOG_EVENT, config = mapOf("message" to "instrumented local run"))
-        val end = AutomationNode(type = AutomationBlockType.END)
-        val flow = AutomationFlow(
-            id = "instrumented-local-runtime",
-            name = "Instrumented local runtime",
-            nodes = listOf(trigger, log, end),
-            connections = listOf(
-                AutomationConnection(trigger.id, toNodeId = log.id),
-                AutomationConnection(log.id, toNodeId = end.id)
-            )
-        )
-        val workflow = WorkflowRecord(flow.id, flow.name, AutomationFlowCodec.encode(flow), 1L)
-        var localRunRequested = false
+    @Test fun dashboardRendersCoreControlsAndRequestsStudioNavigation() {
+        val workflow = WorkflowRecord("instrumented-workflow", "Instrumented workflow", "TRIGGER:MANUAL\\nRECORD_EVENT\\nEND", 1L)
+        var automationStudioRequested = false
         composeRule.setContent {
             MaterialTheme {
                 EvolveDashboard(
@@ -61,15 +43,7 @@ class EvolveDashboardInstrumentedTest {
                     onTransitionWorkflowStatus = { _, _ -> },
                     onClearHistory = {},
                     onDeleteWorkflow = {},
-                    onSaveAutomationFlow = {},
-                    onRunLocalFlow = { _, _, complete ->
-                        localRunRequested = true
-                        complete(SafeFlowExecutionResult(true, listOf("FLOW END"), emptyMap(), stepsExecuted = 3))
-                    },
-                    onImportAutomationFlow = {},
-                    onExportAutomationFlow = {},
-                    onExportMacroFlow = {},
-                    onExportOriginalFlo = {},
+                    onOpenAutomationStudio = { automationStudioRequested = true },
                     shizukuTerminalState = "NOT_RUNNING",
                     terminalOutput = "No terminal command executed.",
                     rishReady = false,
@@ -87,11 +61,7 @@ class EvolveDashboardInstrumentedTest {
         composeRule.onNodeWithText("EVOLVE ELIGIBLE SAFE POPULATION").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("OPEN AUTOMATION STUDIO").performClick()
-        composeRule.onNodeWithText("RUN LOCAL SAFE FLOW").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("RUN LOCAL SAFE FLOW").performClick()
-        composeRule.onNodeWithText("LOCAL EXECUTION COMPLETED").performScrollTo().assertIsDisplayed()
-        assertTrue(localRunRequested)
-        composeRule.onNodeWithText("CLOSE").performScrollTo().performClick()
+        assertTrue(automationStudioRequested)
         composeRule.onNodeWithText("GENERATE STARTER WORKFLOW").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("CLEAR HISTORY").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("> Real-world automation: disabled").performScrollTo().assertIsDisplayed()
