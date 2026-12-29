@@ -29,7 +29,7 @@ class EvolveSettingsMigrationInstrumentedTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val dataStore = PreferenceDataStoreFactory.create(
-                migrations = { listOf(SharedPreferencesMigration(context, name)) },
+                migrations = listOf(SharedPreferencesMigration(context, name)),
                 scope = scope,
                 produceFile = { dataStoreFile }
             )

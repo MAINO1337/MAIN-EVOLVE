@@ -21,6 +21,7 @@ BOM_MANAGED_MODULES = {
     "androidx.compose.ui:ui-tooling",
     "androidx.compose.ui:ui-test-junit4",
     "androidx.compose.ui:ui-test-manifest",
+    "io.insert-koin:koin-android",
 }
 REQUIRED_MODULES = {
     "androidx.core:core-ktx",
@@ -28,6 +29,9 @@ REQUIRED_MODULES = {
     "androidx.room:room-runtime",
     "dev.rikka.shizuku:api",
     "dev.rikka.shizuku:provider",
+    "io.insert-koin:koin-android",
+    "androidx.navigation:navigation-compose",
+    "androidx.datastore:datastore-preferences",
 }
 
 
