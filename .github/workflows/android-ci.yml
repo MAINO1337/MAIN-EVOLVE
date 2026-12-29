@@ -175,7 +175,7 @@ jobs:
         run: bash scripts/ci/install-android-sdk.sh
       - name: Validate JVM shard runner syntax
         if: steps.pass-check.outputs.reused != 'true'
-        run: bash -n scripts/ci/run-jvm-test-shard.sh
+        run: bash -n scripts/ci/run-jvm-test-shard.sh scripts/ci/install-android-sdk.sh
       - name: Run isolated JVM test shard
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"

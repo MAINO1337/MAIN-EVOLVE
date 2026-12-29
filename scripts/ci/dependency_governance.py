@@ -81,6 +81,21 @@ def verification_checksum_counts(xml_text: str) -> tuple[int, int]:
     return len(artifacts), missing
 
 
+def gradle_wrapper_version(properties_text: str) -> str | None:
+    match = re.search(
+        r"(?m)^distributionUrl=.*gradle-([0-9]+\.[0-9]+\.[0-9]+)-bin\.zip$",
+        properties_text,
+    )
+    return match.group(1) if match else None
+
+
+def gradle_setup_versions(workflow_text: str) -> list[str]:
+    return re.findall(
+        r"(?m)^\s*gradle-version:\s*["']?([0-9]+\.[0-9]+\.[0-9]+)["']?\s*$",
+        workflow_text,
+    )
+
+
 def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     errors: list[str] = []
     summary: dict[str, int] = {}
@@ -186,28 +201,23 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
         errors.append(f"Gradle verification metadata is missing or invalid: {error}")
     summary.update(verified_components=component_count, verified_artifacts=artifact_count)
 
+    workflow_dir = root / ".github/workflows"
     wrapper_path = root / "gradle/wrapper/gradle-wrapper.properties"
     wrapper_text = wrapper_path.read_text(encoding="utf-8") if wrapper_path.exists() else ""
     if not re.search(r"(?m)^distributionSha256Sum=[0-9a-f]{64}$", wrapper_text):
         errors.append("Gradle wrapper must pin a 64-character distributionSha256Sum")
-    wrapper_version_match = re.search(
-        r"(?m)^distributionUrl=.*gradle-([0-9]+\.[0-9]+\.[0-9]+)-bin\.zip$",
-        wrapper_text,
-    )
-    if not wrapper_version_match:
+    wrapper_version = gradle_wrapper_version(wrapper_text)
+    if not wrapper_version:
         errors.append("Gradle wrapper must use an exact x.y.z binary distribution URL")
-        wrapper_version = None
     else:
-        wrapper_version = wrapper_version_match.group(1)
-    if wrapper_version:
         for workflow in sorted((*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml"))):
-            for line_number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
-                match = re.match(r"^\s*gradle-version:\s*[\"']?([0-9]+\.[0-9]+\.[0-9]+)[\"']?\s*$", line)
-                if match and match.group(1) != wrapper_version:
+            for configured_version in gradle_setup_versions(workflow.read_text(encoding="utf-8")):
+                if configured_version != wrapper_version:
                     errors.append(
-                        f"{workflow.relative_to(root)}:{line_number} Gradle setup {match.group(1)} "
-                        f"does not match wrapper {wrapper_version}"
+                        f"{workflow.relative_to(root)} uses Gradle {configured_version}; "
+                        f"wrapper is pinned to {wrapper_version}"
                     )
+
     for build_file in (root / "build.gradle.kts", root / "app/build.gradle.kts"):
         if build_file.exists():
             source = build_file.read_text(encoding="utf-8")
@@ -221,7 +231,6 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
             errors.append(f"Dependabot configuration is missing {ecosystem} updates")
 
     pinned_actions = total_actions = 0
-    workflow_dir = root / ".github/workflows"
     for workflow in sorted((*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml"))):
         for line_number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
             match = re.match(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", line)
