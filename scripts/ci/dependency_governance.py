@@ -120,6 +120,8 @@ def compose_bom_lock_errors(lock_entries: list[str], expected_version: str | Non
         "implementationDependenciesMetadata",
         "releaseCompileClasspath",
         "releaseRuntimeClasspath",
+        "releaseUnitTestCompileClasspath",
+        "releaseUnitTestRuntimeClasspath",
     }
     expected_configs = {
         configuration
@@ -237,6 +239,8 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     kotlin_metadata_configs = {
         "androidTestImplementationDependenciesMetadata",
         "implementationDependenciesMetadata",
+        "releaseUnitTestCompileClasspath",
+        "releaseUnitTestRuntimeClasspath",
     }
     kotlin_stdlib_current = next(
         (

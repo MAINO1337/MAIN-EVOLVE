@@ -59,14 +59,14 @@ class DependencyGovernanceTests(unittest.TestCase):
         self.assertEqual(verification_checksum_counts(valid), (1, 0))
         self.assertEqual(verification_checksum_counts(missing), (1, 1))
 
-    def test_compose_bom_lock_allows_isolated_test_graph_version(self):
+    def test_compose_bom_lock_allows_isolated_non_app_graph_version(self):
         entries = [
             "androidx.compose:compose-bom:2026.12.00="
             "androidTestImplementationDependenciesMetadata,debugCompileClasspath,"
             "debugRuntimeClasspath,implementationDependenciesMetadata,"
-            "releaseCompileClasspath,releaseRuntimeClasspath",
-            "androidx.compose:compose-bom:2024.12.01="
-            "releaseUnitTestCompileClasspath,releaseUnitTestRuntimeClasspath",
+            "releaseCompileClasspath,releaseRuntimeClasspath,releaseUnitTestCompileClasspath,"
+            "releaseUnitTestRuntimeClasspath",
+            "androidx.compose:compose-bom:2024.12.01=unrelatedFixtureClasspath",
         ]
         self.assertEqual(compose_bom_lock_errors(entries, "2026.12.00"), [])
 
@@ -75,7 +75,8 @@ class DependencyGovernanceTests(unittest.TestCase):
             "androidx.compose:compose-bom:2026.12.00="
             "androidTestImplementationDependenciesMetadata,debugCompileClasspath,"
             "debugRuntimeClasspath,implementationDependenciesMetadata,"
-            "releaseCompileClasspath,releaseRuntimeClasspath",
+            "releaseCompileClasspath,releaseRuntimeClasspath,releaseUnitTestCompileClasspath,"
+            "releaseUnitTestRuntimeClasspath",
             "androidx.compose:compose-bom:2024.12.01=debugCompileClasspath",
         ]
         self.assertEqual(
