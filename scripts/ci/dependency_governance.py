@@ -96,6 +96,56 @@ def gradle_setup_versions(workflow_text: str) -> list[str]:
     )
 
 
+def compose_bom_lock_errors(lock_entries: list[str], expected_version: str | None) -> list[str]:
+    """Validate the catalog BOM on app build configurations without conflating isolated test graphs."""
+    errors: list[str] = []
+    bom_entries = [
+        line for line in lock_entries
+        if line.startswith("androidx.compose:compose-bom:")
+    ]
+    if not expected_version or not bom_entries:
+        return ["Compose BOM lock must contain the version catalog compose-bom version"]
+
+    expected_entries = [
+        line for line in bom_entries
+        if line.split("=", 1)[0].rsplit(":", 1)[-1] == expected_version
+    ]
+    if not expected_entries:
+        return ["Compose BOM lock must contain the version catalog compose-bom version"]
+
+    required_app_configs = {
+        "androidTestImplementationDependenciesMetadata",
+        "debugCompileClasspath",
+        "debugRuntimeClasspath",
+        "implementationDependenciesMetadata",
+        "releaseCompileClasspath",
+        "releaseRuntimeClasspath",
+    }
+    expected_configs = {
+        configuration
+        for line in expected_entries
+        for configuration in line.split("=", 1)[1].split(",")
+    }
+    missing_configs = required_app_configs - expected_configs
+    if missing_configs:
+        errors.append(
+            "Compose BOM catalog version is missing app configurations: "
+            + ", ".join(sorted(missing_configs))
+        )
+
+    for line in bom_entries:
+        if line in expected_entries:
+            continue
+        configurations = set(line.split("=", 1)[1].split(","))
+        conflicts = configurations & required_app_configs
+        if conflicts:
+            errors.append(
+                "non-catalog Compose BOM version is locked to app configurations: "
+                + ", ".join(sorted(conflicts))
+            )
+    return errors
+
+
 def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     errors: list[str] = []
     summary: dict[str, int] = {}
@@ -182,15 +232,7 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
             errors.append(f"dependency lockfile is missing required direct dependency {module}")
     summary["locked_dependencies"] = len(lock_entries)
     compose_bom_version = versions.get("compose-bom")
-    compose_bom_locks = [
-        line for line in lock_entries
-        if line.startswith("androidx.compose:compose-bom:")
-    ]
-    if not compose_bom_version or not compose_bom_locks or any(
-        line.split("=", 1)[0].rsplit(":", 1)[-1] != compose_bom_version
-        for line in compose_bom_locks
-    ):
-        errors.append("Compose BOM lock entries must match the version catalog compose-bom version")
+    errors.extend(compose_bom_lock_errors(lock_entries, compose_bom_version))
 
     kotlin_metadata_configs = {
         "androidTestImplementationDependenciesMetadata",

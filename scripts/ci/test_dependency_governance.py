@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dependency_governance import (
     action_ref_is_pinned,
+    compose_bom_lock_errors,
     dynamic_catalog_versions,
     gradle_setup_versions,
     gradle_wrapper_version,
@@ -57,6 +58,37 @@ class DependencyGovernanceTests(unittest.TestCase):
           </component></components></verification-metadata>"""
         self.assertEqual(verification_checksum_counts(valid), (1, 0))
         self.assertEqual(verification_checksum_counts(missing), (1, 1))
+
+    def test_compose_bom_lock_allows_isolated_test_graph_version(self):
+        entries = [
+            "androidx.compose:compose-bom:2026.12.00="
+            "androidTestImplementationDependenciesMetadata,debugCompileClasspath,"
+            "debugRuntimeClasspath,implementationDependenciesMetadata,"
+            "releaseCompileClasspath,releaseRuntimeClasspath",
+            "androidx.compose:compose-bom:2024.12.01="
+            "releaseUnitTestCompileClasspath,releaseUnitTestRuntimeClasspath",
+        ]
+        self.assertEqual(compose_bom_lock_errors(entries, "2026.12.00"), [])
+
+    def test_compose_bom_lock_rejects_stale_version_on_app_classpath(self):
+        entries = [
+            "androidx.compose:compose-bom:2026.12.00="
+            "androidTestImplementationDependenciesMetadata,debugRuntimeClasspath,"
+            "implementationDependenciesMetadata,releaseCompileClasspath,releaseRuntimeClasspath",
+            "androidx.compose:compose-bom:2024.12.01=debugCompileClasspath",
+        ]
+        self.assertEqual(
+            compose_bom_lock_errors(entries, "2026.12.00"),
+            ["non-catalog Compose BOM version is locked to app configurations: debugCompileClasspath"],
+        )
+
+    def test_compose_bom_lock_requires_catalog_version(self):
+        self.assertTrue(
+            compose_bom_lock_errors(
+                ["androidx.compose:compose-bom:2024.12.01=releaseRuntimeClasspath"],
+                "2026.12.00",
+            )
+        )
 
     def test_current_repository_dependency_governance_passes(self):
         root = Path(__file__).resolve().parents[2]
