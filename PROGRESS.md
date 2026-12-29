@@ -1,9 +1,37 @@
 # MAINO EVOLVE — Persistent Engineering Progress Register
 
-Last verified: 2026-12-27 03:38 SAST — Branch CI run 52018875255 and Android 14 instrumentation run 52018875138 on `e8c0b8b7026fb6f0799cf61ff2ee7651bf953336` (both completed / success)
+Last verified: 2026-12-29 05:07 SAST — Phase 2 exact-head Branch CI run 52395174053 and Android 14 instrumentation run 52395174104 on `cf955cf38fd46d4d3c9bd158de773b30725b63ee` (both completed / success).
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
+
+## 2026-12-29 — A-to-Z remediation Phases 1 and 2 verified
+
+### Phase 1 — PR #83 Shizuku lifecycle and Android 14 instrumentation
+
+- PR #83 remains open and unmerged on exact head `a3bbbdda312fdaff6b9b62de33c45c7e3104a74b`; main remains `4478561047520dc1aaa75de2518c05c6cbc09fe7`. This 76-commit PR is not merged; explicit user approval is required before merging it.
+- Exact-head Branch CI [52389873876](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52389873876) and Android instrumentation [52389873871](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52389873871) completed successfully. Both reused the exact source/config-fingerprinted pass from the immediately preceding code-bearing head because the only later commit `a3bbbdda` changed `PROGRESS.md` and `docs/REMEDIATION_PLAN.md`; no application or instrumentation source changed.
+- The underlying full Android 14 run [52388573402](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573402), on code head `35f9d694d3e508ff9cd339a235f2899fe3ddc35f`, executed 28 instrumentation tests: 0 failures, 0 errors, 0 skips. All seven Shizuku integration tests passed.
+- Artifact [18090165165](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52388573402/artifacts/18090165165), SHA-256 `bac66c2e62fa9a952e3a5a8b6c34034b7b1b92587d74ef2178087bc944bc0990`, was downloaded and inspected. It records official Shizuku Manager authorization, revocation and re-grant; PackageManager state changed from granted to denied and back to granted; EVOLVE stopped on revocation; Shizuku server PID 2258 survived; a fresh EVOLVE process entered permission-required fallback while permission remained denied; and a new EVOLVE process recovered the production UserService Binder after official Manager re-grant. Four focused direct AndroidJUnitRunner sessions passed, including initial authorization, re-grant, fresh-process fallback and Binder recovery.
+- The Android 14 emulator evidence does not establish compatibility on the physical HONOR GFY-LX2. Physical-device validation remains outstanding.
+
+### Phase 2 — dependency and build integrity foundation (PR #93)
+
+- PR #93 exact head: `cf955cf38fd46d4d3c9bd158de773b30725b63ee`; branch `remediation/phase-2-dependency-governance-20261228`; base/main `4478561047520dc1aaa75de2518c05c6cbc09fe7`. PR remains open and unmerged pending final integration.
+- Branch CI [52395174053](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52395174053): **completed / success** on the exact head. Preflight passed **39 Python regression tests**. Dependency governance passed with 15 version entries, 5 plugin aliases, 23 library aliases, 265 locked dependencies, 443 verified components, 797 SHA-256-verified artifacts and **53/53 immutable workflow action references**. All branch CI jobs, including Android lint, five JVM shards, aggregate JVM/Gradle gate and branch verdict, passed.
+- Android 14 instrumentation [52395174104](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52395174104): **completed / success** on the exact head. Artifact [18092955249](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52395174104/artifacts/18092955249) was downloaded and inspected: **15 tests, 0 failures, 0 errors, 0 skips** on emulator-5554 / Android 14.
+- Phase 2 centralizes the existing plugin/library versions in `gradle/libs.versions.toml`, enables app dependency locking, commits `app/gradle.lockfile` and SHA-256 `gradle/verification-metadata.xml`, pins the Gradle 8.9 distribution checksum, validates the wrapper, pins workflow actions to immutable SHAs and configures free weekly Dependabot Gradle/GitHub Actions updates. The temporary metadata bootstrap workflow was removed after metadata generation. Existing Android/AGP/Kotlin/KSP/Room/Compose/Shizuku versions were preserved; no Room schema or runtime behavior was changed.
+- An earlier Phase 2 CI failure on head `d5e9c828e721a561255d350ec64d6052919ef0ef` exposed a malformed inline-dependency regex in the new governance validator. It was repaired, covered by a regression test, and the corrected validator passed on exact final head `cf955cf`. The earlier failure remains in Actions history; it was not hidden or retried as a pass.
+- CI/build governance work earns no product points. Verified product score remains **54/100**: Core/DB 12/20, Engine/Flow 15/25, AI/Observe 10/20, Interop 6/15, UI/UX 6/10, CI/Tests/APK 5/10.
+
+### Current gates and blockers
+
+- Phase 0 baseline: complete on the previously recorded exact-main verification.
+- Phase 1: exact-head CI green; PR #83 remains unmerged by explicit-approval rule.
+- Phase 2: exact-head Branch CI and Android 14 instrumentation green on `cf955cf`; integration is pending.
+- Phase 3 is the next A-to-Z priority: inspect current Gradle/AGP/Kotlin/KSP compatibility, select a tested toolchain upgrade, and verify on an isolated branch without changing PR #83 or active jobs.
+- No production-signed APK, release pipeline, or physical HONOR GFY-LX2 validation is proven.
+
 
 ## 2026-12-27 — PR #82 post-merge main verification completed
 
