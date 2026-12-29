@@ -170,7 +170,7 @@ jobs:
         with:
           validate-wrappers: true
           gradle-version: "9.8.1"
-      - name: Install Android SDK platform 37 and Build Tools 36
+      - name: Install Android SDK platform 37.0 and Build Tools 36
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/install-android-sdk.sh
       - name: Validate JVM shard runner syntax
@@ -327,7 +327,7 @@ jobs:
         with:
           validate-wrappers: true
           gradle-version: "9.8.1"
-      - name: Install Android SDK platform 37 and Build Tools 36
+      - name: Install Android SDK platform 37.0 and Build Tools 36
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/install-android-sdk.sh
       - name: Checkout instrumentation runner from exact target commit
@@ -513,7 +513,7 @@ jobs:
         with:
           validate-wrappers: true
           gradle-version: "9.8.1"
-      - name: Install Android SDK platform 37 and Build Tools 36
+      - name: Install Android SDK platform 37.0 and Build Tools 36
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/install-android-sdk.sh
       - name: Run Android debug lint
@@ -696,7 +696,7 @@ jobs:
         with:
           validate-wrappers: true
           gradle-version: "9.8.1"
-      - name: Install Android SDK platform 37 and Build Tools 36
+      - name: Install Android SDK platform 37.0 and Build Tools 36
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/install-android-sdk.sh
       - name: Assemble debug APK after every branch verification passes
