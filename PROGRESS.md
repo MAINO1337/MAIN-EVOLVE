@@ -1,4 +1,43 @@
-Last verified: 2026-12-29 23:17 SAST — Phase 4 merge commit `061954ad12a44cc0c612a0ca97a324931839520b`; post-merge Branch CI [52614792644](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52614792644) and Android 14 instrumentation [52614792338](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52614792338) both completed / success; Android artifact inspected.
+Last verified: 2026-12-29 23:52 SAST — Phase 5 merge commit `51280bcaa1dda424f58e5cf949e56d60dd8bd764`; post-merge Branch CI [52621046152](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52621046152) and Android 14 instrumentation [52621046228](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52621046228) both completed / success; Android artifact inspected.
+
+Repository: MAINO1337/MAIN-EVOLVE
+Target: HONOR GFY-LX2 / Android 14
+Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
+
+## 2026-12-29 — Phase 5 merged and post-merge main verified
+
+- PR #106, `refactor(ui): centralize Material 3 theme and visual tokens`, was merged by squash after exact-head review and verification. It contained 5 focused commits and 5 changed files. Merge commit and main SHA at this checkpoint: `51280bcaa1dda424f58e5cf949e56d60dd8bd764`.
+- Exact PR head `bdaf46b166abbd0d829efe53784e4aa5ca5fb249`: Branch CI [52619497558](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52619497558) completed / success; all nine jobs passed. Preflight passed 46 Python tests and dependency governance passed with 473 locked dependencies, 820 verified components, 1,423 SHA-256-verified artifacts and 53/53 immutable workflow action references.
+- Exact PR head Android 14 instrumentation [52619497465](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52619497465) completed / success. Artifact [18186533132](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52619497465/artifacts/18186533132) was downloaded and inspected: **18 tests, 0 failures, 0 errors, 0 skipped**.
+- Post-merge main Branch CI [52621046152](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52621046152) completed / success on exact merge SHA `51280bcaa1dda424f58e5cf949e56d60dd8bd764`; all nine jobs passed.
+- Post-merge main Android 14 instrumentation [52621046228](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52621046228) completed / success on exact merge SHA. Artifact [18187535664](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52621046228/artifacts/18187535664) was downloaded and inspected: **18 tests, 0 failures, 0 errors, 0 skipped**.
+- Centralized the existing visual language in `ui/theme/EvolveTheme.kt`: 15 semantic palette colors, dark Material 3 color roles, typography, shape tokens and the 9–13sp diagnostic/workflow type scale. Dashboard and Automation Studio no longer define local hard-coded color or font-size literals. MainActivity applies the same theme across both Navigation destinations.
+- Existing color values were retained. WCAG contrast was measured for existing foreground tokens against the four dark surfaces; lowest observed ratio was 5.40:1 (muted text on elevated surface). Instrumentation asserts primary/surface roles, body typography, preserved default text-style metrics and medium shape.
+- No Room schema, persistence, workflow execution, Shizuku/Rish, observation, permissions or background-service behaviour changed. No new dependencies. Phase 5 is presentation infrastructure and adds **0 product points**.
+- Product score remains **54/100**: Core/DB 12/20 (60%); Engine/Flow 15/25 (60%); AI/Observe 10/20 (50%); Interop (.flo/MacroDroid/Shizuku) 6/15 (40%); UI/UX 6/10 (60%); CI/Tests/APK 5/10 (50%). No points awarded for architecture/theme-only changes or CI.
+- PR #83 remains open and unmerged: 85 commits, head `a3bbbdda312fdaff6b9b62de33c45c7e3104a74b`, base `4478561047520dc1aaa75de2518c05c6cbc09fe7`. Its Shizuku lifecycle proof remains on its own PR head; integration requires deliberate reconciliation with current main and explicit user approval. Do not merge PR #83.
+- Open PR count at this checkpoint: 68.
+
+## 2026-12-29 — Recovering Dependabot PR #101 dependency verification failure
+
+- PR #101 (`org.json:json` 20261213) exact failing head `ec8338e7ddad98526e96ba580085ea2b68129781` failed Branch CI [52615336679](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52615336679); Android instrumentation [52615336620](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52615336620) passed.
+- Root cause was exact and limited: `gradle/verification-metadata.xml` lacked SHA-256 verification entries for `json-20261213.jar` and `json-20261213.pom`. The Gradle lockfile already correctly resolved `org.json:json:20261213`; no lockfile edit was needed.
+- An isolated repair branch generated dependency verification metadata by running the complete debug/release build, debug/release unit tests, Android test APK build and debug/release lint with Gradle 9.8.1. Bootstrap run [52621451069](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52621451069) completed / success; artifact [18188345040](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52621451069/artifacts/18188345040) inspected. The generated metadata contains the exact two missing artifacts and Gradle-computed SHA-256 values.
+- Only `gradle/verification-metadata.xml` was committed to the Dependabot branch, as commit `5316886a800968b0b94fcb58feb9ec6ac86f9152`. The lockfile remains byte-identical. Exact-head Branch CI [52622338862](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52622338862) and Android instrumentation [52622338793](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52622338793) are queued/in progress at this checkpoint; do not claim PR #101 recovered until both gates complete successfully.
+- The isolated bootstrap branch is separate from main and the Dependabot PR; its temporary workflow is not part of main or PR #101.
+
+### Current A-to-Z state
+
+- Phases 0–5: implementation and required gates verified. Phases 2–5 are integrated into main. Phase 1 Shizuku lifecycle evidence remains on PR #83 and is not integrated pending reconciliation and explicit approval.
+- Phase 6 is next: add ktlint, Detekt and kotlinx-serialization with explicit plugin/library versions, dependency locks and SHA-256 verification metadata; add focused lint/static-analysis/serialization regression tests. Do not change existing serialized formats or persisted Room data without compatibility/migration coverage.
+- Phase 7: security/Rish/docs/permissions; Phase 8: testing power-up; Phase 9: WorkManager/performance; Phase 10: signed release pipeline.
+- Production signing and physical HONOR GFY-LX2 validation remain outstanding.
+
+### Next three engineering priorities
+
+1. HIGH — Phase 6 ktlint, Detekt and kotlinx-serialization with exact-head Branch CI and Android 14 verification.
+2. MEDIUM — refresh PR #101 exact-head Branch CI and Android 14 runs; if both pass, complete compatibility review before merging the dependency update.
+3. LOW — reconcile PR #83's 85-commit Shizuku stack with current main, refresh lifecycle evidence and obtain explicit merge approval.
 
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
