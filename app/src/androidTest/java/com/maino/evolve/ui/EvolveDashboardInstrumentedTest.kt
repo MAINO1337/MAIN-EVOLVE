@@ -20,7 +20,7 @@ class EvolveDashboardInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test fun dashboardRendersCoreControlsAndRequestsStudioNavigation() {
-        val workflow = WorkflowRecord("instrumented-workflow", "Instrumented workflow", "TRIGGER:MANUAL\\nRECORD_EVENT\\nEND", 1L)
+        val workflow = WorkflowRecord("instrumented-workflow", "Instrumented workflow", "TRIGGER:MANUAL\nRECORD_EVENT\nEND", 1L)
         var automationStudioRequested = false
         composeRule.setContent {
             MaterialTheme {
