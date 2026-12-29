@@ -210,7 +210,7 @@ jobs:
             }
       - name: Upload unit and Gradle-check reports
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gradle-check-reports-${{ matrix.suite.id }}-${{ strategy.job-index }}
           path: |
@@ -398,7 +398,7 @@ jobs:
             }
       - name: Upload instrumentation reports and diagnostics
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instrumentation-reports-${{ strategy.job-index }}
           path: |
@@ -550,7 +550,7 @@ jobs:
             }
       - name: Upload lint reports
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lint-reports-${{ strategy.job-index }}
           path: app/build/reports/lint-results*
@@ -702,7 +702,7 @@ jobs:
       - name: Assemble debug APK after every branch verification passes
         run: gradle --build-cache --parallel --max-workers=2 assembleDebug --stacktrace
       - name: Upload verified debug APK
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: maino-evolve-debug-apk
           path: app/build/outputs/apk/debug/*.apk
