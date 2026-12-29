@@ -192,6 +192,26 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     ):
         errors.append("Compose BOM lock entries must match the version catalog compose-bom version")
 
+    kotlin_metadata_configs = {
+        "androidTestImplementationDependenciesMetadata",
+        "implementationDependenciesMetadata",
+    }
+    kotlin_stdlib_current = next(
+        (
+            line for line in lock_entries
+            if line.startswith("org.jetbrains.kotlin:kotlin-stdlib:2.5.0=")
+        ),
+        "",
+    )
+    kotlin_stdlib_current_configs = set(kotlin_stdlib_current.split("=", 1)[1].split(",")) if kotlin_stdlib_current else set()
+    if not kotlin_metadata_configs.issubset(kotlin_stdlib_current_configs):
+        errors.append("Kotlin 2.5.0 lock must cover app dependency metadata configurations under AGP 9")
+    for line in lock_entries:
+        if line.startswith("org.jetbrains.kotlin:kotlin-stdlib:") and not line.startswith("org.jetbrains.kotlin:kotlin-stdlib:2.5.0="):
+            configs = set(line.split("=", 1)[1].split(","))
+            if configs & kotlin_metadata_configs:
+                errors.append("stale Kotlin stdlib lock remains on an app dependency metadata configuration")
+
     verification_path = root / "gradle/verification-metadata.xml"
     try:
         verification_text = verification_path.read_text(encoding="utf-8")
