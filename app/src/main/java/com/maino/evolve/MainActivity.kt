@@ -17,7 +17,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.maino.evolve.presentation.EvolveViewModel
+import com.maino.evolve.ui.AutomationStudio
+import org.koin.androidx.viewmodel.ext.android.viewModel
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -56,15 +62,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    private var observationEnabled by mutableStateOf(false)
-    private var appActivityObservationEnabled by mutableStateOf(false)
-    private var usageAccessGranted by mutableStateOf(false)
+    private val evolveViewModel: EvolveViewModel by viewModel()
     private var shizukuState by mutableStateOf(ShizukuTerminal().state().name)
     private var terminalOutput by mutableStateOf("No terminal command executed.")
     private var rishOutput by mutableStateOf("Rish is not configured.")
     private var rishReady by mutableStateOf(false)
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (observationEnabled) {
+        if (evolveViewModel.uiState.value.observationEnabled) {
             if (!granted) Toast.makeText(this, "Notifications are disabled. Observation can still be stopped from the app switch.", Toast.LENGTH_LONG).show()
             startObservationService()
         }
@@ -75,75 +79,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val settingsPreferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
-        observationEnabled = settingsPreferences.getBoolean("observation_enabled", false)
-        appActivityObservationEnabled = settingsPreferences.getBoolean("app_activity_observation_enabled", false)
-        usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
-        val database = EvolveDatabase.getInstance(applicationContext)
-        val eventRepository = EventRepository(database.eventDao())
-        val workflowRepository = WorkflowRepository(database.workflowDao())
-        val runJournal = WorkflowRunJournal(database.workflowRunDao())
-        val runRecovery = CompletableDeferred<Result<Unit>>()
-        lifecycleScope.launch(Dispatchers.IO) {
-            val recovery = try {
-                runJournal.recoverInterrupted()
-                runJournal.prune()
-                Result.success(Unit)
-            } catch (cancelled: CancellationException) {
-                runRecovery.cancel(cancelled)
-                throw cancelled
-            } catch (failure: Exception) {
-                Result.failure(failure)
-            }
-            runRecovery.complete(recovery)
-        }
-        val approvedDispatcher = ApprovedWorkflowDispatcher(
-            runtimeProvider = { flow ->
-                AutomationFlowRuntime(
-                    actionDispatcher = AutomationRuntimeActionDispatcher { node, _ ->
-                        if (node.type == AutomationBlockType.LOG_EVENT) {
-                            val message = (node.config["message"] ?: node.title).take(500)
-                            eventRepository.record(
-                                type = "WORKFLOW_RUNTIME_LOG",
-                                source = "AUTOMATION_STUDIO",
-                                summary = message,
-                                attributes = flow.id
-                            )
-                            RuntimeActionResult(true, "Local event saved to history.")
-                        } else {
-                            RuntimeActionResult(
-                                false,
-                                "No approved local provider handles ${node.type.name}; device and external actions are blocked."
-                            )
-                        }
-                    }
-                )
-            },
-            journal = object : WorkflowExecutionJournal {
-                override suspend fun begin(workflowId: String, workflowName: String, trigger: String): String =
-                    runJournal.begin(workflowId, workflowName, trigger)
-
-                override suspend fun finish(
-                    runId: String,
-                    state: WorkflowRunTerminalState,
-                    trace: List<String>,
-                    blockedReason: String?
-                ) {
-                    runJournal.finish(
-                        id = runId,
-                        state = when (state) {
-                            WorkflowRunTerminalState.COMPLETED -> WorkflowRunRecord.COMPLETED
-                            WorkflowRunTerminalState.BLOCKED -> WorkflowRunRecord.BLOCKED
-                            WorkflowRunTerminalState.CANCELLED -> WorkflowRunRecord.CANCELLED
-                        },
-                        trace = trace,
-                        blockedReason = blockedReason
-                    )
-                }
-            }
-        )
-        val genomeRepository = GenomeRepository(database.genomeDao())
-        lifecycleScope.launch { eventRepository.pruneExpired() }
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        rishReady = RishBridge.isReady(this)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         rishReady = RishBridge.isReady(this)
         var pendingExportText by mutableStateOf<String?>(null)
@@ -169,7 +106,7 @@ class MainActivity : ComponentActivity() {
                     val (filename, bytes) = imported.getOrThrow()
                     when (val result = AutomationImportService.import(filename, bytes)) {
                         is AutomationImportResult.NativeFlow -> {
-                            workflowRepository.saveFlow(result.flow)
+                            evolveViewModel.saveAutomationFlow(result.flow)
                             Toast.makeText(this@MainActivity, "Imported: ${result.flow.name}", Toast.LENGTH_LONG).show()
                         }
                         is AutomationImportResult.AutomateFloRecognized -> {
@@ -226,7 +163,7 @@ class MainActivity : ComponentActivity() {
                                 sourceFormat = "LLAMALAB_FLO_OPAQUE",
                                 sourceVersion = result.header.version.toString()
                             )
-                            workflowRepository.saveFlow(flow)
+                            evolveViewModel.saveAutomationFlow(flow)
                             val importMessage = when {
                                 translated != null -> "Imported editable .flo graph: ${translated.convertedCount} native, ${translated.opaqueCount} opaque block(s). Original binary preserved." +
                                     if (translated.warnings.isEmpty()) "" else " ${translated.warnings.size} compatibility warning(s) retained."
@@ -304,168 +241,140 @@ class MainActivity : ComponentActivity() {
                 pendingExportBytes = null
             }
 
-            val events by eventRepository.observeRecentEvents().collectAsState(initial = emptyList())
-            val learningEvents by eventRepository.observeLearningEvents().collectAsState(initial = emptyList())
-            val totalEventCount by eventRepository.observeEventCount().collectAsState(initial = 0)
-            val workflows by workflowRepository.observeWorkflows().collectAsState(initial = emptyList())
-            val genomes by genomeRepository.observeRecent().collectAsState(initial = emptyList())
-            val runHistory by runJournal.observeRecent().collectAsState(initial = emptyList())
+            val uiState by evolveViewModel.uiState.collectAsStateWithLifecycle()
+            val navController = rememberNavController()
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF39D5C8),
                 secondary = Color(0xFF64B5F6),
                 background = Color(0xFF080D12),
                 surface = Color(0xFF101820)
             )) {
-                EvolveDashboard(
-                    events = events,
-                    learningEvents = learningEvents,
-                    totalEventCount = totalEventCount,
-                    workflows = workflows,
-                    genomes = genomes,
-                    runtimeRunHistory = runHistory,
-                    onEvolve = { lifecycleScope.launch { genomeRepository.evolveFromDrafts(workflows) } },
-                    observationEnabled = observationEnabled,
-                    onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
-                    appActivityObservationEnabled = appActivityObservationEnabled,
-                    usageAccessGranted = usageAccessGranted,
-                    onAppActivityObservationToggle = { enabled -> updateAppActivityObservation(enabled) },
-                    onRequestUsageAccess = { requestUsageAccess() },
-                    onCreateWorkflow = {
-                        lifecycleScope.launch { workflowRepository.createStarterWorkflow() }
-                    },
-                    onSaveOpportunity = { name, steps, purpose ->
-                        lifecycleScope.launch {
-                            workflowRepository.saveInferredDraft(name, steps, purpose)
-                                .onFailure { Toast.makeText(this@MainActivity, "Draft rejected: ${it.message}", Toast.LENGTH_LONG).show() }
-                        }
-                    },
-                    onUpdateInferredDraft = { id, name, steps, purpose ->
-                        lifecycleScope.launch {
-                            workflowRepository.updateInferredDraft(id, name, steps, purpose)
-                                .onFailure { Toast.makeText(this@MainActivity, "Draft update rejected: ${it.message}", Toast.LENGTH_LONG).show() }
-                        }
-                    },
-                    onTransitionWorkflowStatus = { id, status ->
-                        lifecycleScope.launch {
-                            workflowRepository.transitionStatus(id, status)
-                                .onFailure { Toast.makeText(this@MainActivity, "Workflow status not changed: ${it.message}", Toast.LENGTH_LONG).show() }
-                                .onSuccess { Toast.makeText(this@MainActivity, "Workflow status: $status", Toast.LENGTH_SHORT).show() }
-                        }
-                    },
-                    onSaveAutomationFlow = { flow ->
-                        lifecycleScope.launch { workflowRepository.saveFlow(flow) }
-                    },
-                    onRunLocalFlow = { flow, variables, onComplete ->
-                        lifecycleScope.launch {
-                            val recovery = runRecovery.await()
-                            if (recovery.isFailure) {
-                                val reason = "Run history recovery failed: ${recovery.exceptionOrNull()?.message ?: "unknown error"}"
-                                onComplete(
-                                    com.maino.evolve.engine.SafeFlowExecutionResult(
-                                        completed = false,
-                                        trace = listOf("BLOCKED: $reason"),
-                                        variables = variables,
-                                        blockedReason = reason
+                NavHost(navController = navController, startDestination = "dashboard") {
+                    composable("dashboard") {
+                        EvolveDashboard(
+                            events = uiState.events,
+                            learningEvents = uiState.learningEvents,
+                            totalEventCount = uiState.totalEventCount,
+                            workflows = uiState.workflows,
+                            genomes = uiState.genomes,
+                            runtimeRunHistory = uiState.runtimeRunHistory,
+                            onEvolve = { evolveViewModel.evolveFromCurrentDrafts() },
+                            observationEnabled = uiState.observationEnabled,
+                            onObservationToggle = { enabled -> updateObservationEnabled(enabled) },
+                            appActivityObservationEnabled = uiState.appActivityObservationEnabled,
+                            usageAccessGranted = uiState.usageAccessGranted,
+                            onAppActivityObservationToggle = { enabled -> updateAppActivityObservation(enabled) },
+                            onRequestUsageAccess = { requestUsageAccess() },
+                            onCreateWorkflow = {
+                                lifecycleScope.launch { evolveViewModel.createStarterWorkflow() }
+                            },
+                            onSaveOpportunity = { name, steps, purpose ->
+                                lifecycleScope.launch {
+                                    evolveViewModel.saveInferredDraft(name, steps, purpose)
+                                        .onFailure { Toast.makeText(this@MainActivity, "Draft rejected: ${it.message}", Toast.LENGTH_LONG).show() }
+                                }
+                            },
+                            onUpdateInferredDraft = { id, name, steps, purpose ->
+                                lifecycleScope.launch {
+                                    evolveViewModel.updateInferredDraft(id, name, steps, purpose)
+                                        .onFailure { Toast.makeText(this@MainActivity, "Draft update rejected: ${it.message}", Toast.LENGTH_LONG).show() }
+                                }
+                            },
+                            onTransitionWorkflowStatus = { id, status ->
+                                lifecycleScope.launch {
+                                    evolveViewModel.transitionWorkflowStatus(id, status)
+                                        .onFailure { Toast.makeText(this@MainActivity, "Workflow status not changed: ${it.message}", Toast.LENGTH_LONG).show() }
+                                        .onSuccess { Toast.makeText(this@MainActivity, "Workflow status: $status", Toast.LENGTH_SHORT).show() }
+                                }
+                            },
+                            onOpenAutomationStudio = { navController.navigate("automation") },
+                            onClearHistory = {
+                                updateObservationEnabled(false)
+                                lifecycleScope.launch { evolveViewModel.clearHistory() }
+                            },
+                            onDeleteWorkflow = { id ->
+                                lifecycleScope.launch { evolveViewModel.deleteWorkflow(id) }
+                            },
+                            shizukuTerminalState = shizukuState,
+                            terminalOutput = terminalOutput,
+                            rishReady = rishReady,
+                            rishOutput = rishOutput,
+                            onInstallRishScript = { rishScriptLauncher.launch(arrayOf("*/*")) },
+                            onInstallRishDex = { rishDexLauncher.launch(arrayOf("*/*")) },
+                            onRunRishCommand = { command ->
+                                lifecycleScope.launch {
+                                    rishOutput = "Running through Rish: " + command
+                                    val result = RishBridge.run(this@MainActivity, command)
+                                    rishOutput = result.fold(
+                                        { "EXIT " + it.exitCode + "\n" + it.output },
+                                        { "ERROR: " + it.message }
                                     )
-                                )
-                                return@launch
+                                }
+                            },
+                            onRunTerminalCommand = { command ->
+                                lifecycleScope.launch {
+                                    terminalOutput = "Running: " + command
+                                    val result = ShizukuTerminal().runRaw(this@MainActivity, command)
+                                    terminalOutput = result.fold(
+                                        { "EXIT " + it.exitCode + "\n" + it.output },
+                                        { "ERROR: " + it.message }
+                                    )
+                                }
+                            },
+                            onRequestShizukuPermission = {
+                                runCatching { ShizukuTerminal().requestPermission() }
+                                    .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
                             }
-                            val storedWorkflow = workflowRepository.getById(flow.id)
-                            val request = WorkflowAdmissionRequest(
-                                workflowId = flow.id,
-                                lifecycleStatus = storedWorkflow?.status ?: "DRAFT",
-                                manualInvocation = true,
-                                triggerEnabled = false,
-                                triggerMatched = false,
-                                nowMillis = System.currentTimeMillis(),
-                                userApprovalCurrent = true
-                            )
-                            val dispatch = approvedDispatcher.dispatch(
-                                request = request,
-                                flow = flow,
-                                trigger = "MANUAL",
-                                initialVariables = variables
-                            )
-                            val result = dispatch.execution ?: com.maino.evolve.engine.SafeFlowExecutionResult(
-                                completed = false,
-                                trace = listOf("BLOCKED: ${dispatch.throttleReason ?: dispatch.admission.reason}"),
-                                variables = variables,
-                                blockedReason = dispatch.throttleReason ?: dispatch.admission.reason
-                            )
-                            onComplete(result)
-                        }
-                    },
-                    onImportAutomationFlow = { importLauncher.launch(arrayOf("*/*")) },
-                    onExportAutomationFlow = { flow ->
-                        pendingExportText = AutomationFlowCodec.encode(flow)
-                        pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".maino.json"
-                        exportLauncher.launch(pendingExportFilename)
-                    },
-                    onExportMacroFlow = { flow ->
-                        pendingExportText = MacroDroidStyleAdapter.exportMacroJson(flow)
-                        pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".macro.json"
-                        exportLauncher.launch(pendingExportFilename)
-                    },
-                    onExportOriginalFlo = { flow ->
-                        val encoded = flow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
-                            ?.config?.get("rawBase64") ?: flow.sourceExtensions["originalFloBase64"]?.let { raw ->
-                                runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()
-                            }
-                        if (!flow.sourceFormat.startsWith("LLAMALAB_FLO") || encoded.isNullOrBlank()) {
-                            Toast.makeText(this@MainActivity, "No original Automate .flo attachment is available.", Toast.LENGTH_LONG).show()
-                        } else {
-                            lifecycleScope.launch(Dispatchers.Default) {
-                                val decoded = runCatching { java.util.Base64.getDecoder().decode(encoded) }
-                                withContext(Dispatchers.Main) {
-                                    decoded.onSuccess { bytes ->
-                                        pendingExportBytes = bytes
-                                        pendingBinaryFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".flo"
-                                        originalFloExportLauncher.launch(pendingBinaryFilename)
-                                    }.onFailure {
-                                        Toast.makeText(this@MainActivity, "Original .flo attachment is corrupt: " + it.message, Toast.LENGTH_LONG).show()
+                        )
+                    }
+                    composable("automation") {
+                        AutomationStudio(
+                            workflows = uiState.workflows,
+                            onSave = { flow ->
+                                lifecycleScope.launch { evolveViewModel.saveAutomationFlow(flow) }
+                            },
+                            onImport = { importLauncher.launch(arrayOf("*/*")) },
+                            onRunLocalFlow = { flow, variables, onComplete ->
+                                lifecycleScope.launch {
+                                    onComplete(evolveViewModel.runLocalFlow(flow, variables))
+                                }
+                            },
+                            onExport = { flow ->
+                                pendingExportText = AutomationFlowCodec.encode(flow)
+                                pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".maino.json"
+                                exportLauncher.launch(pendingExportFilename)
+                            },
+                            onExportMacro = { flow ->
+                                pendingExportText = MacroDroidStyleAdapter.exportMacroJson(flow)
+                                pendingExportFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".macro.json"
+                                exportLauncher.launch(pendingExportFilename)
+                            },
+                            onExportFlo = { flow ->
+                                val encoded = flow.nodes.firstOrNull { it.type == AutomationBlockType.OPAQUE_IMPORTED }
+                                    ?.config?.get("rawBase64") ?: flow.sourceExtensions["originalFloBase64"]?.let { raw ->
+                                        runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()
+                                    }
+                                if (!flow.sourceFormat.startsWith("LLAMALAB_FLO") || encoded.isNullOrBlank()) {
+                                    Toast.makeText(this@MainActivity, "No original Automate .flo attachment is available.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    lifecycleScope.launch(Dispatchers.Default) {
+                                        val decoded = runCatching { java.util.Base64.getDecoder().decode(encoded) }
+                                        withContext(Dispatchers.Main) {
+                                            decoded.onSuccess { bytes ->
+                                                pendingExportBytes = bytes
+                                                pendingBinaryFilename = flow.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".flo"
+                                                originalFloExportLauncher.launch(pendingBinaryFilename)
+                                            }.onFailure {
+                                                Toast.makeText(this@MainActivity, "Original .flo attachment is corrupt: " + it.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                        }
-                    },
-                    onClearHistory = {
-                        updateObservationEnabled(false)
-                        lifecycleScope.launch { eventRepository.clearAll() }
-                    },
-                    onDeleteWorkflow = { id ->
-                        lifecycleScope.launch { workflowRepository.delete(id) }
-                    },
-                    shizukuTerminalState = shizukuState,
-                    terminalOutput = terminalOutput,
-                    rishReady = rishReady,
-                    rishOutput = rishOutput,
-                    onInstallRishScript = { rishScriptLauncher.launch(arrayOf("*/*")) },
-                    onInstallRishDex = { rishDexLauncher.launch(arrayOf("*/*")) },
-                    onRunRishCommand = { command ->
-                        lifecycleScope.launch {
-                            rishOutput = "Running through Rish: " + command
-                            val result = RishBridge.run(this@MainActivity, command)
-                            rishOutput = result.fold(
-                                { "EXIT " + it.exitCode + "\n" + it.output },
-                                { "ERROR: " + it.message }
-                            )
-                        }
-                    },
-                    onRunTerminalCommand = { command ->
-                        lifecycleScope.launch {
-                            terminalOutput = "Running: " + command
-                            val result = ShizukuTerminal().runRaw(this@MainActivity, command)
-                            terminalOutput = result.fold(
-                                { "EXIT " + it.exitCode + "\n" + it.output },
-                                { "ERROR: " + it.message }
-                            )
-                        }
-                    },
-                    onRequestShizukuPermission = {
-                        runCatching { ShizukuTerminal().requestPermission() }
-                            .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                            },
+                            onClose = { navController.popBackStack() }
+                        )
                     }
-                )
+                }
             }
         }
     }
@@ -474,31 +383,26 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         shizukuState = ShizukuTerminal().state().name
         rishReady = RishBridge.isReady(this)
-        val preferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
-        observationEnabled = preferences.getBoolean("observation_enabled", false)
-        appActivityObservationEnabled = preferences.getBoolean("app_activity_observation_enabled", false)
-        usageAccessGranted = UsageActivityObserver.hasUsageAccess(this)
-        if (observationEnabled) requestNotificationPermissionAndStart()
+        evolveViewModel.setUsageAccessGranted(UsageActivityObserver.hasUsageAccess(this))
+        lifecycleScope.launch {
+            if (evolveViewModel.currentSettings().observationEnabled) requestNotificationPermissionAndStart()
+        }
     }
 
     private fun updateObservationEnabled(enabled: Boolean) {
-        observationEnabled = enabled
-        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
-            .putBoolean("observation_enabled", enabled).apply()
+        evolveViewModel.setObservationEnabled(enabled)
         if (enabled) requestNotificationPermissionAndStart()
         else stopService(Intent(this, DeviceObservationService::class.java))
     }
 
     private fun updateAppActivityObservation(enabled: Boolean) {
-        if (enabled && !usageAccessGranted) {
+        if (enabled && !UsageActivityObserver.hasUsageAccess(this)) {
             Toast.makeText(this, "Grant Usage Access in Android Settings first.", Toast.LENGTH_LONG).show()
             requestUsageAccess()
             return
         }
-        appActivityObservationEnabled = enabled
-        getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
-            .putBoolean("app_activity_observation_enabled", enabled).apply()
-        if (observationEnabled) startObservationService()
+        evolveViewModel.setAppActivityObservationEnabled(enabled)
+        if (evolveViewModel.uiState.value.observationEnabled) startObservationService()
     }
 
     private fun requestUsageAccess() {
@@ -507,14 +411,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestNotificationPermissionAndStart() {
-        val preferences = getSharedPreferences("evolve_settings", MODE_PRIVATE)
-        val permissionMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (permissionMissing && !preferences.getBoolean("notification_permission_prompted", false)) {
-            preferences.edit().putBoolean("notification_permission_prompted", true).apply()
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            startObservationService()
+        lifecycleScope.launch {
+            val permissionMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            if (permissionMissing && !evolveViewModel.currentSettings().notificationPermissionPrompted) {
+                evolveViewModel.markNotificationPermissionPrompted()
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                startObservationService()
+            }
         }
     }
 
@@ -523,9 +428,7 @@ class MainActivity : ComponentActivity() {
             .setAction(DeviceObservationService.ACTION_START)
         runCatching { ContextCompat.startForegroundService(this, intent) }
             .onFailure {
-                observationEnabled = false
-                getSharedPreferences("evolve_settings", MODE_PRIVATE).edit()
-                    .putBoolean("observation_enabled", false).apply()
+                evolveViewModel.setObservationEnabled(false)
                 Toast.makeText(this, "Background observation could not start: ${it.message}", Toast.LENGTH_LONG).show()
             }
     }
