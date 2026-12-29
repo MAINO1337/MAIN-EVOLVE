@@ -1,8 +1,10 @@
 package com.maino.evolve.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
@@ -18,7 +20,7 @@ class EvolveThemeInstrumentedTest {
         var primary = EvolvePalette.background
         var surface = EvolvePalette.background
         var bodySmall = 0.sp
-        var mediumCorner = 0.dp
+        var mediumShape: Shape = RoundedCornerShape(0.dp)
 
         composeRule.setContent {
             EvolveTheme {
@@ -26,7 +28,7 @@ class EvolveThemeInstrumentedTest {
                     primary = MaterialTheme.colorScheme.primary
                     surface = MaterialTheme.colorScheme.surface
                     bodySmall = MaterialTheme.typography.bodySmall.fontSize
-                    mediumCorner = MaterialTheme.shapes.medium.topStart.toString().let { 12.dp }
+                    mediumShape = MaterialTheme.shapes.medium
                 }
             }
         }
@@ -35,6 +37,6 @@ class EvolveThemeInstrumentedTest {
         assertEquals(EvolvePalette.brandPrimary, primary)
         assertEquals(EvolvePalette.surface, surface)
         assertEquals(EvolveTypeScale.body, bodySmall)
-        assertEquals(12.dp, mediumCorner)
+        assertEquals(RoundedCornerShape(12.dp), mediumShape)
     }
 }
