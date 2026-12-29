@@ -36,27 +36,12 @@ import com.maino.evolve.automation.AutomationImportResult
 import com.maino.evolve.automation.AutomationImportService
 import com.maino.evolve.automation.AutomationNode
 import com.maino.evolve.automation.MacroDroidStyleAdapter
-import com.maino.evolve.engine.ApprovedWorkflowDispatcher
-import com.maino.evolve.engine.WorkflowAdmissionRequest
-import com.maino.evolve.engine.WorkflowExecutionJournal
-import com.maino.evolve.engine.WorkflowRunTerminalState
-import com.maino.evolve.engine.AutomationFlowRuntime
-import com.maino.evolve.engine.AutomationRuntimeActionDispatcher
-import com.maino.evolve.engine.RuntimeActionResult
-import com.maino.evolve.data.EvolveDatabase
-import com.maino.evolve.data.EventRepository
-import com.maino.evolve.data.GenomeRepository
-import com.maino.evolve.data.WorkflowRepository
-import com.maino.evolve.data.WorkflowRunJournal
-import com.maino.evolve.data.WorkflowRunRecord
 import com.maino.evolve.observer.DeviceObservationService
 import com.maino.evolve.observer.UsageActivityObserver
 import com.maino.evolve.ui.EvolveDashboard
 import com.maino.evolve.terminal.ShizukuTerminal
 import com.maino.evolve.terminal.RishBridge
 import rikka.shizuku.Shizuku
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,9 +53,11 @@ class MainActivity : ComponentActivity() {
     private var rishOutput by mutableStateOf("Rish is not configured.")
     private var rishReady by mutableStateOf(false)
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (evolveViewModel.uiState.value.observationEnabled) {
-            if (!granted) Toast.makeText(this, "Notifications are disabled. Observation can still be stopped from the app switch.", Toast.LENGTH_LONG).show()
-            startObservationService()
+        lifecycleScope.launch {
+            if (evolveViewModel.currentSettings().observationEnabled) {
+                if (!granted) Toast.makeText(this@MainActivity, "Notifications are disabled. Observation can still be stopped from the app switch.", Toast.LENGTH_LONG).show()
+                startObservationService()
+            }
         }
     }
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
