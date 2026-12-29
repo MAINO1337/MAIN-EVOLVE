@@ -73,8 +73,9 @@ class DependencyGovernanceTests(unittest.TestCase):
     def test_compose_bom_lock_rejects_stale_version_on_app_classpath(self):
         entries = [
             "androidx.compose:compose-bom:2026.12.00="
-            "androidTestImplementationDependenciesMetadata,debugRuntimeClasspath,"
-            "implementationDependenciesMetadata,releaseCompileClasspath,releaseRuntimeClasspath",
+            "androidTestImplementationDependenciesMetadata,debugCompileClasspath,"
+            "debugRuntimeClasspath,implementationDependenciesMetadata,"
+            "releaseCompileClasspath,releaseRuntimeClasspath",
             "androidx.compose:compose-bom:2024.12.01=debugCompileClasspath",
         ]
         self.assertEqual(
