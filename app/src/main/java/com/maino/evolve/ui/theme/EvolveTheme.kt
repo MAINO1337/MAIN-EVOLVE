@@ -60,12 +60,13 @@ private val EvolveColorScheme = darkColorScheme(
     outline = EvolvePalette.textMuted
 )
 
-private val EvolveTypography = Typography().copy(
-    headlineSmall = Typography().headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-    titleLarge = Typography().titleLarge.copy(fontWeight = FontWeight.SemiBold),
-    titleMedium = Typography().titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    bodySmall = TextStyle(fontSize = EvolveTypeScale.body),
-    labelSmall = TextStyle(fontSize = EvolveTypeScale.caption)
+private val DefaultTypography = Typography()
+private val EvolveTypography = DefaultTypography.copy(
+    headlineSmall = DefaultTypography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+    titleLarge = DefaultTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+    titleMedium = DefaultTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    bodySmall = DefaultTypography.bodySmall.copy(fontSize = EvolveTypeScale.body),
+    labelSmall = DefaultTypography.labelSmall.copy(fontSize = EvolveTypeScale.caption)
 )
 
 private val EvolveShapes = Shapes(
