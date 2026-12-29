@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly ANDROID_PLATFORM="platforms;android-37.0"
+readonly ANDROID_PLATFORM="platforms;android-37.1"
 readonly ANDROID_BUILD_TOOLS="build-tools;36.0.0"
 
 sdkmanager_bin="$(command -v sdkmanager || true)"
@@ -32,7 +32,7 @@ fi
 
 sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -n "${sdk_root}" ]]; then
-  test -s "${sdk_root}/platforms/android-37.0/android.jar"
+  test -s "${sdk_root}/platforms/android-37.1/android.jar"
   test -x "${sdk_root}/build-tools/36.0.0/aapt2"
 fi
 echo "Android SDK platform 37 and Build Tools 36.0.0 are installed and verified."

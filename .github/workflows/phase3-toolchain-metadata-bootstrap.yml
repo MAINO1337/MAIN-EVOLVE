@@ -43,7 +43,7 @@ jobs:
           gradle-version: "9.8.1"
           validate-wrappers: true
 
-      - name: Install Android SDK platform 37 and Build Tools 36
+      - name: Install Android SDK platform 37.1 and Build Tools 36
         run: bash scripts/ci/install-android-sdk.sh
 
       - name: Verify custom Gradle bootstrap wrapper and SHA-256

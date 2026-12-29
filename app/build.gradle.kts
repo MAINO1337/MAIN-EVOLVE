@@ -10,6 +10,7 @@ plugins {
 android {
     namespace = "com.maino.evolve"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.maino.evolve"
