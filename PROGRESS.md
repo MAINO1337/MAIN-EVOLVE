@@ -1,9 +1,34 @@
-# MAINO EVOLVE — Persistent Engineering Progress Register
-
-Last verified: 2026-12-29 05:07 SAST — post-merge Branch CI run 52439082835 and Android 14 instrumentation run 52439082826 on `35677570213aff3527a1d45a7114899ed23b640a` (both completed / success).
+Last verified: 2026-12-29 21:11 SAST — post-merge Branch CI run 52592698077 and Android 14 instrumentation run 52592697911 on `cd9bdd090d7889fff5c1aef1ecb36967959aa5e4` (both completed / success; Android artifact inspected).
 Repository: MAINO1337/MAIN-EVOLVE
 Target: HONOR GFY-LX2 / Android 14
 Policy: only committed, integrated, passing work earns progress points. Pending branches and draft PRs are excluded.
+
+## 2026-12-29 — Phase 3 merged and post-merge main verified
+
+- PR #104, `build: upgrade Android toolchain to supported Gradle 9 stack`, was merged by squash after full diff review, no unresolved review threads, clean mergeability and exact-head verification. PR contained 16 commits and 16 files. Merge commit and current main SHA: `cd9bdd090d7889fff5c1aef1ecb36967959aa5e4`.
+- Exact PR head `71a17486fd1b3b339c0a08c91a5d7cb21bdc6e25`: Branch CI [52590833258](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52590833258) and Android 14 instrumentation [52590833183](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52590833183) both completed / success. Branch CI passed all nine jobs: 46 Python preflight tests; Android debug lint; five JVM shards; aggregate JVM/Gradle gate; branch verdict. Dependency governance passed with 15 versions, 4 plugin aliases, 23 library aliases, 441 locked dependencies, 714 verified components, 1,262 SHA-256-verified artifacts and 53/53 immutable workflow action references.
+- Exact-head release gate executed `:app:testReleaseUnitTest`, `:app:assembleRelease` and `:app:lintRelease` successfully. Release JUnit artifact [18174014710](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52590833258/artifacts/18174014710) was downloaded and inspected: **246 tests, 42 suites, 0 failures, 0 errors, 0 skipped**. Debug lint and all other four JVM shards passed.
+- Exact-head Android artifact [18174422113](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52590833183/artifacts/18174422113) was downloaded and inspected: AndroidJUnitRunner reports **15 tests, 0 failures, 0 errors, 0 skipped** on Android 14 emulator-5554.
+- Phase 3 root-cause repairs were independently verified: debug/release test variants retained under AGP 9; Compose BOM/Kotlin stdlib locks aligned on release test classpaths; stale KSP and Kotlin compiler-plugin locks reconciled on the release unit-test classpath. Configuration-specific governance regression tests now enforce these constraints.
+- Post-merge main Branch CI [52592698077](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52592698077): **completed / success** on exact main SHA `cd9bdd090d7889fff5c1aef1ecb36967959aa5e4`. All nine jobs passed. The post-merge preflight reran 46 Python tests and dependency governance. Five JVM shards and lint reused the exact source/config-fingerprinted green pass recorded on the PR head; the aggregate gate and main verdict passed.
+- Post-merge Android 14 instrumentation [52592697911](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52592697911): **completed / success** on exact main SHA. Artifact [18175381626](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52592697911/artifacts/18175381626) was downloaded and inspected: **15 tests, 0 failures, 0 errors, 0 skipped**.
+- Actions inventory [52592697614](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52592697614) remained in progress at the time of this record. It is a non-gating inventory job; preserve it and refresh its final state. No active verification jobs remain.
+- Toolchain now in main: AGP 9.4.1, Gradle 9.8.1, Kotlin 2.5.0, KSP 2.3.16, Compose BOM 2026.12.00, compileSdk 37.1 / Build Tools 36.0.0. minSdk 29, targetSdk 35 and Java/Kotlin target 17 remain unchanged. AGP built-in Kotlin is enabled; the obsolete Kotlin Android plugin and `kotlinOptions` are removed.
+- No Room schema/migration or runtime feature was changed. Phase 3 is build/CI infrastructure only and earns **0 product points**.
+- Product score remains **54/100**: Core/DB 12/20 (60%); Engine/Flow 15/25 (60%); AI/Observe 10/20 (50%); Interop 6/15 (40%); UI/UX 6/10 (60%); CI/Tests/APK 5/10 (50%). The 54 points are existing verified product functionality; Phase 3 adds no product points.
+- PR #83 remains open and unmerged: 85 commits, head `a3bbbdda312fdaff6b9b62de33c45c7e3104a74b`, still based on old main `4478561047520dc1aaa75de2518c05c6cbc09fe7`. It is deliberately not merged; explicit user approval is required. It requires deliberate reconciliation against the new main before integration. No physical HONOR GFY-LX2 validation is established.
+- Open PR count at this checkpoint: 68. Dependency update PRs #97, #98, #101 and #102 are open and need compatibility review against the newly integrated toolchain; do not merge them blindly.
+- Release status: release variant assembles and release lint passes, but no production signing/release pipeline or physical HONOR device validation is proven. Do not label any generated debug/CI APK production-ready.
+
+### Current A-to-Z state
+
+- Phases 0, 1, 2 and 3: verified; Phases 2 and 3 are integrated into main. Phase 1 lifecycle proof remains on PR #83 and is not integrated because its 85-commit PR requires explicit approval.
+- Phase 4 is next: implement the authorized MVVM/Koin/Navigation/DataStore architecture refactor without changing product behavior or Room schema. Use an isolated branch, small commits, targeted unit/instrumentation coverage, then exact-head Branch CI and Android 14 verification.
+- Release signing and production pipeline remain Phase 10; physical HONOR GFY-LX2 validation remains outstanding.
+- Next three engineering priorities:
+  1. HIGH — Phase 4 MVVM/Koin/Navigation/DataStore refactor and regression coverage.
+  2. MEDIUM — reconcile PR #83's 85-commit Shizuku stack with current main, preserve its security boundaries, and obtain explicit merge approval.
+  3. LOW — audit Dependabot PRs #97, #98, #101 and #102 against the tested AGP 9 / Gradle 9.8.1 toolchain.
 
 ## 2026-12-29 — Phase 2 merged and post-merge main verified
 
@@ -14,7 +39,7 @@ Policy: only committed, integrated, passing work earns progress points. Pending 
 - Actions inventory run [52439082805](https://github.com/MAINO1337/MAIN-EVOLVE/actions/runs/52439082805) was still running at the time of this update; it was preserved and not cancelled. It is an inventory job, not a failing verification gate.
 - Product score remains **54/100**. Phase 2 is build/CI infrastructure only and earns no product points.
 - PR #83 remains open and unmerged on head `a3bbbdda312fdaff6b9b62de33c45c7e3104a74b`. It is now behind main after PR #93; it will be synchronized deliberately after Phase 3 so the 76-commit Shizuku PR is not needlessly rebased twice. Do not merge PR #83 without explicit user approval.
-- Phase 3 is now the active A-to-Z priority: tested toolchain upgrade on an isolated branch. Candidate compatibility target selected for validation: AGP 9.4.1, Gradle 9.8.1, Kotlin 2.5.0 and KSP 2.3.15. This combination stays within Kotlin's published fully-supported Gradle/AGP range; it remains a candidate until CI proves it. The build migration must adopt AGP built-in Kotlin, remove the obsolete `kotlin-android` plugin and migrate `kotlinOptions` to typed compiler options. No Phase 3 change is yet committed.
+- Phase 3 has since been completed and integrated as PR #104; see the post-merge verification record at the top of this file. The next A-to-Z priority is Phase 4: the authorized MVVM/Koin/Navigation/DataStore architecture refactor.
 - No production-signed APK or physical HONOR GFY-LX2 validation is established.
 
 
