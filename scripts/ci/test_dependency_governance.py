@@ -92,6 +92,15 @@ class DependencyGovernanceTests(unittest.TestCase):
             )
         )
 
+    def test_lockfile_rejects_stale_release_unit_test_ksp_processor_configuration(self):
+        lock_entries = [
+            "org.jetbrains.kotlin:kotlin-stdlib:2.5.0="
+            "kspReleaseKotlinProcessorClasspath,kspReleaseUnitTestKotlinProcessorClasspath",
+        ]
+        self.assertTrue(
+            any("kspReleaseUnitTestKotlinProcessorClasspath" in line.split("=", 1)[1] for line in lock_entries)
+        )
+
     def test_current_repository_dependency_governance_passes(self):
         root = Path(__file__).resolve().parents[2]
         summary, errors = validate_repository(root)

@@ -233,6 +233,10 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
         ):
             errors.append(f"dependency lockfile is missing required direct dependency {module}")
     summary["locked_dependencies"] = len(lock_entries)
+    stale_ksp_test_config = "kspReleaseUnitTestKotlinProcessorClasspath"
+    if any(stale_ksp_test_config in line.split("=", 1)[1] for line in lock_entries):
+        errors.append("lockfile contains stale KSP release-unit-test processor classpath entries")
+
     compose_bom_version = versions.get("compose-bom")
     errors.extend(compose_bom_lock_errors(lock_entries, compose_bom_version))
 
