@@ -2,7 +2,6 @@ import org.gradle.api.tasks.testing.Test
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
@@ -10,7 +9,8 @@ plugins {
 
 android {
     namespace = "com.maino.evolve"
-    compileSdk = 35
+    compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.maino.evolve"
@@ -26,7 +26,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    // AGP built-in Kotlin inherits JVM target 17 from compileOptions.targetCompatibility.
     room { schemaDirectory("$projectDir/schemas") }
 }
 

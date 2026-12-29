@@ -81,6 +81,108 @@ def verification_checksum_counts(xml_text: str) -> tuple[int, int]:
     return len(artifacts), missing
 
 
+def gradle_wrapper_version(properties_text: str) -> str | None:
+    match = re.search(
+        r"(?m)^distributionUrl=.*gradle-([0-9]+\.[0-9]+\.[0-9]+)-bin\.zip$",
+        properties_text,
+    )
+    return match.group(1) if match else None
+
+
+def gradle_setup_versions(workflow_text: str) -> list[str]:
+    return re.findall(
+        r"""(?m)^\s*gradle-version:\s*["']?([0-9]+\.[0-9]+\.[0-9]+)["']?\s*$""",
+        workflow_text,
+    )
+
+
+def compose_bom_lock_errors(lock_entries: list[str], expected_version: str | None) -> list[str]:
+    """Validate the catalog BOM on app build configurations without conflating isolated test graphs."""
+    errors: list[str] = []
+    bom_entries = [
+        line for line in lock_entries
+        if line.startswith("androidx.compose:compose-bom:")
+    ]
+    if not expected_version or not bom_entries:
+        return ["Compose BOM lock must contain the version catalog compose-bom version"]
+
+    expected_entries = [
+        line for line in bom_entries
+        if line.split("=", 1)[0].rsplit(":", 1)[-1] == expected_version
+    ]
+    if not expected_entries:
+        return ["Compose BOM lock must contain the version catalog compose-bom version"]
+
+    required_app_configs = {
+        "androidTestImplementationDependenciesMetadata",
+        "debugCompileClasspath",
+        "debugRuntimeClasspath",
+        "implementationDependenciesMetadata",
+        "releaseCompileClasspath",
+        "releaseRuntimeClasspath",
+        "releaseUnitTestCompileClasspath",
+        "releaseUnitTestRuntimeClasspath",
+    }
+    expected_configs = {
+        configuration
+        for line in expected_entries
+        for configuration in line.split("=", 1)[1].split(",")
+    }
+    missing_configs = required_app_configs - expected_configs
+    if missing_configs:
+        errors.append(
+            "Compose BOM catalog version is missing app configurations: "
+            + ", ".join(sorted(missing_configs))
+        )
+
+    for line in bom_entries:
+        if line in expected_entries:
+            continue
+        configurations = set(line.split("=", 1)[1].split(","))
+        conflicts = configurations & required_app_configs
+        if conflicts:
+            errors.append(
+                "non-catalog Compose BOM version is locked to app configurations: "
+                + ", ".join(sorted(conflicts))
+            )
+    return errors
+
+
+def lockfile_configuration_errors(
+    lock_entries: list[str],
+    configuration: str,
+    expected_modules: dict[str, str],
+) -> list[str]:
+    """Ensure a configuration has only its explicitly expected locked modules."""
+    actual: dict[str, str] = {}
+    for line in lock_entries:
+        if "=" not in line:
+            continue
+        coordinate, raw_configurations = line.split("=", 1)
+        configurations = set(raw_configurations.split(","))
+        if configuration not in configurations:
+            continue
+        parts = coordinate.split(":")
+        if len(parts) != 3:
+            continue
+        module = ":".join(parts[:2])
+        actual[module] = parts[2]
+
+    errors: list[str] = []
+    for module, expected_version in expected_modules.items():
+        actual_version = actual.get(module)
+        if actual_version != expected_version:
+            errors.append(
+                f"{configuration} must lock {module}:{expected_version}, found {actual_version or 'missing'}"
+            )
+    unexpected = sorted(set(actual) - set(expected_modules))
+    if unexpected:
+        errors.append(
+            f"{configuration} contains unexpected stale locks: " + ", ".join(unexpected)
+        )
+    return errors
+
+
 def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     errors: list[str] = []
     summary: dict[str, int] = {}
@@ -102,7 +204,6 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
 
     required_plugins = {
         "android-application",
-        "kotlin-android",
         "kotlin-compose",
         "ksp",
         "room",
@@ -110,6 +211,8 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     missing_plugins = required_plugins - plugins.keys()
     if missing_plugins:
         errors.append(f"version catalog is missing plugin aliases: {sorted(missing_plugins)}")
+    if "kotlin-android" in plugins:
+        errors.append("AGP 9 built-in Kotlin must replace the kotlin-android plugin alias")
 
     for alias, entry in plugins.items():
         version = entry.get("version")
@@ -165,6 +268,44 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
         ):
             errors.append(f"dependency lockfile is missing required direct dependency {module}")
     summary["locked_dependencies"] = len(lock_entries)
+    release_unit_test_compiler_modules = {
+        "com.google.devtools.ksp:symbol-processing-api": "2.3.16",
+        "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable": "2.5.0",
+        "org.jetbrains.kotlin:kotlin-stdlib": "2.3.20",
+        "org.jetbrains:annotations": "13.0",
+    }
+    errors.extend(
+        lockfile_configuration_errors(
+            lock_entries,
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            release_unit_test_compiler_modules,
+        )
+    )
+
+    compose_bom_version = versions.get("compose-bom")
+    errors.extend(compose_bom_lock_errors(lock_entries, compose_bom_version))
+
+    kotlin_metadata_configs = {
+        "androidTestImplementationDependenciesMetadata",
+        "implementationDependenciesMetadata",
+        "releaseUnitTestCompileClasspath",
+        "releaseUnitTestRuntimeClasspath",
+    }
+    kotlin_stdlib_current = next(
+        (
+            line for line in lock_entries
+            if line.startswith("org.jetbrains.kotlin:kotlin-stdlib:2.5.0=")
+        ),
+        "",
+    )
+    kotlin_stdlib_current_configs = set(kotlin_stdlib_current.split("=", 1)[1].split(",")) if kotlin_stdlib_current else set()
+    if not kotlin_metadata_configs.issubset(kotlin_stdlib_current_configs):
+        errors.append("Kotlin 2.5.0 lock must cover app dependency metadata configurations under AGP 9")
+    for line in lock_entries:
+        if line.startswith("org.jetbrains.kotlin:kotlin-stdlib:") and not line.startswith("org.jetbrains.kotlin:kotlin-stdlib:2.5.0="):
+            configs = set(line.split("=", 1)[1].split(","))
+            if configs & kotlin_metadata_configs:
+                errors.append("stale Kotlin stdlib lock remains on an app dependency metadata configuration")
 
     verification_path = root / "gradle/verification-metadata.xml"
     try:
@@ -185,10 +326,43 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
         errors.append(f"Gradle verification metadata is missing or invalid: {error}")
     summary.update(verified_components=component_count, verified_artifacts=artifact_count)
 
+    workflow_dir = root / ".github/workflows"
     wrapper_path = root / "gradle/wrapper/gradle-wrapper.properties"
     wrapper_text = wrapper_path.read_text(encoding="utf-8") if wrapper_path.exists() else ""
     if not re.search(r"(?m)^distributionSha256Sum=[0-9a-f]{64}$", wrapper_text):
         errors.append("Gradle wrapper must pin a 64-character distributionSha256Sum")
+    wrapper_version = gradle_wrapper_version(wrapper_text)
+    checksum_match = re.search(r"(?m)^distributionSha256Sum=([0-9a-f]{64})$", wrapper_text)
+    if not wrapper_version:
+        errors.append("Gradle wrapper must use an exact x.y.z binary distribution URL")
+    else:
+        for workflow in sorted((*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml"))):
+            for configured_version in gradle_setup_versions(workflow.read_text(encoding="utf-8")):
+                if configured_version != wrapper_version:
+                    errors.append(
+                        f"{workflow.relative_to(root)} uses Gradle {configured_version}; "
+                        f"wrapper is pinned to {wrapper_version}"
+                    )
+        for wrapper_script in (root / "gradlew", root / "gradlew.bat"):
+            try:
+                wrapper_source = wrapper_script.read_text(encoding="utf-8")
+            except OSError:
+                errors.append(f"Gradle bootstrap wrapper is missing: {wrapper_script.relative_to(root)}")
+                continue
+            if f"VERSION={wrapper_version}" not in wrapper_source and f"VERSION={wrapper_version}\r" not in wrapper_source and f"VERSION={wrapper_version}\n" not in wrapper_source and f"set VERSION={wrapper_version}" not in wrapper_source:
+                errors.append(f"{wrapper_script.relative_to(root)} does not pin Gradle {wrapper_version}")
+            if checksum_match and checksum_match.group(1) not in wrapper_source:
+                errors.append(f"{wrapper_script.relative_to(root)} does not verify the Gradle distribution SHA-256")
+    for build_file in (root / "build.gradle.kts", root / "app/build.gradle.kts"):
+        if build_file.exists():
+            source = build_file.read_text(encoding="utf-8")
+            if "org.jetbrains.kotlin.android" in source or "kotlinOptions" in source:
+                errors.append(f"{build_file.relative_to(root)} must use AGP built-in Kotlin and compilerOptions")
+
+    gradle_properties_path = root / "gradle.properties"
+    gradle_properties = gradle_properties_path.read_text(encoding="utf-8") if gradle_properties_path.exists() else ""
+    if "android.onlyEnableUnitTestForTheTestedBuildType=false" not in gradle_properties:
+        errors.append("AGP 9 must preserve both debug and release unit-test variants for the existing CI gate")
 
     dependabot_path = root / ".github/dependabot.yml"
     dependabot_text = dependabot_path.read_text(encoding="utf-8") if dependabot_path.exists() else ""
@@ -197,7 +371,6 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
             errors.append(f"Dependabot configuration is missing {ecosystem} updates")
 
     pinned_actions = total_actions = 0
-    workflow_dir = root / ".github/workflows"
     for workflow in sorted((*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml"))):
         for line_number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
             match = re.match(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", line)

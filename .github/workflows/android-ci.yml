@@ -169,10 +169,13 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           validate-wrappers: true
-          gradle-version: "8.9"
+          gradle-version: "9.8.1"
+      - name: Install Android SDK platform 37.1 and Build Tools 36
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash scripts/ci/install-android-sdk.sh
       - name: Validate JVM shard runner syntax
         if: steps.pass-check.outputs.reused != 'true'
-        run: bash -n scripts/ci/run-jvm-test-shard.sh
+        run: bash -n gradlew scripts/ci/run-jvm-test-shard.sh scripts/ci/install-android-sdk.sh
       - name: Run isolated JVM test shard
         if: steps.pass-check.outputs.reused != 'true'
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
@@ -323,7 +326,10 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           validate-wrappers: true
-          gradle-version: "8.9"
+          gradle-version: "9.8.1"
+      - name: Install Android SDK platform 37.1 and Build Tools 36
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash scripts/ci/install-android-sdk.sh
       - name: Checkout instrumentation runner from exact target commit
         if: steps.pass-check.outputs.reused != 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -506,7 +512,10 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           validate-wrappers: true
-          gradle-version: "8.9"
+          gradle-version: "9.8.1"
+      - name: Install Android SDK platform 37.1 and Build Tools 36
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash scripts/ci/install-android-sdk.sh
       - name: Run Android debug lint
         if: steps.pass-check.outputs.reused != 'true'
         run: gradle --build-cache --parallel --max-workers=2 lintDebug --stacktrace
@@ -686,7 +695,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
           validate-wrappers: true
-          gradle-version: "8.9"
+          gradle-version: "9.8.1"
+      - name: Install Android SDK platform 37.1 and Build Tools 36
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash scripts/ci/install-android-sdk.sh
       - name: Assemble debug APK after every branch verification passes
         run: gradle --build-cache --parallel --max-workers=2 assembleDebug --stacktrace
       - name: Upload verified debug APK

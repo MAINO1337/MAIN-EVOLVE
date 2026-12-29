@@ -159,7 +159,10 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           validate-wrappers: true
-          gradle-version: "8.9"
+          gradle-version: "9.8.1"
+      - name: Install Android SDK platform 37.1 and Build Tools 36
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash scripts/ci/install-android-sdk.sh
       - name: Validate JVM shard runner and recovery tools
         if: steps.pass-check.outputs.reused != 'true'
         run: |
@@ -367,7 +370,10 @@ jobs:
         if: steps.pass-check.outputs.reused != 'true'
         with:
           validate-wrappers: true
-          gradle-version: "8.9"
+          gradle-version: "9.8.1"
+      - name: Install Android SDK platform 37.1 and Build Tools 36
+        if: steps.pass-check.outputs.reused != 'true'
+        run: bash scripts/ci/install-android-sdk.sh
       - name: Run Android debug lint
         if: steps.pass-check.outputs.reused != 'true'
         run: gradle --build-cache --parallel --max-workers=2 --stacktrace lintDebug
