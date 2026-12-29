@@ -9,6 +9,7 @@ from dependency_governance import (
     gradle_wrapper_version,
     has_inline_dependency_coordinates,
     lockfile_has_dynamic_versions,
+    lockfile_configuration_errors,
     validate_repository,
     version_spec_has_dynamic_selector,
     verification_checksum_counts,
@@ -100,6 +101,53 @@ class DependencyGovernanceTests(unittest.TestCase):
         self.assertTrue(
             any("kspReleaseUnitTestKotlinProcessorClasspath" in line.split("=", 1)[1] for line in lock_entries)
         )
+
+    def test_release_unit_test_compiler_locks_match_current_toolchain(self):
+        expected = {
+            "com.google.devtools.ksp:symbol-processing-api": "2.3.16",
+            "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable": "2.5.0",
+            "org.jetbrains.kotlin:kotlin-stdlib": "2.3.20",
+            "org.jetbrains:annotations": "13.0",
+        }
+        entries = [
+            "com.google.devtools.ksp:symbol-processing-api:2.3.16="
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:2.5.0="
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            "org.jetbrains.kotlin:kotlin-stdlib:2.3.20="
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            "org.jetbrains:annotations:13.0="
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+        ]
+        self.assertEqual(
+            lockfile_configuration_errors(
+                entries,
+                "kotlinCompilerPluginClasspathReleaseUnitTest",
+                expected,
+            ),
+            [],
+        )
+
+    def test_release_unit_test_compiler_locks_reject_stale_modules(self):
+        expected = {
+            "com.google.devtools.ksp:symbol-processing-api": "2.3.16",
+            "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable": "2.5.0",
+        }
+        entries = [
+            "com.google.devtools.ksp:symbol-processing-api:2.0.21-1.0.28="
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:2.0.21="
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            "org.jetbrains.kotlinx:kotlinx-serialization-core:1.6.3="
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+        ]
+        errors = lockfile_configuration_errors(
+            entries,
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            expected,
+        )
+        self.assertEqual(len(errors), 3)
+        self.assertTrue(any("unexpected stale locks" in error for error in errors))
 
     def test_current_repository_dependency_governance_passes(self):
         root = Path(__file__).resolve().parents[2]

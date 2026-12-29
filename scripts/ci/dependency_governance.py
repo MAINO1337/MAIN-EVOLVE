@@ -148,6 +148,41 @@ def compose_bom_lock_errors(lock_entries: list[str], expected_version: str | Non
     return errors
 
 
+def lockfile_configuration_errors(
+    lock_entries: list[str],
+    configuration: str,
+    expected_modules: dict[str, str],
+) -> list[str]:
+    """Ensure a configuration has only its explicitly expected locked modules."""
+    actual: dict[str, str] = {}
+    for line in lock_entries:
+        if "=" not in line:
+            continue
+        coordinate, raw_configurations = line.split("=", 1)
+        configurations = set(raw_configurations.split(","))
+        if configuration not in configurations:
+            continue
+        parts = coordinate.split(":")
+        if len(parts) != 3:
+            continue
+        module = ":".join(parts[:2])
+        actual[module] = parts[2]
+
+    errors: list[str] = []
+    for module, expected_version in expected_modules.items():
+        actual_version = actual.get(module)
+        if actual_version != expected_version:
+            errors.append(
+                f"{configuration} must lock {module}:{expected_version}, found {actual_version or 'missing'}"
+            )
+    unexpected = sorted(set(actual) - set(expected_modules))
+    if unexpected:
+        errors.append(
+            f"{configuration} contains unexpected stale locks: " + ", ".join(unexpected)
+        )
+    return errors
+
+
 def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     errors: list[str] = []
     summary: dict[str, int] = {}
@@ -233,9 +268,19 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
         ):
             errors.append(f"dependency lockfile is missing required direct dependency {module}")
     summary["locked_dependencies"] = len(lock_entries)
-    stale_ksp_test_config = "kspReleaseUnitTestKotlinProcessorClasspath"
-    if any(stale_ksp_test_config in line.split("=", 1)[1] for line in lock_entries):
-        errors.append("lockfile contains stale KSP release-unit-test processor classpath entries")
+    release_unit_test_compiler_modules = {
+        "com.google.devtools.ksp:symbol-processing-api": "2.3.16",
+        "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable": "2.5.0",
+        "org.jetbrains.kotlin:kotlin-stdlib": "2.3.20",
+        "org.jetbrains:annotations": "13.0",
+    }
+    errors.extend(
+        lockfile_configuration_errors(
+            lock_entries,
+            "kotlinCompilerPluginClasspathReleaseUnitTest",
+            release_unit_test_compiler_modules,
+        )
+    )
 
     compose_bom_version = versions.get("compose-bom")
     errors.extend(compose_bom_lock_errors(lock_entries, compose_bom_version))
