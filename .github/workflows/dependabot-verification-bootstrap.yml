@@ -1,0 +1,89 @@
+name: Dependabot — regenerate dependency verification metadata
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "gradle/libs.versions.toml"
+      - "app/gradle.lockfile"
+      - "gradle/verification-metadata.xml"
+      - ".github/workflows/dependabot-verification-bootstrap.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: dependabot-verification-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dependabot/gradle/androidx.compose-compose-bom-2026.12.00'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up pinned Gradle 8.9 and validate wrapper
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          gradle-version: "8.9"
+          validate-wrappers: true
+
+      - name: Resolve all app variants and regenerate locks plus SHA-256 metadata
+        id: resolve
+        continue-on-error: true
+        run: |
+          ./gradlew --no-daemon --stacktrace --write-verification-metadata sha256 --write-locks \
+            :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+
+      - name: Upload generated dependency metadata and reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dependabot-verification-metadata-${{ github.run_id }}
+          path: |
+            gradle/verification-metadata.xml
+            app/gradle.lockfile
+            app/build/reports/**
+            app/build/test-results/**
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create immutable Git blobs for generated dependency metadata
+        if: always()
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const fs = require('fs');
+            for (const path of ['gradle/verification-metadata.xml', 'app/gradle.lockfile']) {
+              if (!fs.existsSync(path)) {
+                core.warning('Generated metadata file is absent: ' + path);
+                continue;
+              }
+              const content = fs.readFileSync(path, 'utf8');
+              const { data } = await github.rest.git.createBlob({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                content,
+                encoding: 'utf-8',
+              });
+              core.info('DEPENDABOT_METADATA_BLOB ' + path + ' ' + data.sha);
+            }
+
+      - name: Preserve the dependency resolution/build result
+        if: steps.resolve.outcome != 'success'
+        run: |
+          echo "::error::Dependency metadata generation or build verification failed. Inspect the preserved artifact and logs; do not treat generated hashes as a passing build."
+          exit 1
