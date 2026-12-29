@@ -88,7 +88,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful JVM + Gradle test
         id: pass-check
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
@@ -217,7 +217,7 @@ jobs:
           esac
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
@@ -299,7 +299,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful Android lint test
         id: pass-check
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
@@ -379,7 +379,7 @@ jobs:
         run: gradle --build-cache --parallel --max-workers=2 --stacktrace lintDebug
       - name: Record durable successful Android lint check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ github.sha }}
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}

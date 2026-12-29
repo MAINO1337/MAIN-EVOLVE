@@ -97,7 +97,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful JVM + Gradle test
         id: pass-check
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -181,7 +181,7 @@ jobs:
         run: bash scripts/ci/run-jvm-test-shard.sh "${{ matrix.suite.id }}"
       - name: Record durable successful JVM + Gradle check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -254,7 +254,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful Android instrumentation test
         id: pass-check
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -369,7 +369,7 @@ jobs:
           script: bash .maino-ci/scripts/ci/android-instrumentation.sh
       - name: Record durable successful Android instrumentation check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -440,7 +440,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an existing exact successful Android lint test
         id: pass-check
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -521,7 +521,7 @@ jobs:
         run: gradle --build-cache --parallel --max-workers=2 lintDebug --stacktrace
       - name: Record durable successful Android lint check
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ matrix.target.sha }}
           TARGET_BRANCH: ${{ matrix.target.branch }}
@@ -568,7 +568,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Publish branch-by-branch verification report
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGETS_JSON: ${{ needs.discover-branches.outputs.matrix }}
           BRANCH_COUNT: ${{ needs.discover-branches.outputs.branch-count }}

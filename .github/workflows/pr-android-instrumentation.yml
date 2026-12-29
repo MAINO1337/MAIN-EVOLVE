@@ -141,7 +141,7 @@ jobs:
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Check for an exact reusable instrumentation pass for this scope
         id: pass-check
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ steps.source-fingerprint.outputs.value }}"
@@ -217,7 +217,7 @@ jobs:
 
       - name: Record reusable instrumentation pass for this scope
         if: success() && steps.pass-check.outputs.reused != 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PASS_LEDGER_SHA: ${{ env.MAINO_PASS_LEDGER_SHA }}
           PASS_CHECK_NAME: "MAINO EVOLVE PASS v11 — Android instrumentation — ${{ needs.instrumentation-plan.outputs.scope }} — ${{ steps.source-fingerprint.outputs.value }}"
