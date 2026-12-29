@@ -234,6 +234,11 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
             if "org.jetbrains.kotlin.android" in source or "kotlinOptions" in source:
                 errors.append(f"{build_file.relative_to(root)} must use AGP built-in Kotlin and compilerOptions")
 
+    gradle_properties_path = root / "gradle.properties"
+    gradle_properties = gradle_properties_path.read_text(encoding="utf-8") if gradle_properties_path.exists() else ""
+    if "android.onlyEnableUnitTestForTheTestedBuildType=false" not in gradle_properties:
+        errors.append("AGP 9 must preserve both debug and release unit-test variants for the existing CI gate")
+
     dependabot_path = root / ".github/dependabot.yml"
     dependabot_text = dependabot_path.read_text(encoding="utf-8") if dependabot_path.exists() else ""
     for ecosystem in ("gradle", "github-actions"):
