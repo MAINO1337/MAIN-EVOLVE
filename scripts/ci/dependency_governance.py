@@ -207,6 +207,7 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
     if not re.search(r"(?m)^distributionSha256Sum=[0-9a-f]{64}$", wrapper_text):
         errors.append("Gradle wrapper must pin a 64-character distributionSha256Sum")
     wrapper_version = gradle_wrapper_version(wrapper_text)
+    checksum_match = re.search(r"(?m)^distributionSha256Sum=([0-9a-f]{64})$", wrapper_text)
     if not wrapper_version:
         errors.append("Gradle wrapper must use an exact x.y.z binary distribution URL")
     else:
@@ -217,7 +218,16 @@ def validate_repository(root: Path) -> tuple[dict[str, int], list[str]]:
                         f"{workflow.relative_to(root)} uses Gradle {configured_version}; "
                         f"wrapper is pinned to {wrapper_version}"
                     )
-
+        for wrapper_script in (root / "gradlew", root / "gradlew.bat"):
+            try:
+                wrapper_source = wrapper_script.read_text(encoding="utf-8")
+            except OSError:
+                errors.append(f"Gradle bootstrap wrapper is missing: {wrapper_script.relative_to(root)}")
+                continue
+            if f"VERSION={wrapper_version}" not in wrapper_source and f"VERSION={wrapper_version}\r" not in wrapper_source and f"VERSION={wrapper_version}\n" not in wrapper_source and f"set VERSION={wrapper_version}" not in wrapper_source:
+                errors.append(f"{wrapper_script.relative_to(root)} does not pin Gradle {wrapper_version}")
+            if checksum_match and checksum_match.group(1) not in wrapper_source:
+                errors.append(f"{wrapper_script.relative_to(root)} does not verify the Gradle distribution SHA-256")
     for build_file in (root / "build.gradle.kts", root / "app/build.gradle.kts"):
         if build_file.exists():
             source = build_file.read_text(encoding="utf-8")

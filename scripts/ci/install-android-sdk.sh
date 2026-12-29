@@ -20,7 +20,14 @@ if [[ -z "${sdkmanager_bin}" || ! -x "${sdkmanager_bin}" ]]; then
   exit 1
 fi
 
+set +o pipefail
 yes | "${sdkmanager_bin}" --licenses >/dev/null
+license_status=$?
+set -o pipefail
+if (( license_status != 0 )); then
+  echo "::error::Android SDK license acceptance failed with exit code ${license_status}." >&2
+  exit "${license_status}"
+fi
 "${sdkmanager_bin}" --install "${ANDROID_PLATFORM}" "${ANDROID_BUILD_TOOLS}"
 
 sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
